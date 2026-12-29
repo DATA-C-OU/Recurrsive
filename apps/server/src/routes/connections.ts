@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/server/routes/connections
+ * @module server/routes/connections
  *
- * The services Recurrsive works with on a team's behalf (admin). Today
+ * The services the product works with on a team's behalf (admin). Today
  * GitHub, where a project's opportunities are worked as issues and a proven
  * fix is opened as a pull request, each turned on by itself:
  *
@@ -16,7 +16,7 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { inTextOrder, type Opportunity } from '@recurrsive/core';
+import { inTextOrder, type Opportunity } from '#core';
 import { deleteToken, gitHubRepositoryOf, listHosts, setToken } from '../connections/github.js';
 import { disableTracking, enableTracking, linksByProject, listTracking, syncTracking, trackerGap, type IssueLink, type IssueTracking } from '../connections/issues.js';
 import { allowPullRequests, listAllowed, nameOf, stopPullRequests, type PullRequestsAllowed } from '../connections/pull-requests.js';

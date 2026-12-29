@@ -15,6 +15,7 @@ import { getOpportunities } from "@/lib/api";
 import { isActive, navFor, projectNavFor } from "@/lib/navigation";
 import { standsAlone } from "@/lib/public-pages";
 import { plural } from "@/lib/format";
+import { PRODUCT } from '@/lib/product';
 
 /** One row of the sidebar: as high as a finger on a phone, as a line of a dense tool beside a mouse. */
 const ITEM = "flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 text-sm text-muted transition-colors hover:bg-fill hover:text-ink lg:min-h-8";
@@ -98,7 +99,7 @@ export default function Sidebar() {
       >
         <div className={clsx("flex h-14 shrink-0 items-center gap-2.5 px-4 max-lg:pl-16", collapsed && "lg:justify-center lg:px-0")}>
           <LogoMark />
-          {!collapsed && <p className="text-[15px] font-semibold tracking-tight text-ink">Recurrsive</p>}
+          {!collapsed && <p className="text-[15px] font-semibold tracking-tight text-ink">{PRODUCT.name}</p>}
         </div>
 
         <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-2" aria-label="Pages">

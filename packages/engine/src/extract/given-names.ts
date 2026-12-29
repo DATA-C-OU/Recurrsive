@@ -7,8 +7,8 @@
  * file's own, or another's of the same directory.
  */
 
-import type { ExportFact, ImportFact, ModuleObjectFact } from '@recurrsive/core';
-import { addUnder } from '@recurrsive/core';
+import type { ExportFact, ImportFact, ModuleObjectFact } from '#core';
+import { addUnder } from '#core';
 
 const dirOf = (file: string): string => file.slice(0, file.lastIndexOf('/') + 1);
 

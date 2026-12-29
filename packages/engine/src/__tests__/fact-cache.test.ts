@@ -31,7 +31,7 @@ async function analyze(): Promise<{ run: Awaited<ReturnType<typeof analyzeProjec
 }
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-fact-cache-'));
+  dir = await mkdtemp(join(tmpdir(), 'fact-cache-'));
   await cp(FIXTURE, join(dir, 'app'), { recursive: true });
   dir = join(dir, 'app');
   cacheFile = join(dir, '..', 'facts.json');
@@ -74,10 +74,10 @@ describe('the facts of files, kept between analyses', () => {
 
   it('are not read when other extraction code kept them', async () => {
     const [head, ...entries] = (await readFile(cacheFile, 'utf8')).split('\n');
-    expect(head).toBe(`recurrsive-facts ${extractorVersion()}`);
+    expect(head).toBe(`facts ${extractorVersion()}`);
     expect(entries.length).toBeGreaterThan(1);
     // Other code's, one cut short in its first line, what was kept as one JSON text before 2026-12-29, and nothing at all
-    for (const other of [[`recurrsive-facts ${'0'.repeat(extractorVersion().length)}`, ...entries].join('\n'), 'recurrsive-fa', JSON.stringify({ version: extractorVersion(), entries: {} }), '']) {
+    for (const other of [[`facts ${'0'.repeat(extractorVersion().length)}`, ...entries].join('\n'), 'fac', JSON.stringify({ version: extractorVersion(), entries: {} }), '']) {
       await writeFile(cacheFile, other);
       expect((await analyze()).detail, other.slice(0, 40)).not.toContain('unchanged');
       expect((await analyze()).detail).toContain('unchanged');

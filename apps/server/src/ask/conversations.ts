@@ -5,9 +5,9 @@
  * newer ones.
  */
 
-import { inTextOrder } from '@recurrsive/core';
-import type { ToolNature } from '@recurrsive/tools';
-import type { Unfinished } from '@recurrsive/reasoning';
+import { inTextOrder } from '#core';
+import type { ToolNature } from '#tools';
+import type { Unfinished } from '#reasoning';
 import { store } from '../store.js';
 
 /** Where conversations are kept. */

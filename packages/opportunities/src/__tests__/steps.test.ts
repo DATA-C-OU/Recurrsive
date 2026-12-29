@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { Finding, FixStep } from '@recurrsive/core';
+import type { Finding, FixStep } from '#core';
 import { stepIsFor, stepsOf } from '../cases.js';
 
 let n = 0;

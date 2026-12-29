@@ -1,6 +1,6 @@
 /**
  * A setting an environment's example offers and nothing reads: found on
- * Recurrsive itself, whose example for Docker offered some twenty of
+ * the product itself, whose example for Docker offered some twenty of
  * services dropped months before, and on public projects, some of which
  * write down a setting by another name than the one their code reads. Said
  * where the repository shows that nothing reads it, and not where something
@@ -18,7 +18,7 @@ afterAll(async () => { await Promise.all(roots.map((root) => rm(root, { recursiv
 
 /** What is said of the settings of a project with these files, one line per example. */
 async function said(files: Record<string, string>): Promise<string[]> {
-  const root = await mkdtemp(join(tmpdir(), 'recurrsive-unread-'));
+  const root = await mkdtemp(join(tmpdir(), 'unread-'));
   roots.push(root);
   for (const [path, content] of Object.entries({ 'package.json': '{ "name": "service", "private": true }', 'src/server.ts': 'export const url = process.env.DATABASE_URL;\n', ...files })) {
     await mkdir(dirname(join(root, path)), { recursive: true });

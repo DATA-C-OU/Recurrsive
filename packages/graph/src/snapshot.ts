@@ -13,11 +13,11 @@
  * found, and an analysis is its one source.
  */
 
-import { VERSION, type Entity, type Relationship } from '@recurrsive/core';
+import { VERSION, type Entity, type Relationship } from '#core';
 
 /** What opens the file: which graph it is, and how much of what it holds. */
 export interface GraphFileHead {
-  /** The Recurrsive version that wrote it. */
+  /** The version that wrote it. */
   version: string;
   /** When it was exported (ISO 8601). */
   exported_at: string;

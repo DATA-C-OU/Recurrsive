@@ -12,7 +12,7 @@
  * ./python-carried.ts).
  */
 
-import type { CarriedValue } from '@recurrsive/core';
+import type { CarriedValue } from '#core';
 import { together } from './carried-values.js';
 
 type Values = readonly CarriedValue[];

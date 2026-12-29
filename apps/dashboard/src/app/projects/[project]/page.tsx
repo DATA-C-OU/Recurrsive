@@ -38,6 +38,7 @@ import {
   type Inbox,
 } from '@/lib/api';
 import { formatCount, formatDateTime, formatDuration, humanize, plural, repositoryName } from '@/lib/format';
+import { PRODUCT } from '@/lib/product';
 
 /** What the explanation step of the latest run did, in one line; a failure says why and where to look. */
 function ExplanationsLine({ outcome }: { outcome: ExplanationOutcome | undefined }) {
@@ -221,8 +222,8 @@ function GateRules() {
         {g.failing.length > 0 ? 'A verified fix or a recorded decision clears it. ' : ''}
         {g.in_force.source === 'repository'
           ? <>The rules are the project&apos;s own, read from {g.in_force.file ? <code className="wrap-anywhere"><PlaceText name={g.in_force.file} /></code> : 'its repository'} at its latest analysis.</>
-          : <>These are the default rules: the project states its own under <code>gate</code> in <code>.recurrsive/config.json</code>, in its repository.</>}
-        {' '}<code>recurrsive analyze --gate</code> exits with the same verdict.
+          : <>These are the default rules: the project states its own under <code>gate</code> in <code>{PRODUCT.folder}/config.json</code>, in its repository.</>}
+        {' '}<code>{PRODUCT.command} analyze --gate</code> exits with the same verdict.
       </p>
     </Opens>
   );

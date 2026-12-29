@@ -1,5 +1,5 @@
 /**
- * Test setup for the Recurrsive dashboard.
+ * Test setup for the dashboard.
  *
  * Configures jsdom with jest-dom matchers and mocks for
  * browser APIs not available in the test environment.

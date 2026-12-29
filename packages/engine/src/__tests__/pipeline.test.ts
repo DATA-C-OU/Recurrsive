@@ -5,9 +5,9 @@
 
 import { describe, it, expect, beforeAll } from 'vitest';
 import { join } from 'node:path';
-import type { Finding } from '@recurrsive/core';
-import { OpportunitySchema } from '@recurrsive/core';
-import { createDefaultAnalyzers } from '@recurrsive/analyzers';
+import type { Finding } from '#core';
+import { OpportunitySchema } from '#core';
+import { createDefaultAnalyzers } from '#analyzers';
 import { analyzeProject, describeCoverage, healthIndex, isConclusive } from '../index.js';
 import type { AnalysisRun } from '../index.js';
 

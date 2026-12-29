@@ -6,7 +6,7 @@
  * exactly as an analysis has it read (the explanation's verdict, then the
  * debate), and each verdict compared with the label a person gave.
  *
- *   RECURRSIVE_LLM_API_KEY=… node scripts/reasoning-eval.mjs \
+ *   LLM_API_KEY=… node scripts/reasoning-eval.mjs \
  *     [--out evaluation/reasoning/results.json] [--cache <dir>] [--readings <file>]
  *     [--cases <file>] [--only <rule pattern>] [--no-debate] [--debate-all] [--dry-run]
  *
@@ -21,7 +21,7 @@
  * kept in --readings (default: in the cache) and asked again only when what
  * the model would be shown changed, so a second run costs what changed.
  * --dry-run lists what would be asked and asks nothing. Run
- * `pnpm turbo run build --filter=@recurrsive/reasoning --filter=@recurrsive/engine` first.
+ * `pnpm turbo run build --filter=reasoning --filter=engine` first.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -30,12 +30,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkout } from './corpus.mjs';
+import { PRODUCT } from './lib/product.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 const has = (name) => args.includes(name);
-const cache = resolve(flag('--cache') ?? join(tmpdir(), 'recurrsive-precision'));
+const cache = resolve(flag('--cache') ?? join(tmpdir(), 'precision'));
 const out = flag('--out');
 const readingsPath = resolve(flag('--readings') ?? join(cache, 'reasoning-readings.json'));
 const only = flag('--only') ? new RegExp(flag('--only')) : null;
@@ -51,7 +52,7 @@ const { explainOpportunities, explanationInput, explanationInputHash, debateVerd
 const corpus = JSON.parse(readFileSync(resolve(flag('--cases') ?? join(ROOT, 'evaluation/reasoning/cases.json')), 'utf8'));
 const llm = dryRun ? null : llmFromEnvironment();
 if (!dryRun && !llm) {
-  console.error('RECURRSIVE_LLM_API_KEY is not set: the evaluation asks the configured model (see docs/DEPLOYMENT.md). --dry-run lists what it would ask.');
+  console.error(`${PRODUCT.setting('LLM_API_KEY')} is not set: the evaluation asks the configured model (see docs/DEPLOYMENT.md). --dry-run lists what it would ask.`);
   process.exit(2);
 }
 
@@ -187,7 +188,7 @@ const first = matrix('first');
 const final = withDebate ? matrix('final') : undefined;
 const result = {
   measured_at: new Date().toISOString().slice(0, 10),
-  recurrsive_commit: execFileSync('git', ['-C', ROOT, 'rev-parse', 'HEAD']).toString().trim(),
+  product_commit: execFileSync('git', ['-C', ROOT, 'rev-parse', 'HEAD']).toString().trim(),
   model,
   cases: each.length,
   first_reading: { ...score(first), by_label: first },

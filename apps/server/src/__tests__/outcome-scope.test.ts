@@ -19,6 +19,7 @@ import { projects } from '../project-states.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { signIn } from './helpers/sign-in.js';
 import { waitWhile } from './helpers/eventually.js';
+import { PRODUCT } from '#core';
 
 const RULE = 'security.insecure-random-token';
 let app: FastifyInstance;
@@ -70,7 +71,7 @@ describe('what an analysis did not check', () => {
   });
 
   it('every location suppressed in the repository closes it as suppressed, never as a fix, and the reason is listed', async () => {
-    await git.commit({ 'src/token.ts': '// recurrsive-ignore security.insecure-random-token -- display-only nonce, never used for auth\nexport const resetToken = Math.random().toString(36);\n' }, 'accept the nonce');
+    await git.commit({ 'src/token.ts': `// ${PRODUCT.ignoreMarker} security.insecure-random-token -- display-only nonce, never used for auth\nexport const resetToken = Math.random().toString(36);\n` }, 'accept the nonce');
     await analyze();
     const o = await target();
     expect(o).toMatchObject({ status: 'archived', resolution: 'suppressed' });
@@ -104,7 +105,7 @@ describe('what an analysis did not check', () => {
     await git.commit({
       'src/token.ts': "import { randomUUID } from 'node:crypto';\nexport const resetToken = randomUUID();\n",
       'src/session.ts': "import { randomUUID } from 'node:crypto';\nexport const sessionToken = randomUUID();\n",
-      'src/invite.ts': '// recurrsive-ignore security.insecure-random-token -- a display code read aloud, not a credential\nexport const inviteToken = Math.random().toString(36);\n',
+      'src/invite.ts': `// ${PRODUCT.ignoreMarker} security.insecure-random-token -- a display code read aloud, not a credential\nexport const inviteToken = Math.random().toString(36);\n`,
     }, 'fix two, keep one');
     await analyze();
     const after = await target();

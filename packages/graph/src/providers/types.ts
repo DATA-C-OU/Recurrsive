@@ -4,7 +4,7 @@
 
 import type { SystemMap } from '../parts.js';
 import type { GraphExportFormat } from '../snapshot.js';
-import type { Entity, GraphClient, Relationship, RelationType } from '@recurrsive/core';
+import type { Entity, GraphClient, Relationship, RelationType } from '#core';
 
 /** Summary statistics for the knowledge graph. */
 export interface GraphStats {
@@ -114,7 +114,7 @@ export interface Reach {
 
 /**
  * Extended graph client that adds mutation and lifecycle methods on top
- * of the read-only {@link GraphClient} from `@recurrsive/core`.
+ * of the read-only {@link GraphClient} from `core`.
  */
 export interface ExtendedGraphClient extends GraphClient {
   /**

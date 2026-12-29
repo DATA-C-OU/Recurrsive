@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/boot-recovery
+ * @module server/boot-recovery
  *
  * What a restart interrupted, said as it is, and what waited, asked for
  * again. Background work (an analysis, a
@@ -24,7 +24,7 @@
 
 import { readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { createLogger, generateId, nowISO, plural } from '@recurrsive/core';
+import { createLogger, generateId, nowISO, plural } from '#core';
 import { store } from './store.js';
 import { cloneRoot } from './security/paths.js';
 import { projects, RUNNING_ANALYSES, type RunningAnalysis } from './project-states.js';

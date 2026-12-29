@@ -2,7 +2,7 @@
  * The local tools and resources on a real analysis (no mocks): a real MCP
  * client drives the server over an in-memory transport, `analyze_here`
  * runs the shared engine on a copy of the engine's sample app, and the other
- * local tools read that run. No Recurrsive server is involved.
+ * local tools read that run. No server is involved.
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -13,12 +13,12 @@ import { join, resolve } from 'node:path';
 import { createServer as createHttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
-import { plural, VERSION, type GateVerdict } from '@recurrsive/core';
-import { analyzeProject, describeGateRules, describeGateVerdict, evaluateGate, FINDINGS_FILTERS, findingsWhere, projectInbox, scoreFindings, type ProjectInbox } from '@recurrsive/engine';
-import { generateReport } from '@recurrsive/presentation';
+import { PRODUCT, plural, VERSION, type GateVerdict } from '#core';
+import { analyzeProject, describeGateRules, describeGateVerdict, evaluateGate, FINDINGS_FILTERS, findingsWhere, projectInbox, scoreFindings, type ProjectInbox } from '#engine';
+import { generateReport } from '#presentation';
 import { createServer } from '../server.js';
 import { state } from '../state.js';
-import { HEALTH_DIMENSIONS } from '@recurrsive/engine';
+import { HEALTH_DIMENSIONS } from '#engine';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 
@@ -31,7 +31,7 @@ async function callTool(name: string, args: Record<string, unknown> = {}): Promi
 }
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-mcp-local-'));
+  dir = await mkdtemp(join(tmpdir(), 'mcp-local-'));
   await cp(FIXTURE, dir, { recursive: true });
   const server = createServer();
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -163,7 +163,7 @@ describe('local tools on a real analysis', () => {
     expect(cache.coverage.productLines).toBeGreaterThan(0);
     expect((await callTool('get_health_here')).text).toMatch(new RegExp(`^# Health index: ${expected}/100`));
 
-    // The verdict `recurrsive analyze --gate` exits with, for the same code
+    // The verdict `analyze --gate` exits with, for the same code
     const verdict = evaluateGate({ opportunities: state.getOpportunities().list(), coverage: cache.coverage, inForce: cache.gate });
     const gate = JSON.parse((await callTool('check_gate_here')).text) as GateVerdict & { summary: string; rules_summary: string };
     expect(gate).toEqual({ summary: describeGateVerdict(verdict), rules_summary: describeGateRules(cache.gate), ...verdict });
@@ -185,14 +185,14 @@ describe('local tools on a real analysis', () => {
   });
 
   it('check_gate_here reads the project\'s own rules from its configuration', async () => {
-    const own = await mkdtemp(join(tmpdir(), 'recurrsive-mcp-gate-'));
+    const own = await mkdtemp(join(tmpdir(), 'mcp-gate-'));
     try {
       await cp(FIXTURE, own, { recursive: true });
-      await mkdir(join(own, '.recurrsive'));
-      await writeFile(join(own, '.recurrsive', 'config.json'), JSON.stringify({ version: '1', project: { name: 'sample' }, gate: { fail_on: 'none', warn_on: 'critical' } }));
+      await mkdir(join(own, PRODUCT.folder));
+      await writeFile(join(own, PRODUCT.folder, 'config.json'), JSON.stringify({ version: '1', project: { name: 'sample' }, gate: { fail_on: 'none', warn_on: 'critical' } }));
       expect((await callTool('analyze_here', { path: own })).isError).toBe(false);
       const gate = JSON.parse((await callTool('check_gate_here')).text) as GateVerdict & { summary: string; rules_summary: string };
-      expect(gate.in_force).toEqual({ rules: { fail_on: 'none', warn_on: 'critical', categories: {}, rules: {} }, source: 'repository', file: '.recurrsive/config.json' });
+      expect(gate.in_force).toEqual({ rules: { fail_on: 'none', warn_on: 'critical', categories: {}, rules: {} }, source: 'repository', file: `${PRODUCT.folder}/config.json` });
       expect(gate).toMatchObject({ verdict: 'pass', failing: [] });
       expect(gate.warnings.every((h) => h.severity === 'critical')).toBe(true);
       expect(gate.summary).toBe(`The gate passes, with ${gate.warnings.length} warnings.`);
@@ -229,8 +229,8 @@ describe('local tools on a real analysis', () => {
     const graph = state.getGraph();
     const rows = (await graph.query(`SELECT id, qualified_name, type FROM entities`, [])) as Array<{ id: string; type: string; qualified_name: string }>;
     const db = rows.find((r) => r.type === 'file' && r.qualified_name.endsWith('src/db.ts'))!;
-    const key = process.env['RECURRSIVE_LLM_API_KEY'];
-    delete process.env['RECURRSIVE_LLM_API_KEY'];
+    const key = process.env[PRODUCT.setting('LLM_API_KEY')];
+    delete process.env[PRODUCT.setting('LLM_API_KEY')];
     try {
       const explained = await callTool('explain_entity_here', { entity: db.id });
       expect(explained.isError, explained.text).toBe(false);
@@ -242,7 +242,7 @@ describe('local tools on a real analysis', () => {
       const missing = await callTool('explain_entity_here', { entity: 'no-such-entity' });
       expect(missing).toEqual({ text: 'Entity not found: no-such-entity. Name it by its path, its qualified name or its id; `list_entities_here` finds them.', isError: true });
     } finally {
-      if (key !== undefined) process.env['RECURRSIVE_LLM_API_KEY'] = key;
+      if (key !== undefined) process.env[PRODUCT.setting('LLM_API_KEY')] = key;
     }
   });
 
@@ -284,7 +284,7 @@ describe('local tools on a real analysis', () => {
       });
     });
     await new Promise<void>((r) => llm.listen(0, '127.0.0.1', r));
-    const set = { RECURRSIVE_LLM_API_KEY: 'k', RECURRSIVE_LLM_PROVIDER: 'openai', RECURRSIVE_LLM_MODEL: 'local-model', RECURRSIVE_LLM_BASE_URL: `http://127.0.0.1:${(llm.address() as AddressInfo).port}/v1` };
+    const set = { [PRODUCT.setting('LLM_API_KEY')]: 'k', [PRODUCT.setting('LLM_PROVIDER')]: 'openai', [PRODUCT.setting('LLM_MODEL')]: 'local-model', [PRODUCT.setting('LLM_BASE_URL')]: `http://127.0.0.1:${(llm.address() as AddressInfo).port}/v1` };
     const before = Object.fromEntries(Object.keys(set).map((k) => [k, process.env[k]]));
     Object.assign(process.env, set);
     try {
@@ -404,13 +404,13 @@ describe('local tools on a real analysis', () => {
     const read = async (uri: string) => ((await client.readResource({ uri })).contents[0] as { text: string }).text;
     const input = state.reportInput()!;
     // Each resource is the report every surface renders, or a part of it
-    expect(await read('recurrsive://report/latest')).toBe(generateReport(input, 'markdown'));
-    expect(await read('recurrsive://health/latest')).toBe(generateReport(input, 'markdown', { sections: ['health', 'findings'] }));
-    expect(await read('recurrsive://opportunities/top')).toBe(generateReport(input, 'markdown', { sections: ['opportunities'], limit: 10 }));
-    expect(await read('recurrsive://health/latest')).toContain(`**Health index ${scoreFindings(state.getAnalysisCache()!.findings, state.getAnalysisCache()!.coverage.productLines).overall}/100`);
-    expect(await read('recurrsive://graph/summary')).toMatch(/\*\*Total Entities:\*\* [1-9]/);
-    expect(await read('recurrsive://gate/verdict')).toBe(generateReport(input, 'markdown', { sections: ['gate'] }));
-    expect(await read('recurrsive://gate/verdict')).toContain('## Gate\n\n**The gate fails: ');
+    expect(await read(`${PRODUCT.scheme}report/latest`)).toBe(generateReport(input, 'markdown'));
+    expect(await read(`${PRODUCT.scheme}health/latest`)).toBe(generateReport(input, 'markdown', { sections: ['health', 'findings'] }));
+    expect(await read(`${PRODUCT.scheme}opportunities/top`)).toBe(generateReport(input, 'markdown', { sections: ['opportunities'], limit: 10 }));
+    expect(await read(`${PRODUCT.scheme}health/latest`)).toContain(`**Health index ${scoreFindings(state.getAnalysisCache()!.findings, state.getAnalysisCache()!.coverage.productLines).overall}/100`);
+    expect(await read(`${PRODUCT.scheme}graph/summary`)).toMatch(/\*\*Total Entities:\*\* [1-9]/);
+    expect(await read(`${PRODUCT.scheme}gate/verdict`)).toBe(generateReport(input, 'markdown', { sections: ['gate'] }));
+    expect(await read(`${PRODUCT.scheme}gate/verdict`)).toContain('## Gate\n\n**The gate fails: ');
   });
 
   it('analyze_here reads production metrics with the token from the environment and quantifies what they bound', async () => {
@@ -421,7 +421,7 @@ describe('local tools on a real analysis', () => {
     await new Promise<void>((r) => metrics.listen(0, '127.0.0.1', r));
     const url = `http://127.0.0.1:${(metrics.address() as AddressInfo).port}/metrics`;
     try {
-      process.env['RECURRSIVE_METRICS_TOKEN'] = 'mcp-metrics-token';
+      process.env[PRODUCT.setting('METRICS_TOKEN')] = 'mcp-metrics-token';
       const { text, isError } = await callTool('analyze_here', { path: dir, metrics_url: url });
       expect(isError, text).toBe(false);
       expect(text).toContain('## Production');
@@ -431,12 +431,12 @@ describe('local tools on a real analysis', () => {
       const uncapped = state.getAnalysisCache()!.opportunities.find((o) => o.tags.includes('ai.llm-call-without-output-cap'));
       expect(uncapped?.expected_impact.quantification).toMatchObject({ status: 'quantified', low: 0, high: 2.5, unit: 'USD' });
 
-      delete process.env['RECURRSIVE_METRICS_TOKEN'];
+      delete process.env[PRODUCT.setting('METRICS_TOKEN')];
       const failed = await callTool('analyze_here', { path: dir, metrics_url: url });
       expect(failed.isError).toBe(false);
       expect(failed.text).toMatch(/Not read: The endpoint refused the request \(HTTP 401\): it needs a token\. The analysis ran without production evidence\./);
     } finally {
-      delete process.env['RECURRSIVE_METRICS_TOKEN'];
+      delete process.env[PRODUCT.setting('METRICS_TOKEN')];
       metrics.closeAllConnections();
       await new Promise<void>((r) => metrics.close(() => r()));
     }
@@ -480,7 +480,7 @@ describe('local tools on a real analysis', () => {
       });
     });
     await new Promise<void>((r) => api.listen(0, '127.0.0.1', r));
-    const env = { RECURRSIVE_LLM_API_KEY: 'test-key', RECURRSIVE_LLM_PROVIDER: 'anthropic', RECURRSIVE_LLM_BASE_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}` };
+    const env = { [PRODUCT.setting('LLM_API_KEY')]: 'test-key', [PRODUCT.setting('LLM_PROVIDER')]: 'anthropic', [PRODUCT.setting('LLM_BASE_URL')]: `http://127.0.0.1:${(api.address() as AddressInfo).port}` };
     Object.assign(process.env, env);
     try {
       const first = await callTool('analyze_here', { path: dir, include_reasoning: true });
@@ -535,7 +535,7 @@ describe('what an analysis checked', () => {
   }, 60_000);
 
   it('check_change_here says what an edit does against its base, for an agent between two edits', async () => {
-    const repo = await mkdtemp(join(tmpdir(), 'recurrsive-mcp-change-'));
+    const repo = await mkdtemp(join(tmpdir(), 'mcp-change-'));
     try {
       await cp(FIXTURE, repo, { recursive: true });
       const env = { ...process.env, GIT_AUTHOR_NAME: 'Fixture', GIT_AUTHOR_EMAIL: 'fixture@example.invalid', GIT_COMMITTER_NAME: 'Fixture', GIT_COMMITTER_EMAIL: 'fixture@example.invalid' };
@@ -564,14 +564,14 @@ describe('what an analysis checked', () => {
 
 describe('a project whose code is not read', () => {
   it('analyze_here says once why the rules that read code did not run, however many they are', async () => {
-    const rust = await mkdtemp(join(tmpdir(), 'recurrsive-mcp-rust-'));
+    const rust = await mkdtemp(join(tmpdir(), 'mcp-rust-'));
     try {
       await mkdir(join(rust, 'src'));
       await writeFile(join(rust, 'src', 'main.rs'), 'fn main() {}\n');
       await writeFile(join(rust, 'Cargo.toml'), '[package]\nname = "svc"\nversion = "0.1.0"\n');
       const { text, isError } = await callTool('analyze_here', { path: rust });
       expect(isError, text).toBe(false);
-      const reason = 'none of the 1 source file was read (Rust 1; Recurrsive reads TypeScript, JavaScript, Python and Go, and the script of Vue, Svelte and Astro components)';
+      const reason = `none of the 1 source file was read (Rust 1; ${PRODUCT.name} reads TypeScript, JavaScript, Python and Go, and the script of Vue, Svelte and Astro components)`;
       const said = text.split('\n').filter((line) => line.startsWith('- ') && line.includes(reason));
       expect(said).toHaveLength(1);
       expect(said[0]).toMatch(/^- [\w.-]+, [\w.-]+, [\w.-]+, [\w.-]+ and \d+ more: none of the 1 source file was read/);

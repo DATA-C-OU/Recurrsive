@@ -11,6 +11,7 @@ import { getTimelineEvents, getTimelineMonths, getTimelineTrends, type TimelineE
 import { formatCount, formatDateTime, formatMonth, formatSpan, humanize, plural } from "@/lib/format";
 import { useProjectHref } from "@/lib/projects-context";
 import { useListOffset, useQueryState } from "@/lib/query-state";
+import { PRODUCT } from '@/lib/product';
 
 /** What each kind of event means, in the words the rest of the dashboard uses, and what several of them are called; first what a person looks for. */
 const EVENT_STYLE: Record<TimelineEventType, { label: string; many: string; dot: string }> = {
@@ -31,7 +32,7 @@ const EVENTS_SHOWN = 50;
 /** What makes a month not like for like with the others, in words; empty for one that is. */
 function monthNotes(m: TimelineMonth): string[] {
   return [
-    m.engine_changed && "Recurrsive itself changed this month: part of the difference may be its rules, not the code",
+    m.engine_changed && `${PRODUCT.name} itself changed this month: part of the difference may be its rules, not the code`,
     m.complete === false && "Not every rule ran in its last analysis",
     !m.same_scale && "Health on the earlier scale, before the code's size was counted",
   ].filter((note): note is string => note !== false);

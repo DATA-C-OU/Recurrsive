@@ -10,9 +10,10 @@ import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { createGraphClient } from '@recurrsive/graph';
+import { createGraphClient } from '#graph';
 import { analyzeBeside } from '../analysis-job.js';
 import type { AnalysisRequest } from '../analysis-messages.js';
+import { PRODUCT } from '#core';
 
 const ENGINE = resolve(__dirname, '../../../../packages/engine/src');
 const request = (root: string): AnalysisRequest => ({ root, disabledRules: [], ruleFeedback: {}, lookup: { chosen: false, byDefault: false }, keepCode: false, isRead: false, signals: null });
@@ -37,7 +38,7 @@ describe('an analysis beside the server', () => {
   }, 120_000);
 
   it('says why when the analysis cannot finish, and this thread goes on', async () => {
-    await expect(analyzeBeside(request('/nonexistent/recurrsive-analysis-root'), () => {})).rejects.toThrow();
+    await expect(analyzeBeside(request(`/nonexistent/${PRODUCT.id}-analysis-root`), () => {})).rejects.toThrow();
     const again = await analyzeBeside(request(resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app')), () => {});
     expect(again.run.findings.length).toBeGreaterThan(0);
   }, 120_000);

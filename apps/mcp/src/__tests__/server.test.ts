@@ -2,7 +2,7 @@
  * The MCP server as a client sees it (no mocks): the real SDK over an
  * in-memory transport. Checks the server's identity, the exact catalog of
  * tools, resources and prompts, that every tool describes itself and its
- * input, that the server-backed ones say they read a Recurrsive server, what
+ * input, that the server-backed ones say they read a server, what
  * the local tools and resources answer before any analysis, and that every
  * tool a prompt tells the assistant to use exists. Then the built
  * binary (dist/bin.js, built before tests by turbo) over stdio, as an MCP
@@ -16,10 +16,10 @@ import { resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { InMemoryTransport } from '@modelcontextprotocol/client';
-import { VERSION } from '@recurrsive/core';
+import { PRODUCT, VERSION } from '#core';
 import { buildReference } from '../../scripts/reference.mjs';
 import { createServer } from '../server.js';
-import { ROLE, WHERE } from '@recurrsive/tools/mcp';
+import { ROLE, WHERE } from '#tools/mcp';
 
 /** Tools that run the engine in the MCP process. */
 const LOCAL_TOOLS = [
@@ -28,7 +28,7 @@ const LOCAL_TOOLS = [
   'what_next_here', 'check_gate_here', 'check_change_here',
 ];
 
-/** Tools that call the Recurrsive server's API (exercised in server-backed.test.ts). */
+/** Tools that call the server's API (exercised in server-backed.test.ts). */
 const SERVER_TOOLS = [
   'list_projects', 'get_project', 'compare_projects', 'get_brief', 'what_next', 'check_gate',
   'list_opportunities', 'get_opportunity', 'write_fix', 'decide_opportunities', 'undo_decisions',
@@ -42,16 +42,16 @@ const SERVER_TOOLS = [
 ];
 
 const LOCAL_RESOURCES = [
-  'recurrsive://health/latest', 'recurrsive://opportunities/top', 'recurrsive://graph/summary',
-  'recurrsive://report/latest', 'recurrsive://gate/verdict',
+  `${PRODUCT.scheme}health/latest`, `${PRODUCT.scheme}opportunities/top`, `${PRODUCT.scheme}graph/summary`,
+  `${PRODUCT.scheme}report/latest`, `${PRODUCT.scheme}gate/verdict`,
 ];
 
 const SERVER_RESOURCES = [
-  'recurrsive://webhooks/status', 'recurrsive://platform/status', 'recurrsive://projects/list', 'recurrsive://projects/comparison',
+  `${PRODUCT.scheme}webhooks/status`, `${PRODUCT.scheme}platform/status`, `${PRODUCT.scheme}projects/list`, `${PRODUCT.scheme}projects/comparison`,
 ];
 
 /** What there is of every project, each listed by the project's name once a server answers. */
-const PROJECT_PAGES = ['recurrsive://projects/{project}/summary', 'recurrsive://projects/{project}/timeline'];
+const PROJECT_PAGES = [`${PRODUCT.scheme}projects/{project}/summary`, `${PRODUCT.scheme}projects/{project}/timeline`];
 
 const PROMPTS = ['brief', 'fix', 'review_change'];
 
@@ -73,8 +73,8 @@ afterAll(async () => {
 });
 
 describe('MCP server', () => {
-  it('identifies itself as recurrsive with the product version', () => {
-    expect(client.getServerVersion()).toMatchObject({ name: 'recurrsive', version: VERSION });
+  it('identifies itself as <product> with the product version', () => {
+    expect(client.getServerVersion()).toMatchObject({ name: PRODUCT.id, version: VERSION });
   });
 
   it('registers exactly the local and server-backed tools', async () => {
@@ -146,13 +146,13 @@ describe('MCP server', () => {
     expect(text).toContain('sections');
   });
 
-  it('says in each server-backed tool\'s description that it reads a Recurrsive server', async () => {
+  it('says in each server-backed tool\'s description that it reads a server', async () => {
     const { tools } = await client.listTools();
     for (const tool of tools.filter((t) => SERVER_TOOLS.includes(t.name))) {
-      expect(tool.description, tool.name).toMatch(/Recurrsive server/);
+      expect(tool.description, tool.name).toMatch(new RegExp(`${PRODUCT.name} server`));
     }
     for (const tool of tools.filter((t) => LOCAL_TOOLS.includes(t.name))) {
-      expect(tool.description, tool.name).not.toMatch(/Recurrsive server/);
+      expect(tool.description, tool.name).not.toMatch(new RegExp(`${PRODUCT.name} server`));
     }
   });
 
@@ -193,7 +193,7 @@ describe('MCP server', () => {
   });
 });
 
-describe('the recurrsive-mcp binary over stdio', () => {
+describe('the mcp binary over stdio', () => {
   it.each([['the newest version', { pin: '2026-07-28' }], ['an earlier version', 'legacy']] as const)('starts, lists its tools and explains an unreachable server, to a client of %s', async (_name, mode) => {
     const probe = createNetServer();
     await new Promise<void>((r) => probe.listen(0, '127.0.0.1', () => r()));
@@ -203,18 +203,18 @@ describe('the recurrsive-mcp binary over stdio', () => {
     const transport = new StdioClientTransport({
       command: process.execPath,
       args: [resolve(__dirname, '../../dist/bin.js')],
-      env: { RECURRSIVE_API_URL: `http://127.0.0.1:${port}`, RECURRSIVE_API_KEY: 'unused' },
+      env: { [PRODUCT.setting('API_URL')]: `http://127.0.0.1:${port}`, [PRODUCT.setting('API_KEY')]: 'unused' },
       stderr: 'pipe',
     });
     const stdioClient = new Client({ name: 'stdio-test', version: '1.0.0' }, { versionNegotiation: { mode } });
     await stdioClient.connect(transport);
     try {
-      expect(stdioClient.getServerVersion()).toMatchObject({ name: 'recurrsive', version: VERSION });
+      expect(stdioClient.getServerVersion()).toMatchObject({ name: PRODUCT.id, version: VERSION });
       const { tools } = await stdioClient.listTools();
       expect(tools).toHaveLength(LOCAL_TOOLS.length + SERVER_TOOLS.length);
       const result = await stdioClient.callTool({ name: 'list_projects', arguments: {} });
       expect(result.isError).toBe(true);
-      expect((result.content as Array<{ text: string }>)[0]!.text).toContain(`The Recurrsive server at http://127.0.0.1:${port} could not be reached`);
+      expect((result.content as Array<{ text: string }>)[0]!.text).toContain(`The ${PRODUCT.name} server at http://127.0.0.1:${port} could not be reached`);
     } finally {
       await stdioClient.close();
     }

@@ -4,14 +4,15 @@
  * product share this; tokens.css says what each name of a color is in each.
  */
 
+
 export const THEMES = ['light', 'dark', 'system'] as const;
 export type Theme = (typeof THEMES)[number];
 
 /** What each is called where it is chosen. */
 export const THEME_NAME: Readonly<Record<Theme, string>> = { light: 'Light', dark: 'Dark', system: 'Same as device' };
 
-const KEY = 'recurrsive-theme';
-const CHANGED = 'recurrsive-theme-changed';
+const KEY = 'theme';
+const CHANGED = 'theme-changed';
 
 /**
  * Written into the page before anything is drawn, so that a dark page is

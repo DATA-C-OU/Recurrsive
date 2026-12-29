@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/analyzers
+ * @module analyzers
  *
- * The rules of Recurrsive and the analyzers that run them: each analyzer
+ * The rules of the product and the analyzers that run them: each analyzer
  * implements the core {@link Analyzer} interface over the typed facts of a
  * project and produces {@link Finding}s. The engine's pipeline
  * (`analyzeProject`) is what runs them.

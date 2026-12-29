@@ -14,7 +14,7 @@ const roots: string[] = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map((r) => rm(r, { recursive: true, force: true }))); });
 
 async function copiesIn(files: Record<string, string>) {
-  const root = await mkdtemp(join(tmpdir(), 'recurrsive-copies-'));
+  const root = await mkdtemp(join(tmpdir(), 'copies-'));
   roots.push(root);
   for (const [path, content] of Object.entries({ 'package.json': '{ "name": "shop", "private": true }', ...files })) {
     await mkdir(dirname(join(root, path)), { recursive: true });

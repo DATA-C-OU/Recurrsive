@@ -194,7 +194,7 @@ interface Reported { rule: string; severity: string; file: string; message: stri
 
 /** What the three rules that follow request data report on a repository. */
 async function analyzed(files: Record<string, string>): Promise<Reported[]> {
-  const root = await mkdtemp(join(tmpdir(), 'recurrsive-across-'));
+  const root = await mkdtemp(join(tmpdir(), 'across-'));
   roots.push(root);
   const all = { 'package.json': '{ "name": "orders", "dependencies": { "express": "^5.0.0", "pg": "^8.0.0" } }', ...files };
   for (const [path, content] of Object.entries(all)) {
@@ -378,7 +378,7 @@ describe('request data handed from one function to another', () => {
     expect(open.map((f) => f.file)).toEqual(['src/fetch.ts']);
 
     const timed = async (body: string): Promise<string[]> => {
-      const root = await mkdtemp(join(tmpdir(), 'recurrsive-own-fetch-'));
+      const root = await mkdtemp(join(tmpdir(), 'own-fetch-'));
       roots.push(root);
       await mkdir(join(root, 'src'));
       await writeFile(join(root, 'package.json'), '{ "name": "orders", "dependencies": { "express": "^5.0.0" } }');

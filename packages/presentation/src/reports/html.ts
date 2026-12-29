@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/presentation/reports/html
+ * @module presentation/reports/html
  *
  * A report of an analysis as one self-contained HTML page (embedded CSS,
  * inline SVG, nothing loaded from elsewhere). It says what the Markdown
@@ -10,9 +10,9 @@
  * @packageDocumentation
  */
 
-import { appendAll, evidenceLines, OPPORTUNITY_KINDS, placeCount, placeName, placeShown, plural, pointsAt, type PlaceWithCode, counted } from '@recurrsive/core';
-import { describeGateRules, describeGateVerdict } from '@recurrsive/engine';
-import { stepIsFor } from '@recurrsive/opportunities';
+import { appendAll, evidenceLines, OPPORTUNITY_KINDS, placeCount, placeName, placeShown, plural, pointsAt, type PlaceWithCode, counted } from '#core';
+import { describeGateRules, describeGateVerdict } from '#engine';
+import { stepIsFor } from '#opportunities';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 import {
   BRIEF_ATTRIBUTION, closedLine, debateLine, detailedLine, effortLine, EXPLANATION_ATTRIBUTION, gateThresholdText, healthLine, impactLines,

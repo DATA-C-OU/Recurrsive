@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/store
+ * @module server/store
  *
  * Persistent key-value store for server-side state.
  *
@@ -16,7 +16,7 @@
 import Database from 'better-sqlite3';
 import type { Database as DatabaseType, Statement } from 'better-sqlite3';
 import pg from 'pg';
-import { createLogger, nowISO } from '@recurrsive/core';
+import { createLogger, nowISO } from '#core';
 
 import { mkdirSync, existsSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -581,16 +581,22 @@ export class PostgresServerStore implements IServerStore {
 // Singleton
 // ---------------------------------------------------------------------------
 
+/** What the store's file is called, where nothing says otherwise and in a backup. */
+export const STORE_FILE = 'server.db';
+
+/** Where the store's file is, when it is SQLite: `DATABASE_PATH`, or beside the graphs in `./data`. */
+export const storeFile = (): string => process.env['DATABASE_PATH'] ?? `./data/${STORE_FILE}`;
+
 /**
  * Default SQLite path. Configurable via `DATABASE_PATH` env var.
- * Defaults to `./data/recurrsive.db` for file-based persistence,
+ * Defaults to `./data/server.db` for file-based persistence,
  * or `:memory:` when `NODE_ENV=test`.
  */
 function getDefaultPath(): string {
   if (process.env['NODE_ENV'] === 'test') {
     return ':memory:';
   }
-  return process.env['DATABASE_PATH'] ?? './data/recurrsive.db';
+  return storeFile();
 }
 
 /**

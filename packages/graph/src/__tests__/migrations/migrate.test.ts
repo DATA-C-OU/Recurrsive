@@ -17,7 +17,7 @@ let dir = '';
 let file = '';
 let db: Database.Database;
 
-const recorded = (): string[] => (db.prepare('SELECT name FROM recurrsive_migrations ORDER BY id').all() as Array<{ name: string }>).map((r) => r.name);
+const recorded = (): string[] => (db.prepare('SELECT name FROM schema_migrations ORDER BY id').all() as Array<{ name: string }>).map((r) => r.name);
 const objects = (type: 'table' | 'trigger' | 'index'): string[] =>
   (db.prepare(`SELECT name FROM sqlite_master WHERE type = ? AND name NOT LIKE 'sqlite_%' ORDER BY name`).all(type) as Array<{ name: string }>).map((r) => r.name);
 const addEntity = (name: string): void => {
@@ -26,7 +26,7 @@ const addEntity = (name: string): void => {
 };
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-graph-migrate-'));
+  dir = await mkdtemp(join(tmpdir(), 'graph-migrate-'));
   file = join(dir, 'graph.db');
   db = new Database(file);
 });
@@ -42,7 +42,7 @@ describe('migrate', () => {
     expect(new Set(MIGRATIONS.map((m) => m.name)).size).toBe(MIGRATIONS.length);
     expect(migrate(db)).toEqual(ALL);
     expect(recorded()).toEqual(ALL);
-    expect(objects('table')).toEqual(expect.arrayContaining(['entities', 'relationships', 'recurrsive_migrations', 'entities_search']));
+    expect(objects('table')).toEqual(expect.arrayContaining(['entities', 'relationships', 'schema_migrations', 'entities_search']));
     // An entity's relationships are read by kind from either end: one index each way, and none of those they replaced
     expect(objects('index').filter((i) => i.startsWith('idx_relationships'))).toEqual(['idx_relationships_from', 'idx_relationships_to', 'idx_relationships_type']);
     // One search index, kept by its triggers; the word index of the first schema is gone. And the count of what depends on an entity, kept by three

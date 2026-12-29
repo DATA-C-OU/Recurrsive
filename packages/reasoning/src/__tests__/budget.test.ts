@@ -8,7 +8,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Opportunity } from '@recurrsive/core';
+import type { Opportunity } from '#core';
 import type { LLMAdapter, LLMMessage, LLMOptions, LLMResponse } from '../llm/adapter.js';
 import { TokenBudgetSpentError, tokensOf, withTokenBudget } from '../llm/budget.js';
 import { reasonOverAnalysis, type ReasoningInput } from '../step.js';

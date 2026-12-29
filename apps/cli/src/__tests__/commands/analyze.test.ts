@@ -1,5 +1,5 @@
 /**
- * End-to-end test of `recurrsive analyze` on a copy of the engine's fixture
+ * End-to-end test of `analyze` on a copy of the engine's fixture
  * project: real extraction, analyzers, opportunity building, graph and files.
  */
 
@@ -11,8 +11,9 @@ import { join, resolve } from 'node:path';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Command } from 'commander';
-import type { Finding, Opportunity } from '@recurrsive/core';
+import type { Finding, Opportunity } from '#core';
 import { registerAnalyzeCommand } from '../../commands/analyze.js';
+import { PRODUCT } from '#core';
 
 const FIXTURE = resolve(__dirname, '../../../../../packages/engine/src/__tests__/fixtures/sample-app');
 let dir: string;
@@ -35,7 +36,7 @@ async function runAnalyze(...args: string[]): Promise<{ output: string; exitCode
   registerAnalyzeCommand(program);
   let exitCode: number | undefined;
   try {
-    await program.parseAsync(['node', 'recurrsive', 'analyze', ...args]);
+    await program.parseAsync(['node', PRODUCT.id, 'analyze', ...args]);
   } catch (e) {
     if (e instanceof ExitError) exitCode = e.code;
     else throw e;
@@ -50,7 +51,7 @@ async function runAnalyze(...args: string[]): Promise<{ output: string; exitCode
 }
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-cli-'));
+  dir = await mkdtemp(join(tmpdir(), 'cli-'));
   await cp(FIXTURE, dir, { recursive: true });
 });
 
@@ -58,7 +59,7 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-describe('recurrsive analyze', () => {
+describe('analyze', () => {
   it('analyzes a project and writes findings, opportunities, analysis summary, graph and report', async () => {
     const { output, exitCode } = await runAnalyze(dir);
     expect(exitCode).toBeUndefined();
@@ -68,7 +69,7 @@ describe('recurrsive analyze', () => {
     // What an opportunity gains is said where it is known; in full, with what is missing, in its detail
     expect(output).not.toContain('impact not quantified');
 
-    const out = join(dir, '.recurrsive');
+    const out = join(dir, PRODUCT.folder);
     const findings = JSON.parse(await readFile(join(out, 'findings.json'), 'utf8')) as Finding[];
     const opps = JSON.parse(await readFile(join(out, 'opportunities.json'), 'utf8')) as Opportunity[] | { opportunities: Opportunity[] };
     const list = Array.isArray(opps) ? opps : opps.opportunities;
@@ -83,17 +84,17 @@ describe('recurrsive analyze', () => {
   });
 
   it('is deterministic: a second run yields the same finding IDs', async () => {
-    const first = JSON.parse(await readFile(join(dir, '.recurrsive', 'findings.json'), 'utf8')) as Finding[];
+    const first = JSON.parse(await readFile(join(dir, PRODUCT.folder, 'findings.json'), 'utf8')) as Finding[];
     await runAnalyze(dir);
-    const second = JSON.parse(await readFile(join(dir, '.recurrsive', 'findings.json'), 'utf8')) as Finding[];
+    const second = JSON.parse(await readFile(join(dir, PRODUCT.folder, 'findings.json'), 'utf8')) as Finding[];
     expect(second.map((f) => f.id).sort()).toEqual(first.map((f) => f.id).sort());
   });
 
   it('runs only the requested analyzers', async () => {
     await runAnalyze(dir, '--analyzers', 'ai', '--format', 'json', '--no-graph');
-    const findings = JSON.parse(await readFile(join(dir, '.recurrsive', 'findings.json'), 'utf8')) as Finding[];
+    const findings = JSON.parse(await readFile(join(dir, PRODUCT.folder, 'findings.json'), 'utf8')) as Finding[];
     expect(new Set(findings.map((f) => f.analyzer_id))).toEqual(new Set(['ai']));
-    expect(existsSync(join(dir, '.recurrsive', 'reports', 'analysis-report.json'))).toBe(true);
+    expect(existsSync(join(dir, PRODUCT.folder, 'reports', 'analysis-report.json'))).toBe(true);
   });
 
   it('exits with code 2 when --fail-on threshold is met', async () => {
@@ -126,27 +127,27 @@ describe('recurrsive analyze', () => {
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
     const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/metrics`;
     try {
-      process.env['RECURRSIVE_METRICS_TOKEN'] = 'cli-metrics-token';
+      process.env[PRODUCT.setting('METRICS_TOKEN')] = 'cli-metrics-token';
       const { output } = await runAnalyze(dir, '--metrics-url', url, '--no-graph', '--format', 'json');
       expect(seen.at(-1)).toBe('Bearer cli-metrics-token');
       expect(output).toMatch(/Alerts firing:\s+jobs_dead/);
       expect(output).toMatch(/AI spend \(24 h\): \$7\.50/);
       expect(output).not.toContain('cli-metrics-token');
-      const summary = JSON.parse(await readFile(join(dir, '.recurrsive', 'analysis.json'), 'utf8')) as { production: Record<string, unknown> };
+      const summary = JSON.parse(await readFile(join(dir, PRODUCT.folder, 'analysis.json'), 'utf8')) as { production: Record<string, unknown> };
       expect(summary.production).toMatchObject({ ok: true, series_count: 2, alerts_firing: ['jobs_dead'], ai_spend_usd_24h: 7.5 });
-      const opportunities = JSON.parse(await readFile(join(dir, '.recurrsive', 'opportunities.json'), 'utf8')) as Opportunity[];
+      const opportunities = JSON.parse(await readFile(join(dir, PRODUCT.folder, 'opportunities.json'), 'utf8')) as Opportunity[];
       const uncapped = opportunities.find((o) => o.tags.includes('ai.llm-call-without-output-cap'));
       expect(uncapped?.expected_impact.quantification).toMatchObject({ status: 'quantified', low: 0, high: 7.5, unit: 'USD', period: 'day' });
 
       // without the token the read fails, says why, and the analysis still completes
-      delete process.env['RECURRSIVE_METRICS_TOKEN'];
+      delete process.env[PRODUCT.setting('METRICS_TOKEN')];
       const failed = await runAnalyze(dir, '--metrics-url', url, '--no-graph', '--format', 'json');
       expect(failed.exitCode).toBeUndefined();
-      const after = JSON.parse(await readFile(join(dir, '.recurrsive', 'analysis.json'), 'utf8')) as { production: Record<string, unknown> };
+      const after = JSON.parse(await readFile(join(dir, PRODUCT.folder, 'analysis.json'), 'utf8')) as { production: Record<string, unknown> };
       expect(after.production).toMatchObject({ ok: false, error: expect.stringMatching(/it needs a token/) });
       expect((await runAnalyze(dir, '--metrics-url', 'file:///etc/passwd')).exitCode).toBe(1);
     } finally {
-      delete process.env['RECURRSIVE_METRICS_TOKEN'];
+      delete process.env[PRODUCT.setting('METRICS_TOKEN')];
       server.closeAllConnections();
       await new Promise<void>((r) => server.close(() => r()));
     }

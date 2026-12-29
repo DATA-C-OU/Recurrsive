@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/core/utils/schema
+ * @module core/utils/schema
  *
  * What a JSON Schema asks for, or describes, in words. The API's operations
  * and the MCP tools declare what they take as schemas, and the API's answers

@@ -9,8 +9,10 @@
  * and on every change of the address's query.
  */
 
+import { PRODUCT } from '@/lib/product';
+
 export function documentTitle(title: string, project?: string): string {
-  return [title, project, 'Recurrsive'].filter(Boolean).join(' · ');
+  return [title, project, PRODUCT.name].filter(Boolean).join(' · ');
 }
 
 export function TabTitle({ title, project }: { title: string; project?: string | undefined }) {

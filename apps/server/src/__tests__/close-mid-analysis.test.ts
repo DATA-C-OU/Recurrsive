@@ -20,6 +20,7 @@ import { STOPPED } from '../boot-recovery.js';
 import { inBackground } from '../background.js';
 import type { AnalysisHistoryEntry } from '../state.js';
 import { signIn } from './helpers/sign-in.js';
+import { PRODUCT } from '#core';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 let base = '';
@@ -30,10 +31,10 @@ afterAll(async () => {
 
 describe('a server that closes while an analysis runs', () => {
   it('stops it, records it as interrupted before its store closes, and writes nothing after', async () => {
-    base = await mkdtemp(join(tmpdir(), 'recurrsive-close-'));
+    base = await mkdtemp(join(tmpdir(), 'close-'));
     const dir = join(base, 'app');
     await cp(FIXTURE, dir, { recursive: true });
-    process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+    process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
     const app = await createServer({ logger: false, rateLimitMax: 0 });
     // What the store holds once the server has wound down, read just before it closes (onClose hooks run last-added first)
     let atClose: { history: AnalysisHistoryEntry[] | null; running: unknown[]; waiting: unknown[] } | undefined;

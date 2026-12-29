@@ -12,9 +12,9 @@
  * through plain `fetch`. Same text in, same signals and estimates out.
  */
 
-import { plural, inTextOrder } from '@recurrsive/core';
-import type { Finding, ImpactQuantification } from '@recurrsive/core';
-import type { ImpactEstimator } from '@recurrsive/opportunities';
+import { plural, inTextOrder } from '#core';
+import type { Finding, ImpactQuantification } from '#core';
+import type { ImpactEstimator } from '#opportunities';
 
 export interface MetricSeries {
   name: string;

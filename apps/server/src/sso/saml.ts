@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/sso/saml
+ * @module server/sso/saml
  *
  * SAML 2.0 service-provider logic built on `@node-saml/node-saml`, which
  * verifies the XML signature against the IdP certificate and checks the
@@ -65,7 +65,7 @@ export class SSOConfigurationError extends Error {}
 export class SSOAssertionError extends Error {}
 
 /**
- * Public base URL of this server (e.g. `https://recurrsive.example.com`).
+ * Public base URL of this server (e.g. `https://code.example.com`).
  * Required for SSO: the ACS URL and SP entity ID must not be derived from
  * the request's Host header, which the client controls.
  */

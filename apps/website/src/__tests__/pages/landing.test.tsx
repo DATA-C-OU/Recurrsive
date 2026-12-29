@@ -3,7 +3,7 @@ import { cleanup, render, within } from '@testing-library/react';
 import { afterEach } from 'vitest';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
+import { ANALYZER_DEFINITIONS } from '#analyzers';
 import api from '@/data/api.json';
 import commands from '@/data/commands.json';
 import mcp from '@/data/mcp.json';
@@ -15,6 +15,7 @@ vi.mock('next/link', () => ({
 }));
 
 import HomePage from '@/app/page';
+import { PRODUCT } from '@/lib/product';
 
 afterEach(cleanup);
 
@@ -37,7 +38,7 @@ describe('Landing page', () => {
 
   it('shows the product before it explains it: a real opportunity, its code and why it is first', () => {
     const { container } = render(<HomePage />);
-    const shown = within(container).getByRole('article', { name: 'An opportunity as Recurrsive shows it' });
+    const shown = within(container).getByRole('article', { name: `An opportunity as ${PRODUCT.name} shows it` });
     expect(shown).toHaveTextContent('Rank 1 of');
     expect(within(shown).getByRole('region', { name: /^Code at / })).toBeInTheDocument();
     const first = within(container).getAllByRole('link')[0]!;
@@ -48,7 +49,7 @@ describe('Landing page', () => {
     const { container } = render(<HomePage />);
     const hrefs = within(container).getAllByRole('link').map((a) => a.getAttribute('href'));
     expect(hrefs).toContain('/docs/getting-started');
-    expect(hrefs).toContain('https://github.com/DATA-C-OU/Recurrsive');
+    expect(hrefs).toContain(PRODUCT.source);
   });
 
   it('quotes the real rule and analyzer counts, and each analyzer’s real rule count', () => {
@@ -69,7 +70,7 @@ describe('Landing page', () => {
     const { container } = render(<HomePage />);
     const lines = [...container.querySelectorAll('.hub-ways code')].map((c) => c.textContent);
     const [command, place, tool, operation] = lines;
-    expect(commands.commands.map((c) => `recurrsive ${c.name}`)).toContain(command);
+    expect(commands.commands.map((c) => `${PRODUCT.id} ${c.name}`)).toContain(command);
     expect(existsSync(join(__dirname, '../../../../dashboard/src/app', place!, 'page.tsx'))).toBe(true);
     expect(mcp.tools.map((t) => t.name)).toContain(tool);
     expect(api.areas.flatMap((a) => a.operations.map((o) => `${o.method} ${o.path}`))).toContain(operation);

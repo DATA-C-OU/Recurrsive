@@ -17,6 +17,7 @@ import { recordModelTokens } from '../model-budget.js';
 import { eventually } from './helpers/eventually.js';
 import { scriptedModel, type Asked } from './helpers/scripted-model.js';
 import { signIn, type SignedIn } from './helpers/sign-in.js';
+import { PRODUCT } from '#core';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 
@@ -29,9 +30,9 @@ type Who = Pick<SignedIn, 'id' | 'headers'>;
 const people = { admin: await signIn('admin', 'ask-admin'), analyst: await signIn('analyst', 'ask-analyst'), viewer: await signIn('viewer', 'ask-viewer') };
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-ask-'));
+  dir = await mkdtemp(join(tmpdir(), 'ask-'));
   await cp(FIXTURE, dir, { recursive: true });
-  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
   model = await scriptedModel();
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
@@ -209,7 +210,7 @@ describe('a change an answer proposes', () => {
     expect((await conversation(id, people.analyst)).messages[1]).toMatchObject({ cards: [{ state: 'done' }] });
     // The audit trail has it as their own request, and says where it was made
     const trail = (await get('/api/v1/audit?action=write&limit=20')).json().data as Array<{ url: string; userId: string; userAgent: string }>;
-    expect(trail.find((e) => e.url.startsWith('/api/v1/opportunities/decisions'))).toMatchObject({ userId: people.analyst.id, userAgent: expect.stringMatching(/^recurrsive-assistant\//) });
+    expect(trail.find((e) => e.url.startsWith('/api/v1/opportunities/decisions'))).toMatchObject({ userId: people.analyst.id, userAgent: expect.stringMatching(new RegExp(`^${PRODUCT.id}-assistant/`)) });
 
     // A question changed nothing, and is among the reads
     expect(trail.some((e) => e.url === '/api/v1/ask')).toBe(false);
@@ -271,7 +272,7 @@ describe('an answer that does not end well', () => {
   });
 
   it('is within the day\'s budget, of which questions have half', async () => {
-    process.env['RECURRSIVE_LLM_DAILY_TOKENS'] = '10000';
+    process.env[PRODUCT.setting('LLM_DAILY_TOKENS')] = '10000';
     try {
       model.says({ calls: [{ name: 'check_gate', args: {} }] }, { text: 'Yes.' });
       expect((await ask('x', { project: project.slug })).message.unfinished).toBeNull();
@@ -284,7 +285,7 @@ describe('an answer that does not end well', () => {
       await recordModelTokens(10_000);
       expect((await ask('x')).message.why).toBe('The daily model budget of 10,000 tokens is spent; it renews at 00:00 UTC.');
     } finally {
-      delete process.env['RECURRSIVE_LLM_DAILY_TOKENS'];
+      delete process.env[PRODUCT.setting('LLM_DAILY_TOKENS')];
     }
   });
 });
@@ -292,11 +293,11 @@ describe('an answer that does not end well', () => {
 describe('where nothing is asked of a model', () => {
   it('a workspace without one says so, and one whose admin turned it off', async () => {
     expect((await get('/api/v1/ask', people.viewer)).json()).toEqual({ data: { answers: true, why: null, model: { provider: 'openai', name: 'scripted' } } });
-    const key = process.env['RECURRSIVE_LLM_API_KEY'];
-    delete process.env['RECURRSIVE_LLM_API_KEY'];
+    const key = process.env[PRODUCT.setting('LLM_API_KEY')];
+    delete process.env[PRODUCT.setting('LLM_API_KEY')];
     expect((await get('/api/v1/ask', people.viewer)).json()).toMatchObject({ data: { answers: false, why: expect.stringContaining('No model is configured'), model: null } });
     expect((await post('/api/v1/ask', { question: 'x' })).json()).toMatchObject({ code: 'NO_MODEL' });
-    process.env['RECURRSIVE_LLM_API_KEY'] = key;
+    process.env[PRODUCT.setting('LLM_API_KEY')] = key;
 
     const turn = (assistant: boolean, who: Who) => app.inject({ method: 'PATCH', url: '/api/v1/config', headers: who.headers, payload: { assistant } });
     expect((await turn(false, people.analyst)).statusCode).toBe(403);

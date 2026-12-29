@@ -1,5 +1,5 @@
 /**
- * How the tools reach a Recurrsive server, and as whom. The program beside an
+ * How the tools reach a server, and as whom. The program beside an
  * agent reaches one over the network as its person's computer does, and says
  * so when it starts; the server itself reaches its own routes as whoever each
  * piece of work is for, and has no other way: work that is given none there
@@ -8,9 +8,9 @@
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { Connection } from '@recurrsive/client';
+import type { Connection } from '#client';
 
-export type { AuthSource, Connection, ServerAnswer, ServerRequest } from '@recurrsive/client';
+export type { AuthSource, Connection, ServerAnswer, ServerRequest } from '#client';
 
 const current = new AsyncLocalStorage<Connection>();
 

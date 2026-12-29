@@ -1,17 +1,19 @@
 /**
- * @module @recurrsive/core/constants
+ * @module core/constants
  *
  * Compile-time constants and default values used throughout the
- * Recurrsive runtime.
+ * runtime.
  *
  * @packageDocumentation
  */
 
-/** Current version of the @recurrsive/core package. */
+import { PRODUCT } from '../product.js';
+
+/** Current version of the core package. */
 export const VERSION = '0.5.7';
 
 /** Default output directory (relative to project root). */
-export const DEFAULT_OUTPUT_DIRECTORY = '.recurrsive';
+export const DEFAULT_OUTPUT_DIRECTORY = PRODUCT.folder;
 
 /**
  * Numeric weight assigned to each severity level for sorting and

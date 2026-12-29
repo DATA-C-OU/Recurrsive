@@ -7,7 +7,7 @@
  */
 
 import { posix } from 'node:path';
-import { inTextOrder } from '@recurrsive/core';
+import { inTextOrder } from '#core';
 
 /** The parts of the module a file is, by its path: `a/b/c.py` and `a/b/c/__init__.py` are both `a.b.c`. */
 function partsOf(path: string): string[] {

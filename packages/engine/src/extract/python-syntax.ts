@@ -3,7 +3,7 @@
  * (its code without what is not code, a string's value, a call's arguments).
  */
 
-import type { ArgumentPlace } from '@recurrsive/core';
+import type { ArgumentPlace } from '#core';
 import type { SyntaxNode } from './syntax-tree.js';
 
 /**

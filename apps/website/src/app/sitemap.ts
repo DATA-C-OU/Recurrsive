@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { PAGES } from '@/lib/pages';
-import { SITE_URL } from '@/lib/site';
+import { PRODUCT } from '@/lib/product';
 
 /**
  * Every page there is. No page says when it last changed: the site is built
@@ -9,7 +9,7 @@ import { SITE_URL } from '@/lib/site';
  */
 export default function sitemap(): MetadataRoute.Sitemap {
   return PAGES.map((p) => ({
-    url: p.path === '/' ? SITE_URL : `${SITE_URL}${p.path}`,
+    url: p.path === '/' ? PRODUCT.site : `${PRODUCT.site}${p.path}`,
     changeFrequency: p.often ? 'weekly' : 'monthly',
     priority: p.priority,
   }));

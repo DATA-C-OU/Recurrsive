@@ -1,6 +1,6 @@
 /**
  * The program beside an agent, on a computer where somebody ran
- * `recurrsive login`: nothing is configured, and it asks the real server as
+ * `login`: nothing is configured, and it asks the real server as
  * them, about the repository it runs in.
  */
 
@@ -13,12 +13,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
-import { keepLogin, savedLogin, userConfigPath } from '@recurrsive/client';
-import { createServer as createApiServer } from '@recurrsive/server';
-import { agree, collect, endAgentsOf } from '@recurrsive/server/dist/agents/grants.js';
-import { createUser } from '@recurrsive/server/dist/middleware/users.js';
-import { store } from '@recurrsive/server/dist/store.js';
+import { keepLogin, savedLogin, userConfigPath } from '#client';
+import { createServer as createApiServer } from '#server';
+import { agree, collect, endAgentsOf } from '#server/dist/agents/grants.js';
+import { createUser } from '#server/dist/middleware/users.js';
+import { store } from '#server/dist/store.js';
 import { createServer } from '../server.js';
+import { PRODUCT } from '#core';
 
 let app: Awaited<ReturnType<typeof createApiServer>>;
 let server = '';
@@ -38,12 +39,12 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  home = await mkdtemp(join(tmpdir(), 'recurrsive-mcp-home-'));
-  vi.stubEnv('RECURRSIVE_CONFIG_DIR', join(home, '.recurrsive'));
-  for (const name of ['RECURRSIVE_API_URL', 'RECURRSIVE_API_KEY', 'RECURRSIVE_API_TOKEN', 'RECURRSIVE_PROJECT']) vi.stubEnv(name, undefined);
-  // What `recurrsive login` leaves on a computer once its person said yes
+  home = await mkdtemp(join(tmpdir(), 'mcp-home-'));
+  vi.stubEnv(PRODUCT.setting('CONFIG_DIR'), join(home, PRODUCT.folder));
+  for (const name of [PRODUCT.setting('API_URL'), PRODUCT.setting('API_KEY'), PRODUCT.setting('API_TOKEN'), PRODUCT.setting('PROJECT')]) vi.stubEnv(name, undefined);
+  // What `login` leaves on a computer once its person said yes
   const [verifier, redirect, clientId] = ['v'.repeat(43), 'http://127.0.0.1/callback', 'the-command-line'];
-  const code = await agree({ userId: person, opens: 'api', role: 'admin', client: { id: clientId, name: 'Recurrsive command line', site: null }, redirect, challenge: createHash('sha256').update(verifier).digest('base64url') });
+  const code = await agree({ userId: person, opens: 'api', role: 'admin', client: { id: clientId, name: `${PRODUCT.name} command line`, site: null }, redirect, challenge: createHash('sha256').update(verifier).digest('base64url') });
   const passes = (await collect({ code, clientId, redirect, verifier }))!;
   keepLogin({ server, token: passes.access, refresh: passes.refresh, clientId, until: Date.now() + passes.seconds * 1000 }, 'ada');
 });
@@ -99,15 +100,15 @@ describe('an agent on a computer whose person is signed in', () => {
     const its = await offered();
     expect(its).toContain('decide_opportunities');
     expect(its.filter((name) => administers.includes(name))).toEqual([]);
-    vi.stubEnv('RECURRSIVE_API_KEY', 'rk_its_own');
+    vi.stubEnv(PRODUCT.setting('API_KEY'), 'rk_its_own');
     expect((await offered()).filter((name) => administers.includes(name)).sort()).toEqual(administers);
-    vi.stubEnv('RECURRSIVE_API_KEY', undefined);
+    vi.stubEnv(PRODUCT.setting('API_KEY'), undefined);
   });
 
   it('says when the sign-in is over, and when what is kept of it cannot be read', async () => {
     await endAgentsOf(person);
     await connected(async (client) => {
-      expect(await call(client, 'list_projects')).toContain('The sign-in kept on this computer is over: the person runs `recurrsive login` in a terminal again.');
+      expect(await call(client, 'list_projects')).toContain(`The sign-in kept on this computer is over: the person runs \`${PRODUCT.command} login\` in a terminal again.`);
       writeFileSync(userConfigPath(), '{ "token": "sec');
       expect(await call(client, 'list_projects')).toMatch(/cannot be read .*Correct it, or delete it and sign in again/);
     });

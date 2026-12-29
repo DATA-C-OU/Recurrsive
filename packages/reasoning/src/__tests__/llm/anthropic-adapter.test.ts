@@ -7,7 +7,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { ReasoningError } from '@recurrsive/core';
+import { ReasoningError } from '#core';
 import { AnthropicAdapter, DEFAULT_ANTHROPIC_MODEL } from '../../llm/anthropic-adapter.js';
 
 interface Seen { body: Record<string, unknown>; headers: IncomingHttpHeaders; url: string }

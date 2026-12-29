@@ -26,7 +26,7 @@ export interface GitServer {
 const IDENTITY = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
 
 export async function startGitServer(files: Record<string, string>, auth?: { username: string; token: string }, path = 'app.git'): Promise<GitServer> {
-  const dir = await mkdtemp(join(tmpdir(), 'recurrsive-git-'));
+  const dir = await mkdtemp(join(tmpdir(), 'git-'));
   const work = join(dir, 'work');
   const git = (args: string[], cwd: string) => execFileSync('git', args, { cwd, stdio: 'pipe', env: { ...process.env, ...IDENTITY } });
   const write = async (content: Record<string, string>) => {

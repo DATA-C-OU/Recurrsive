@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/audit
+ * @module server/routes/audit
  *
  * Enhanced audit trail routes for querying audit log events and statistics.
  *

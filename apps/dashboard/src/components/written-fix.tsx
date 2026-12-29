@@ -27,6 +27,7 @@ import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
 import { formatDateTime, plural, timeAgo } from '@/lib/format';
 import { useProjectHref } from '@/lib/projects-context';
+import { PRODUCT } from '@/lib/product';
 
 /** What is being done, as whoever waits for it reads it. */
 function doing(stage: FixAsked['stage']): string {
@@ -55,7 +56,7 @@ function TakeIt({ fix, name, open, isOpened, again }: { fix: AFix; name: string;
   if (!fix.applies) {
     return (
       <div className="space-y-2">
-        <p className="text-sm text-ink">A credential in these lines is redacted, so this is no patch to apply. Make the change by hand, or run <code>recurrsive fix</code> with <code>--apply</code> in your clone.</p>
+        <p className="text-sm text-ink">A credential in these lines is redacted, so this is no patch to apply. Make the change by hand, or run <code>{PRODUCT.command} fix</code> with <code>--apply</code> in your clone.</p>
         {again}
       </div>
     );

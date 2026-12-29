@@ -8,7 +8,7 @@ import { store } from './store.js';
 export interface AnalysisSettings {
   /** Analyzer IDs to run by default; absent = all. */
   enabled_analyzers?: string[];
-  /** Generate LLM explanations by default (requires RECURRSIVE_LLM_API_KEY). */
+  /** Generate LLM explanations by default (requires LLM_API_KEY). */
   enable_reasoning?: boolean;
   /**
    * Ask an advisory database (osv.dev) about what each project's lockfiles

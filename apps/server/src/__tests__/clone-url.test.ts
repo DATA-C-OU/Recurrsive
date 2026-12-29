@@ -16,6 +16,7 @@ import { createServer } from '../index.js';
 import { gitUrlProblem, repositoryProblem } from '../project-records.js';
 import { cloneRepository } from '../checkout.js';
 import { signIn } from './helpers/sign-in.js';
+import { PRODUCT } from '#core';
 
 const analyst = { authorization: `Bearer ${(await signIn('analyst', 'clone-url-analyst')).token}` };
 let app: FastifyInstance;
@@ -25,7 +26,7 @@ beforeAll(async () => {
   // A directory the attack would reach: inside the working directory, as /app/data is for /app
   victim = await mkdtemp(join(process.cwd(), '.clone-url-victim-'));
   await mkdir(join(victim, 'data'));
-  await writeFile(join(victim, 'data', 'recurrsive.db'), 'store');
+  await writeFile(join(victim, 'data', 'server.db'), 'store');
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
 });
@@ -37,7 +38,7 @@ afterAll(async () => {
 
 describe('gitUrlProblem', () => {
   it('accepts an https URL with a host and a repository path', () => {
-    expect(gitUrlProblem('https://github.com/DATA-C-OU/Recurrsive.git')).toBeNull();
+    expect(gitUrlProblem(`${PRODUCT.source}.git`)).toBeNull();
     expect(gitUrlProblem('https://gitlab.example.com/group/sub/repo')).toBeNull();
   });
 
@@ -77,7 +78,7 @@ describe('a URL look-alike never reaches the file system', () => {
     const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: analyst, payload: { gitUrl: `https:/github.com/../../${target}` } });
     expect(res.statusCode, res.body).toBe(400);
     expect(res.json().message).toMatch(/^"gitUrl" is not an http\(s\):\/\/ URL\.$/);
-    expect((await stat(join(victim, 'data', 'recurrsive.db'))).isFile()).toBe(true);
+    expect((await stat(join(victim, 'data', 'server.db'))).isFile()).toBe(true);
   });
 
   it('is refused by project creation', async () => {
@@ -90,6 +91,6 @@ describe('a URL look-alike never reaches the file system', () => {
   it('is refused by the clone step itself, before anything is removed', async () => {
     const target = relative(process.cwd(), join(victim, 'data'));
     await expect(cloneRepository(`https:/github.com/../../${target}`)).rejects.toThrow(/not an http\(s\):\/\/ URL/);
-    expect((await stat(join(victim, 'data', 'recurrsive.db'))).isFile()).toBe(true);
+    expect((await stat(join(victim, 'data', 'server.db'))).isFile()).toBe(true);
   });
 });

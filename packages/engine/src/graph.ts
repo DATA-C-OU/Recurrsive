@@ -6,10 +6,10 @@
  * diffed instead of wiped.
  */
 
-import type { EndpointFact, Entity, EntityType, FileRole, ProjectFacts, Relationship, RelationType } from '@recurrsive/core';
-import { ecosystemOf, stableId, routeName } from '@recurrsive/core';
-import { bodiesChecked } from '@recurrsive/analyzers';
-import type { Answer } from '@recurrsive/analyzers';
+import type { EndpointFact, Entity, EntityType, FileRole, ProjectFacts, Relationship, RelationType } from '#core';
+import { ecosystemOf, stableId, routeName } from '#core';
+import { bodiesChecked } from '#analyzers';
+import type { Answer } from '#analyzers';
 
 export interface GraphData {
   entities: Entity[];

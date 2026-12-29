@@ -189,7 +189,7 @@ describe('whether a Python request waits without end', () => {
 
 /** The findings of one rule on a Python project written to disk, as `file:line` with what each says. */
 async function findings(rule: string, files: Record<string, string>): Promise<{ at: string[]; says: string }> {
-  const root = await mkdtemp(join(tmpdir(), 'recurrsive-python-'));
+  const root = await mkdtemp(join(tmpdir(), 'python-'));
   roots.push(root);
   const all: Record<string, string> = { 'requirements.txt': 'fastapi\nflask\ndjango\ngraphene\nhttpx\n', 'app/__init__.py': '', ...files };
   for (const [path, content] of Object.entries(all)) {

@@ -19,8 +19,8 @@
  */
 
 import { posix } from 'node:path';
-import { addUnder, appendAll, inTextOrder } from '@recurrsive/core';
-import type { Ecosystem, PackageManager } from '@recurrsive/core';
+import { addUnder, appendAll, inTextOrder } from '#core';
+import type { Ecosystem, PackageManager } from '#core';
 import yaml from 'js-yaml';
 import ts from 'typescript';
 

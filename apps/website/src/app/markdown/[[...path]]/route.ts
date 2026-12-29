@@ -5,8 +5,8 @@
  */
 
 import { PAGES } from '@/lib/pages';
-import { SITE_URL } from '@/lib/site';
 import { twin } from '@/lib/twins';
+import { PRODUCT } from '@/lib/product';
 
 export const dynamic = 'force-static';
 export const dynamicParams = false;
@@ -25,7 +25,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pat
     headers: {
       'Content-Type': 'text/markdown; charset=utf-8',
       // The page a person reads is the one a search engine should name
-      Link: `<${SITE_URL}${path === '/' ? '' : path}>; rel="canonical"`,
+      Link: `<${PRODUCT.site}${path === '/' ? '' : path}>; rel="canonical"`,
     },
   });
 }

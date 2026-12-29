@@ -1,8 +1,10 @@
 /**
- * The commands that host Recurrsive on one machine, as docs/DEPLOYMENT.md has
+ * The commands that host the product on one machine, as docs/DEPLOYMENT.md has
  * them: CI runs those (scripts/self-host.mjs), and a test holds these to them.
  */
-export const SELF_HOST = `git clone https://github.com/DATA-C-OU/Recurrsive.git && cd Recurrsive
+
+import { PRODUCT } from '@/lib/product';
+export const SELF_HOST = `git clone ${PRODUCT.source}.git && cd ${PRODUCT.name}
 # Every setting, and four secrets of your own. Made once: what is stored cannot be read with others
 test -f .env || (umask 077; {
   cat .env.example

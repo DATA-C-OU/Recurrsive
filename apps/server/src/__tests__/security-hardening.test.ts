@@ -19,6 +19,7 @@ import { createServer } from '../index.js';
 import { findOrCreateSSOUser, updateUser } from '../middleware/users.js';
 import { store } from '../store.js';
 import { signIn } from './helpers/sign-in.js';
+import { PRODUCT } from '#core';
 
 let app: FastifyInstance;
 const admin = { authorization: `Bearer ${(await signIn('admin', 'hard-admin')).token}` };
@@ -63,7 +64,7 @@ describe('webhook secrets', () => {
       let body = '';
       req.on('data', (c: Buffer) => (body += c.toString()));
       req.on('end', () => {
-        seen.push({ signature: req.headers['x-recurrsive-signature'] as string | undefined, body });
+        seen.push({ signature: req.headers[`x-${PRODUCT.id}-signature`] as string | undefined, body });
         res.writeHead(204).end();
       });
     });

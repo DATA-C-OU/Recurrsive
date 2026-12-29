@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/agents
+ * @module server/routes/agents
  *
  * How an agent comes to act for a person, with no key copied: the agent is
  * given this server's address and nothing else, opens the dashboard, and the
@@ -19,6 +19,7 @@ import type { AuthUser } from '../middleware/auth.js';
 import { hasMinRole, type Role } from '../middleware/rbac.js';
 import { addressAsked, isOwnAddress } from '../public-address.js';
 import * as S from '../schemas.js';
+import { PRODUCT } from '#core';
 
 /** Where an agent sends its person, on the dashboard. */
 const PAGE = 'connect';
@@ -119,7 +120,7 @@ export async function registerAgentRoutes(app: FastifyInstance): Promise<void> {
   app.get('/.well-known/oauth-protected-resource/mcp', async (request, reply) => {
     const asks = asksAt(request);
     if (!asks) return reply.status(404).send({ error: 'Not Found', message: NOBODY_TO_ASK });
-    return reply.status(200).send({ resource: `${asks.at}/mcp`, authorization_servers: [asks.at], bearer_methods_supported: ['header'], resource_name: 'Recurrsive' });
+    return reply.status(200).send({ resource: `${asks.at}/mcp`, authorization_servers: [asks.at], bearer_methods_supported: ['header'], resource_name: PRODUCT.name });
   });
 
   app.get('/.well-known/oauth-authorization-server', async (request, reply) => {

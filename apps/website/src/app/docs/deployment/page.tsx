@@ -1,6 +1,7 @@
 import { Code, DocPage, Section, Table } from '@/components/DocPage';
 import { pageAt, pageMetadata } from '@/lib/pages';
 import { SELF_HOST } from '@/lib/self-hosting';
+import { PRODUCT } from '@/lib/product';
 
 export const metadata = pageMetadata('/docs/deployment');
 
@@ -25,7 +26,7 @@ export default function DeploymentPage() {
         </p>
         <Code label="On a domain, behind a proxy that serves HTTPS (.env)">{`CORS_ORIGIN=https://app.example.com            # the dashboard
 PUBLIC_URL=https://api.example.com             # the server
-RECURRSIVE_WS_URL=wss://api.example.com/ws     # live updates, from the browser
+${PRODUCT.setting('WS_URL')}=wss://api.example.com/ws     # live updates, from the browser
 TRUST_PROXY=1`}</Code>
       </Section>
 
@@ -34,7 +35,7 @@ TRUST_PROXY=1`}</Code>
           <code>easypanel.json</code> describes the three services and a PostgreSQL for server state, and contains no secrets. Set <code>JWT_SECRET</code>,{' '}
           <code>SECRETS_ENCRYPTION_KEY</code>, <code>SETUP_TOKEN</code>, <code>PUBLIC_URL</code>, <code>CORS_ORIGIN</code> and{' '}
           <code>TRUST_PROXY=1</code>, and mount a volume at <code>/app/data</code>. Give the dashboard <code>INTERNAL_API_URL</code> (the
-          server inside the network) and <code>RECURRSIVE_WS_URL</code> (the server&apos;s public <code>wss://…/ws</code>).
+          server inside the network) and <code>{PRODUCT.setting('WS_URL')}</code> (the server&apos;s public <code>wss://…/ws</code>).
         </p>
       </Section>
 
@@ -48,7 +49,7 @@ TRUST_PROXY=1`}</Code>
           head={['Project', 'First analysis', 'Again, nothing changed', 'On disk']}
           rows={[
             ['320 files', '3 s, 207 MB', '1 s, 176 MB', '6 MB'],
-            ['1,359 files (Recurrsive itself)', '12 s, 945 MB', '3 s, 271 MB', '34 MB'],
+            [`1,359 files (${PRODUCT.name} itself)`, '12 s, 945 MB', '3 s, 271 MB', '34 MB'],
             ['18,721 files', '149 s, 2,952 MB', '45 s, 1,888 MB', '974 MB'],
           ]}
         />
@@ -69,14 +70,14 @@ TRUST_PROXY=1`}</Code>
           rows={[
             ['DATABASE_PATH / DATABASE_URL', 'SQLite file (default) or PostgreSQL for server state'],
             ['GRAPH_DB_PATH', 'Where knowledge graphs live: one file per project in graphs/ next to this path (default: next to DATABASE_PATH)'],
-            ['RECURRSIVE_ALLOWED_PATHS', 'Local directories the API may analyze; unset means git URLs only'],
-            ['RECURRSIVE_CLONE_DIR', 'Where git URLs are cloned for analysis (removed afterwards)'],
+            [PRODUCT.setting('ALLOWED_PATHS'), 'Local directories the API may analyze; unset means git URLs only'],
+            [PRODUCT.setting('CLONE_DIR'), 'Where git URLs are cloned for analysis (removed afterwards)'],
             ['TRUST_PROXY', 'Reverse-proxy hops to trust for client IPs (1 behind Traefik or nginx)'],
             ['RATE_LIMIT_MAX', 'Requests per minute per client IP (default 100)'],
             ['SESSION_MAX_AGE_HOURS', 'Absolute session lifetime (default 168)'],
-            ['RECURRSIVE_MAX_JOB_MEMORY_MB', 'Memory one analysis may use (default: half of the machine, at least 2,048)'],
+            [PRODUCT.setting('MAX_JOB_MEMORY_MB'), 'Memory one analysis may use (default: half of the machine, at least 2,048)'],
             ['OUTBOUND_ALLOWED_HOSTS', 'Internal hosts webhooks or git may reach (public addresses only by default)'],
-            ['RECURRSIVE_LLM_API_KEY', 'Optional: a language model’s key. It answers what people ask in the dashboard, writes the fixes they ask for, and explains opportunities once an admin turns that on'],
+            [PRODUCT.setting('LLM_API_KEY'), 'Optional: a language model’s key. It answers what people ask in the dashboard, writes the fixes they ask for, and explains opportunities once an admin turns that on'],
           ].map(([v, p]) => [<code key="v">{v}</code>, p])}
         />
       </Section>

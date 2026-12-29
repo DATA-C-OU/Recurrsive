@@ -32,7 +32,7 @@ import { startModel } from './lib/model.mjs';
 import { restartUnderneath } from './lib/restart.mjs';
 import { ROOT, startStack } from './lib/stack.mjs';
 
-const OUT = process.env.UI_CHECK_OUT ?? mkdtempSync(join(tmpdir(), 'recurrsive-ui-check-'));
+const OUT = process.env.UI_CHECK_OUT ?? mkdtempSync(join(tmpdir(), 'ui-check-'));
 
 /** Run the sweep on one site; its exit code. */
 function sweep(env) {

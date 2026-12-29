@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { SymbolFact } from '@recurrsive/core';
+import type { SymbolFact } from '#core';
 import { extractGo } from '../extract/go.js';
 import { extractPython } from '../extract/python.js';
 import { extractTypeScript } from '../extract/typescript.js';

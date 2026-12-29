@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/middleware/access
+ * @module server/middleware/access
  *
  * Deny-by-default authorization. Every route registered on the server gets
  * an access check attached at registration time (Fastify `onRoute`, run as

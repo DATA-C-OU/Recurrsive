@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * All relationship (edge) types in the Recurrsive knowledge graph.
+ * All relationship (edge) types in the knowledge graph.
  *
  * Relationships connect two entities and carry semantic meaning about
  * the nature of the connection.
@@ -120,7 +120,7 @@ export function relationWords(type: RelationType, direction: 'out' | 'in'): stri
 }
 
 /**
- * A directed edge in the Recurrsive knowledge graph.
+ * A directed edge in the knowledge graph.
  *
  * Every relationship connects a `source_id` entity to a `target_id`
  * entity, carries a confidence score (0–1), and records which

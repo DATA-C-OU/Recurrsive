@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import robots from '@/app/robots';
+import { PRODUCT } from '@/lib/product';
 
 describe('Robots', () => {
   const config = robots();
@@ -30,6 +31,6 @@ describe('Robots', () => {
   });
 
   it('includes the sitemap URL', () => {
-    expect(config.sitemap).toBe('https://recurrsive.com/sitemap.xml');
+    expect(config.sitemap).toBe(`${PRODUCT.site}/sitemap.xml`);
   });
 });

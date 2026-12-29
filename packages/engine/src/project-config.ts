@@ -1,5 +1,5 @@
 /**
- * A project's Recurrsive configuration, read from its repository: the file
+ * A project's the product configuration, read from its repository: the file
  * the CLI loads and the one an analysis of a clone reads the project's gate
  * rules from. One reader, so a file means the same wherever it is read.
  */
@@ -8,14 +8,14 @@ import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import yaml from 'js-yaml';
-import { ConfigError, DEFAULT_GATE_RULES, RecurrsiveConfigSchema, type GateRulesInForce, type RecurrsiveConfig } from '@recurrsive/core';
+import { PRODUCT, ConfigError, DEFAULT_GATE_RULES, ProjectConfigSchema, type GateRulesInForce, type ProjectConfig } from '#core';
 
 /** Where a project keeps its configuration, relative to its root, in the order they are looked for. */
 export const PROJECT_CONFIG_FILES: readonly string[] = [
-  '.recurrsive/config.json',
-  '.recurrsive/config.yaml',
-  '.recurrsive/config.yml',
-  'recurrsive.config.json',
+  `${PRODUCT.folder}/config.json`,
+  `${PRODUCT.folder}/config.yaml`,
+  `${PRODUCT.folder}/config.yml`,
+  `${PRODUCT.id}.config.json`,
 ];
 
 /** The most a configuration file is read: far above any real one, far below what would weigh on a server analyzing someone's repository. */
@@ -61,7 +61,7 @@ export async function readProjectConfigData(filePath: string): Promise<unknown> 
 
 /** What is wrong with a configuration, one statement per key: `gate.fail_on: Invalid option…`. */
 export function configProblems(data: unknown): string[] {
-  const result = RecurrsiveConfigSchema.safeParse(data);
+  const result = ProjectConfigSchema.safeParse(data);
   return result.success ? [] : result.error.issues.map((issue) => `${issue.path.length > 0 ? `${issue.path.join('.')}: ` : ''}${issue.message}`);
 }
 
@@ -80,7 +80,7 @@ export async function gateRulesOf(root: string): Promise<GateRulesInForce> {
   } catch (err) {
     return { rules: DEFAULT_GATE_RULES, source: 'repository', file, problem: `${file} could not be read: ${err instanceof ConfigError && err.cause instanceof Error ? err.cause.message : String(err)}` };
   }
-  const config = RecurrsiveConfigSchema.safeParse(data);
+  const config = ProjectConfigSchema.safeParse(data);
   if (!config.success) return { rules: DEFAULT_GATE_RULES, source: 'repository', file, problem: `${file} is not valid: ${configProblems(data).join('; ')}` };
   return config.data.gate ? { rules: config.data.gate, source: 'repository', file } : { rules: DEFAULT_GATE_RULES, source: 'default' };
 }
@@ -90,11 +90,11 @@ export async function gateRulesOf(root: string): Promise<GateRulesInForce> {
  * in; null when it has no file, or one that cannot be read or is not valid:
  * such a file states nothing, and the gate says what is wrong with it.
  */
-export async function projectConfigOf(root: string): Promise<RecurrsiveConfig | null> {
+export async function projectConfigOf(root: string): Promise<ProjectConfig | null> {
   const file = projectConfigFileAt(root);
   if (!file) return null;
   try {
-    const config = RecurrsiveConfigSchema.safeParse(await readProjectConfigData(join(root, file)));
+    const config = ProjectConfigSchema.safeParse(await readProjectConfigData(join(root, file)));
     return config.success ? config.data : null;
   } catch {
     return null;

@@ -26,17 +26,17 @@ export interface ToolNature {
   readonly role?: ToolRole;
   /** It is about one project of the server, which its caller may name. */
   readonly ofProject?: true;
-  /** It can ask something of a service beyond this machine and the Recurrsive server: a language model, an advisory database, a webhook's address. */
+  /** It can ask something of a service beyond this machine and the server: a language model, an advisory database, a webhook's address. */
   readonly reachesOut: boolean;
 }
 
 /** A tool that runs the engine, or reads what it found, in this process. */
 export const onThisMachine = (effect: Effect = 'reads', reach?: 'reaches out'): ToolNature => ({ where: 'this machine', effect, reachesOut: reach !== undefined });
 
-/** A tool that asks the Recurrsive server about its workspace. */
+/** A tool that asks the server about its workspace. */
 export const onServer = (role: ToolRole, effect: Effect = 'reads', reach?: 'reaches out'): ToolNature => ({ where: 'server', role, effect, reachesOut: reach !== undefined });
 
-/** A tool that asks the Recurrsive server about one of its projects. */
+/** A tool that asks the server about one of its projects. */
 export const ofProject = (role: ToolRole, effect: Effect = 'reads', reach?: 'reaches out'): ToolNature => ({ where: 'server', role, effect, ofProject: true, reachesOut: reach !== undefined });
 
 /** A tool, whoever it is offered to. */

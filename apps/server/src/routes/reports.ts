@@ -1,9 +1,9 @@
 /**
- * @module @recurrsive/server/routes/reports
+ * @module server/routes/reports
  *
  * `GET /api/v1/reports/:format`: the report of a project's latest analysis
  * (`markdown`, `html`, `json` or `sarif`), the one report every surface
- * renders (`@recurrsive/presentation`).
+ * renders (`presentation`).
  *
  * @packageDocumentation
  */
@@ -11,10 +11,11 @@
 import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
 import { projectState } from '../project-states.js';
-import { generateReport, REPORT_FILE_TYPES, REPORT_FORMATS, type ReportFormat } from '@recurrsive/presentation';
+import { generateReport, REPORT_FILE_TYPES, REPORT_FORMATS, type ReportFormat } from '#presentation';
 import { authMiddleware } from '../middleware/auth.js';
 import { reportInputOf } from '../report.js';
 import { sendError } from '../middleware/error-handler.js';
+import { PRODUCT } from '#core';
 
 
 function formatOf(value: string): ReportFormat | null {
@@ -43,7 +44,7 @@ export async function registerReportRoutes(app: FastifyInstance): Promise<void> 
         const report = generateReport(input, format);
         const file = REPORT_FILE_TYPES[format];
         // A file name from the project's name: runs of other characters become one hyphen, none at either end
-        const name = `recurrsive-${input.project.name.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'report'}.${file.extension}`;
+        const name = `${PRODUCT.id}-${input.project.name.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'report'}.${file.extension}`;
         return reply
           .header('Content-Type', file.contentType)
           .header('Content-Disposition', `attachment; filename="${name}"`)

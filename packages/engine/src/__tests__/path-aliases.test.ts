@@ -11,7 +11,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { ProjectFacts } from '@recurrsive/core';
+import type { ProjectFacts } from '#core';
 import { extractFacts } from '../index.js';
 
 let repo = '';
@@ -20,7 +20,7 @@ const resolvedOf = (file: string): Record<string, string> =>
   Object.fromEntries(facts.imports.filter((i) => i.file === file).map((i) => [i.specifier, i.resolved ? `${i.kind}:${i.resolved}` : i.kind]));
 
 beforeAll(async () => {
-  repo = await mkdtemp(join(tmpdir(), 'recurrsive-aliases-'));
+  repo = await mkdtemp(join(tmpdir(), 'aliases-'));
   const files: Record<string, string> = {
     'package.json': JSON.stringify({ name: 'web', dependencies: { react: '^19' } }),
     // Root config: `@/*` from the root, `~lib/*` from baseUrl src

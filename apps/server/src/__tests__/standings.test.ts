@@ -11,13 +11,14 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import type { ProjectInbox, ProjectStanding } from '@recurrsive/engine';
+import type { ProjectInbox, ProjectStanding } from '#engine';
 import { createServer } from '../index.js';
 import type { ProjectRecord } from '../project-records.js';
 import { refreshStandings, STANDINGS } from '../standings.js';
 import { store } from '../store.js';
 import { eventually } from './helpers/eventually.js';
 import { signIn } from './helpers/sign-in.js';
+import { PRODUCT } from '#core';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 const auth = { authorization: `Bearer ${(await signIn('admin', 'standings-admin')).token}` };
@@ -54,7 +55,7 @@ async function ownWords(id: string) {
 const listWords = ({ standing }: Listed) => ({ verdict: standing!.gate.verdict, summary: standing!.gate.summary, open: standing!.open, next: standing!.next?.id, asks: standing!.asks.map((s) => [s.key, s.count]) });
 
 beforeAll(async () => {
-  work = await mkdtemp(join(tmpdir(), 'recurrsive-standings-'));
+  work = await mkdtemp(join(tmpdir(), 'standings-'));
   await cp(FIXTURE, join(work, 'zeta'), { recursive: true });
   await mkdir(join(work, 'alpha/src'), { recursive: true });
   await writeFile(join(work, 'alpha/src/sum.ts'), 'export const sum = (a: number, b: number): number => a + b;\nconsole.log(sum(1, 2));\n');
@@ -63,7 +64,7 @@ beforeAll(async () => {
   git('add', '--all');
   git('commit', '--quiet', '-m', 'a sum');
   head = git('rev-parse', 'HEAD');
-  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
   busy = await analyze(join(work, 'zeta'));

@@ -277,7 +277,7 @@ no name of a level put on it), its formula and each dimension's score; what
 the analysis checked (`coverage`); findings by severity and category; the brief; and the open
 opportunities in rank order with their priority and what it is made of, locations, impact, effort,
 evidence and explanation. Closed ones (validated, rejected, archived) are counted apart. The same
-analysis gives the same text; JSON is the report's object (`report: "recurrsive-analysis"`,
+analysis gives the same text; JSON is the report's object (`report: "analysis"`,
 `version: 1`); SARIF 2.1.0 lists the open opportunities. An unknown format is answered `400` with the
 supported ones, before anything else.
 

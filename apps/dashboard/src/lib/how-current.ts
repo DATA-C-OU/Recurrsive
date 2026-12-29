@@ -5,13 +5,14 @@
  * holds is one question with one answer, for the control beside each page's
  * title, the notice on its Overview and its row in the list: it is being
  * analyzed, the analysis failed, its repository does not answer, another
- * version of Recurrsive made it, or it is as it was analyzed. The answer says
+ * version of the product made it, or it is as it was analyzed. The answer says
  * whether a person has something to do: what the server settles by itself is
  * for whoever asks, and interrupts nobody.
  */
 
 import type { AnalysisStatus, Look, Project } from '@/lib/api';
 import { plural, timeAgo } from '@/lib/format';
+import { PRODUCT } from '@/lib/product';
 
 export interface HowCurrent {
   /** In a few words. */
@@ -63,6 +64,6 @@ export function howCurrent(project: Pick<Project, 'lastAnalysis' | 'lastFailure'
   const analyzed = `Analyzed ${timeAgo(lastAnalysis)}`;
   if (!project.engineChanged) return { ...REST, short: analyzed, says: seen(look, staysCurrent), tone: 'neutral' };
   return staysCurrent
-    ? { ...REST, short: analyzed, says: 'A different version of Recurrsive analyzed it, and what is shown is what that one found. The server analyzes it again by itself, when it has nothing else to do.', tone: 'neutral' }
-    : { ...REST, short: 'Out of date', says: 'A different version of Recurrsive analyzed it: what is shown is what that one found. Analyze it again to see what this one finds.', tone: 'info', asks: true };
+    ? { ...REST, short: analyzed, says: `A different version of ${PRODUCT.name} analyzed it, and what is shown is what that one found. The server analyzes it again by itself, when it has nothing else to do.`, tone: 'neutral' }
+    : { ...REST, short: 'Out of date', says: `A different version of ${PRODUCT.name} analyzed it: what is shown is what that one found. Analyze it again to see what this one finds.`, tone: 'info', asks: true };
 }

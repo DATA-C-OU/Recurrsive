@@ -21,6 +21,7 @@ import {
   upstreamFailure,
   UPSTREAM_TIMEOUT_MS,
 } from './session';
+import { PRODUCT } from '@/lib/product';
 
 const NO_STORE = { 'cache-control': 'no-store' };
 
@@ -153,7 +154,7 @@ export async function currentSession(request: NextRequest): Promise<NextResponse
  * socket within half a minute and is worth nothing afterwards: the session
  * token never reaches the page's scripts, an address bar or a proxy's log.
  *
- * The response also carries the socket URL from `RECURRSIVE_WS_URL`, read
+ * The response also carries the socket URL from `WS_URL`, read
  * at runtime (NEXT_PUBLIC_* values are fixed when the dashboard is built),
  * or null to let the browser use its build-time default.
  */
@@ -184,7 +185,7 @@ export async function websocketTicket(request: NextRequest): Promise<NextRespons
       { status, headers: NO_STORE },
     );
   }
-  return NextResponse.json({ data: { ticket, url: process.env.RECURRSIVE_WS_URL || null } }, { headers: NO_STORE });
+  return NextResponse.json({ data: { ticket, url: process.env[PRODUCT.setting('WS_URL')] || null } }, { headers: NO_STORE });
 }
 
 // ─── Single sign-on ──────────────────────────────────────────────────────────
@@ -195,9 +196,9 @@ export async function websocketTicket(request: NextRequest): Promise<NextRespons
  * completed only for the browser that holds the same value, so a link made
  * from somebody else's sign-in cannot sign this browser in as them.
  */
-const SSO_STATE_COOKIE = 'recurrsive_sso_state';
+const SSO_STATE_COOKIE = `${PRODUCT.id}_sso_state`;
 /** Where to go once signed in (a path of this dashboard). */
-const SSO_REDIRECT_COOKIE = 'recurrsive_sso_redirect';
+const SSO_REDIRECT_COOKIE = `${PRODUCT.id}_sso_redirect`;
 /** How long a sign-in at the identity provider may take. */
 const SSO_STATE_MAX_AGE_SECONDS = 600;
 

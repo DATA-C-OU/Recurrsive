@@ -1,5 +1,5 @@
 /**
- * GitHub's REST API as Recurrsive uses it, for tests: the network boundary,
+ * GitHub's REST API as the product uses it, for tests: the network boundary,
  * the only thing replaced. Issues are numbered and take comments and state
  * changes; blobs, trees, commits and branches are made by git itself in the
  * repository a test's git server serves, so what is opened here can be
@@ -36,7 +36,7 @@ function gitData(repository: string) {
   return {
     blob: ({ content, encoding }: Record<string, unknown>) => ({ sha: git(['hash-object', '-w', '--stdin'], Buffer.from(String(content), encoding === 'base64' ? 'base64' : 'utf8')) }),
     tree: ({ base_tree: from, tree }: Record<string, unknown>) => {
-      const dir = mkdtempSync(join(tmpdir(), 'recurrsive-index-'));
+      const dir = mkdtempSync(join(tmpdir(), 'index-'));
       const env = { GIT_INDEX_FILE: join(dir, 'index') };
       try {
         git(['read-tree', String(from)], undefined, env);

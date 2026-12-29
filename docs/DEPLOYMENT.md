@@ -69,7 +69,7 @@ Set them in the service environment:
   is on a private network, so a client reaching the server directly cannot forge
   its address), or the proxy's addresses as a comma-separated list of IPs/CIDRs
   (with a CDN in front as well, see "Behind a CDN");
-- a volume mounted at `/app/data` (`DATABASE_PATH=/app/data/recurrsive.db`), or
+- a volume mounted at `/app/data` (`DATABASE_PATH=/app/data/server.db`), or
   `DATABASE_URL` for PostgreSQL.
 
 ## Deploying updates through EasyPanel
@@ -400,7 +400,7 @@ What holds state, and what a restore needs:
 
 | What | Where | Notes |
 | --- | --- | --- |
-| Server state (accounts, sessions, projects, analyses, decisions, schedules, audit) | `DATABASE_PATH` (SQLite, default `/app/data/recurrsive.db`) or the PostgreSQL of `DATABASE_URL` | With PostgreSQL, `/app/data` still holds the knowledge graphs |
+| Server state (accounts, sessions, projects, analyses, decisions, schedules, audit) | `DATABASE_PATH` (SQLite, default `/app/data/server.db`) or the PostgreSQL of `DATABASE_URL` | With PostgreSQL, `/app/data` still holds the knowledge graphs |
 | Knowledge graphs, one per project | `/app/data/graphs/` | Derived: the next analysis of a project writes its graph again. Until then the project's system map is empty |
 | `SECRETS_ENCRYPTION_KEY` | The server's environment | Stored repository tokens, webhook addresses and signing secrets, and the push secret are unreadable without the key they were saved with. Keep it with the backup, not in it |
 
@@ -410,7 +410,7 @@ What holds state, and what a restore needs:
   after, so a deploy or a restart postpones nothing, and a backup an admin
   took counts like any other. Each is a directory named for the
   moment (`20261208T214500Z`) under `/app/data/backups/` (`BACKUP_DIR`), holding
-  `recurrsive.db` and `graphs/`: each a consistent snapshot taken with SQLite's
+  `server.db` and `graphs/`: each a consistent snapshot taken with SQLite's
   online backup, one file each, checked with `PRAGMA integrity_check`. The
   newest 7 are kept (`BACKUP_KEEP`). An admin takes one at any moment with
   `POST /api/v1/backups` and lists them with `GET /api/v1/backups`; a backup
@@ -420,14 +420,14 @@ What holds state, and what a restore needs:
   the machine, or point `BACKUP_DIR` at a volume that is stored elsewhere.
   Do not copy the live `.db` file by hand: the store is in WAL mode and the
   file alone can miss recent writes.
-  **To restore**: stop the server; put the backup's `recurrsive.db` at
+  **To restore**: stop the server; put the backup's `server.db` at
   `DATABASE_PATH` (removing any `-wal` and `-shm` files left beside it) and its
   `graphs/` in place of `/app/data/graphs/`; start the server. What happened
   after the backup was taken is gone; a project's graph is also rebuilt by its
   next analysis.
 - **PostgreSQL**: `pg_dump` the database (`docker compose
-  exec postgres pg_dump -U recurrsive recurrsive >
-  recurrsive.sql`); the server's own backups then hold the knowledge graphs
+  exec postgres pg_dump -U server server >
+  server.sql`); the server's own backups then hold the knowledge graphs
   only, and say so. Restore with `psql` into an empty database, then start
   the server.
 - **Upgrading**: deploy the new image on the same volume or database. A server

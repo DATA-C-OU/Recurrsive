@@ -8,7 +8,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { viewsOf, bodyChecked } from '@recurrsive/analyzers';
+import { viewsOf, bodyChecked } from '#analyzers';
 import { analyzeProject } from '../index.js';
 
 const roots: string[] = [];
@@ -18,7 +18,7 @@ const text = (...l: string[]): string => `${l.join('\n')}\n`;
 
 /** What is said of each route's body (`?` where nothing is known, `-` where none is read), and where the rule reports one unchecked. */
 async function read(files: Record<string, string>): Promise<{ routes: string[]; reported: string[] }> {
-  const root = await mkdtemp(join(tmpdir(), 'recurrsive-handlers-'));
+  const root = await mkdtemp(join(tmpdir(), 'handlers-'));
   roots.push(root);
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true });

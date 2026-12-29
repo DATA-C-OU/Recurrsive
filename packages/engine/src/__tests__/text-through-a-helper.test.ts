@@ -22,7 +22,7 @@ const lines = (...text: string[]): string => `${text.join('\n')}\n`;
 
 /** The files reported as building SQL from request input. */
 async function reported(files: Record<string, string>): Promise<string[]> {
-  const root = await mkdtemp(join(tmpdir(), 'recurrsive-text-through-'));
+  const root = await mkdtemp(join(tmpdir(), 'text-through-'));
   roots.push(root);
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true });

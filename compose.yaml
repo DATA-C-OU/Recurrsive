@@ -19,9 +19,9 @@ services:
   postgres:
     image: postgres:17.6-alpine
     environment:
-      POSTGRES_USER: recurrsive
+      POSTGRES_USER: server
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env (openssl rand -hex 32)}
-      POSTGRES_DB: recurrsive
+      POSTGRES_DB: server
     ports:
       - "127.0.0.1:5432:5432"  # never expose the database publicly
     volumes:
@@ -29,7 +29,7 @@ services:
       # mounting the directory above it would leave the data in an anonymous volume, lost when the container is recreated
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U recurrsive -d recurrsive"]
+      test: ["CMD-SHELL", "pg_isready -U server -d server"]
       interval: 5s
       timeout: 3s
       retries: 12
@@ -57,7 +57,7 @@ services:
       # The dashboard's address, as the browser has it
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3100}
       # Where this file puts things, whatever .env says for a server run without it
-      DATABASE_URL: postgresql://recurrsive:${POSTGRES_PASSWORD}@postgres:5432/recurrsive
+      DATABASE_URL: postgresql://server:${POSTGRES_PASSWORD}@postgres:5432/server
       # Knowledge graphs: one SQLite file per project, in graphs/ next to this path
       GRAPH_DB_PATH: /app/data/graph.db
       NODE_ENV: production

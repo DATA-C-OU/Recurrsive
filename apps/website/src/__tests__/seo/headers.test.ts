@@ -7,6 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import nextConfig, { BUILD_COMMIT_HEADER, buildCommit, CONTENT_SECURITY_POLICY, PAGES } from '../../../next.config';
+import { PRODUCT } from '@/lib/product';
 
 const SRC = join(__dirname, '..', '..');
 
@@ -31,21 +32,21 @@ describe('the site\'s headers', () => {
 
   it('every response says which commit the site was built from, when the build recorded one', async () => {
     const sha = '0a76f77e9fb4f661acd511df4ab7530f3874a97e';
-    const before = process.env['RECURRSIVE_BUILD_COMMIT'];
+    const before = process.env[PRODUCT.setting('BUILD_COMMIT')];
     const commitHeader = async () => (await nextConfig.headers!()).find((r) => r.source === '/(.*)' && !r.has)!.headers.find((h) => h.key === BUILD_COMMIT_HEADER)?.value;
     try {
-      process.env['RECURRSIVE_BUILD_COMMIT'] = sha;
+      process.env[PRODUCT.setting('BUILD_COMMIT')] = sha;
       expect(await commitHeader()).toBe(sha);
       // Nothing recorded, or something that is not a commit: no header, never an empty or invented one
-      delete process.env['RECURRSIVE_BUILD_COMMIT'];
+      delete process.env[PRODUCT.setting('BUILD_COMMIT')];
       expect(await commitHeader()).toBeUndefined();
-      process.env['RECURRSIVE_BUILD_COMMIT'] = 'main';
+      process.env[PRODUCT.setting('BUILD_COMMIT')] = 'main';
       expect(await commitHeader()).toBeUndefined();
     } finally {
-      if (before === undefined) delete process.env['RECURRSIVE_BUILD_COMMIT'];
-      else process.env['RECURRSIVE_BUILD_COMMIT'] = before;
+      if (before === undefined) delete process.env[PRODUCT.setting('BUILD_COMMIT')];
+      else process.env[PRODUCT.setting('BUILD_COMMIT')] = before;
     }
-    expect(buildCommit({ RECURRSIVE_BUILD_COMMIT: sha.slice(0, 7) })).toBe(sha.slice(0, 7));
+    expect(buildCommit({ [PRODUCT.setting('BUILD_COMMIT')]: sha.slice(0, 7) })).toBe(sha.slice(0, 7));
   });
 
   it('the policy keeps everything on this origin, with no plugins, framing or form posted elsewhere', () => {

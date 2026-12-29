@@ -1,5 +1,5 @@
 /**
- * What Recurrsive sends and keeps is said in one table (lib/data-handling.ts)
+ * What the product sends and keeps is said in one table (lib/data-handling.ts)
  * and held here to the code: every file that opens a connection, and every
  * table the server stores something in, has its line. The website's product
  * page used to say that two things leave the server, and SECURITY.md two
@@ -12,6 +12,7 @@ import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import DataPage from '@/app/docs/your-data/page';
 import { KEPT, SENT } from '@/lib/data-handling';
+import { PRODUCT } from '@/lib/product';
 
 const ROOT = resolve(__dirname, '../../../../..');
 const read = (file: string): string => readFileSync(join(ROOT, file), 'utf8');
@@ -48,7 +49,7 @@ const OPENS_NOTHING = /^import \{ STATUS_CODES \} from 'node:http';$/m;
 const RUNS = ['apps/server/src', 'apps/cli/src', 'apps/mcp/src', ...readdirSync(join(ROOT, 'packages')).filter((p) => p !== 'analyzers').map((p) => `packages/${p}/src`)]
   .filter((dir) => { try { return statSync(join(ROOT, dir)).isDirectory(); } catch { return false; } });
 
-describe('what Recurrsive sends', () => {
+describe('what the product sends', () => {
   const connecting = RUNS.flatMap(sources).filter((file) => {
     const text = code(read(file)).replace(OPENS_NOTHING, '');
     return CONNECTS.some((way) => way.test(text));
@@ -108,7 +109,7 @@ describe('what the server keeps', () => {
 describe('the page', () => {
   it('shows every line of both tables', () => {
     render(<DataPage />);
-    const sent = within(screen.getByRole('group', { name: 'What Recurrsive sends' }));
+    const sent = within(screen.getByRole('group', { name: `What ${PRODUCT.name} sends` }));
     for (const s of SENT) expect(sent.getByText(s.to)).toBeInTheDocument();
     const kept = within(screen.getByRole('group', { name: 'What the server keeps' }));
     for (const k of KEPT) expect(kept.getByText(k.what)).toBeInTheDocument();

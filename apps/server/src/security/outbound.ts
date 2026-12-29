@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/security/outbound
+ * @module server/security/outbound
  *
  * Guard for server-side requests to user-supplied URLs (webhooks,
  * git clones). Prevents SSRF against loopback,

@@ -1,6 +1,6 @@
 /**
  * Text one file keeps and another uses is as much the project's own as text
- * written where it is used. Found by Recurrsive on itself, 2026-12-24: the
+ * written where it is used. Found by the product on itself, 2026-12-24: the
  * script that applies the theme chosen is a constant of one module, put into
  * the head of two applications' pages, and was reported as HTML injected from
  * dynamic values.
@@ -19,7 +19,7 @@ const lines = (...l: string[]): string => `${l.join('\n')}\n`;
 
 /** What a project puts into its pages, shells and evaluations: where, and whether it is made as the program runs. */
 async function sinks(files: Record<string, string>): Promise<string[]> {
-  const root = await mkdtemp(join(tmpdir(), 'recurrsive-written-'));
+  const root = await mkdtemp(join(tmpdir(), 'written-'));
   roots.push(root);
   for (const [path, content] of Object.entries({ 'package.json': '{ "name": "app", "type": "module" }', ...files })) {
     await mkdir(dirname(join(root, path)), { recursive: true });

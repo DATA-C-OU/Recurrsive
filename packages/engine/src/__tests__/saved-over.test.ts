@@ -1,7 +1,7 @@
 /**
  * "Data that a failed read would erase": a file or a store read under a
  * handler that answers a failure with an empty value, and the write that puts
- * what was made of it back in the same place. The first case is Recurrsive's
+ * what was made of it back in the same place. The first case is the product's
  * own (its analysis history, until 2026-12-23); the others are the shapes met
  * when the rule was judged on 435 public projects, those that lose what was
  * there and those that do not. Real extraction, one file a case.

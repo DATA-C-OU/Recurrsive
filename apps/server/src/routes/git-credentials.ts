@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/git-credentials
+ * @module server/routes/git-credentials
  *
  * Read-only tokens for cloning private repositories (admin only).
  *

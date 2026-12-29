@@ -1,21 +1,22 @@
 /**
- * What a computer keeps of a sign-in: `~/.recurrsive/config`, readable by its
- * person alone. `recurrsive login` writes it; every program here that asks a
+ * What a computer keeps of a sign-in: `~/<folder>/config`, readable by its
+ * person alone. `login` writes it; every program here that asks a
  * server reads it.
  */
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { PRODUCT } from '#core';
 
 /** Where a server is when nothing says otherwise. */
 export const DEFAULT_SERVER_URL = 'http://localhost:3000';
 
-/** Contents of `~/.recurrsive/config`. */
+/** Contents of `~/<folder>/config`. */
 export interface UserConfig {
   /** Server the saved token was issued by. */
   server?: string;
-  /** What `recurrsive login` gets in with, for an hour. */
+  /** What `login` gets in with, for an hour. */
   token?: string;
   /** What is traded for the next, by the program it was given to. */
   refresh?: string;
@@ -33,8 +34,8 @@ export interface Login { server: string; token: string; refresh?: string; client
 /** Normalize a server URL (no trailing slash). */
 export const normalizeServerUrl = (url: string): string => url.trim().replace(/\/+$/, '');
 
-/** Directory holding the user config (`RECURRSIVE_CONFIG_DIR` overrides `~/.recurrsive`). */
-export const userConfigDir = (): string => process.env['RECURRSIVE_CONFIG_DIR'] ?? join(homedir(), '.recurrsive');
+/** Directory holding the user config (`CONFIG_DIR` overrides `~/<folder>`). */
+export const userConfigDir = (): string => process.env[PRODUCT.setting('CONFIG_DIR')] ?? join(homedir(), PRODUCT.folder);
 
 /** Path of the user config file. */
 export const userConfigPath = (): string => join(userConfigDir(), 'config');
@@ -68,7 +69,7 @@ export function writeUserConfig(config: UserConfig): void {
   renameSync(beside, path);
 }
 
-/** What `recurrsive login` saved; null when nobody is signed in. */
+/** What `login` saved; null when nobody is signed in. */
 export function savedLogin(): Login | null {
   const { server, token, refresh, clientId, until } = readUserConfig();
   if (typeof token !== 'string' || !token) return null;

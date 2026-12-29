@@ -7,8 +7,8 @@
  * facts afterwards, and none is.
  */
 
-import type { Language } from '@recurrsive/core';
-import { COMPONENT_LANGUAGES } from '@recurrsive/core';
+import type { Language } from '#core';
+import { COMPONENT_LANGUAGES } from '#core';
 import { embeddedCode } from './extract/embedded.js';
 import type { FileFacts } from './extract/file-facts.js';
 import { extractGo } from './extract/go.js';

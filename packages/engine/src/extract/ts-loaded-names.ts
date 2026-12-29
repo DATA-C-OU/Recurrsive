@@ -6,7 +6,7 @@
  */
 
 import ts from 'typescript';
-import type { PackageNamedFact } from '@recurrsive/core';
+import type { PackageNamedFact } from '#core';
 import { isPackageName, packageNameOf } from './frameworks.js';
 import { chainText, stringValue } from './ts-syntax.js';
 

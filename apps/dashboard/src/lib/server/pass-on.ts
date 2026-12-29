@@ -1,7 +1,7 @@
 /**
  * @module Passing a request on
  *
- * How a request that came to the dashboard goes to the Recurrsive server
+ * How a request that came to the dashboard goes to the server
  * beside it: the headers of the one connection stay behind, and never a
  * cookie goes on. Used by the API proxy (which adds the session's token) and
  * by the addresses agents use, which carry credentials of their own.

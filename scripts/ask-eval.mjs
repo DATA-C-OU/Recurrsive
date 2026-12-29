@@ -10,7 +10,7 @@
  * answer is judged by those alone; it is written out whole for a person to
  * read.
  *
- *   RECURRSIVE_API_URL=… RECURRSIVE_API_KEY=… node scripts/ask-eval.mjs --project <slug> [--only a,b] [--times 1] [--out file.json]
+ *   API_URL=… API_KEY=… node scripts/ask-eval.mjs --project <slug> [--only a,b] [--times 1] [--out file.json]
  *   node scripts/ask-eval.mjs --dry      the whole of it on the built product here, with the checks' stand-in for a model: spends nothing, and says whether the set runs
  *
  * It asks as whoever the key is, spends that server's daily budget, presses no
@@ -21,6 +21,7 @@
 import { cpSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { PRODUCT } from './lib/product.mjs';
 
 const { values: options } = parseArgs({ options: { project: { type: 'string' }, only: { type: 'string' }, times: { type: 'string', default: '1' }, out: { type: 'string' }, dry: { type: 'boolean', default: false } } });
 
@@ -174,8 +175,8 @@ try {
     await dry();
     process.exit(0);
   }
-  const { RECURRSIVE_API_URL: url, RECURRSIVE_API_KEY: key, RECURRSIVE_API_TOKEN: token } = process.env;
-  if (!url || !(key || token) || !options.project) throw new Error('RECURRSIVE_API_URL, RECURRSIVE_API_KEY (or RECURRSIVE_API_TOKEN) and --project say what to ask.');
+  const [url, key, token] = ['API_URL', 'API_KEY', 'API_TOKEN'].map((name) => process.env[PRODUCT.setting(name)]);
+  if (!url || !(key || token) || !options.project) throw new Error(`${PRODUCT.setting('API_URL')}, ${PRODUCT.setting('API_KEY')} (or ${PRODUCT.setting('API_TOKEN')}) and --project say what to ask.`);
   await evaluate(url.replace(/\/+$/, ''), key ? { 'x-api-key': key } : { authorization: `Bearer ${token}` }, options.project);
   process.exit(problems.length > 0 ? 1 : 0);
 } catch (err) {

@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { GateRulesSchema, type Finding, type Severity } from '@recurrsive/core';
+import { GateRulesSchema, type Finding, type Severity } from '#core';
 import { changeLine, compareChange, type SideAnalysis } from '../change.js';
 
 /** The default rules: fails at high or above, warns at medium. */

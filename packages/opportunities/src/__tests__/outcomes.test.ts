@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import type { Opportunity, OpportunityStatus } from '@recurrsive/core';
-import { calibratedPrecision } from '@recurrsive/core';
+import type { Opportunity, OpportunityStatus } from '#core';
+import { PRODUCT, calibratedPrecision } from '#core';
 import { describeOutcomes, judgeRun, outcomeCounts, outcomeLines, reconcileOpportunities, ruleFeedback, settleRun } from '../outcomes.js';
 
 const T0 = '2026-11-01T00:00:00.000Z';
@@ -158,7 +158,7 @@ describe('a count that moves on an opportunity that still fires is always accoun
       const r = reconcileOpportunities([opp('a', 2, status)], [opp('a', 5)], T1, { sameEngine: false });
       expect(kinds(r)).toEqual(['recounted: engine_changed']);
       expect(r.opportunities[0]!.actual_impact).toBeUndefined();
-      expect(outcomeCounts(r.outcomes[0]!)).toBe('2 → 5 occurrences: another version of Recurrsive made the analysis before');
+      expect(outcomeCounts(r.outcomes[0]!)).toBe(`2 → 5 occurrences: another version of ${PRODUCT.name} made the analysis before`);
       expect(describeOutcomes(r.outcomes)).toBe('1 counted differently (not a change to the code)');
     }
   });
@@ -211,7 +211,7 @@ describe('a count that moves on an opportunity that still fires is always accoun
     expect(r.opportunities[0]!.false_positive).toBeUndefined();
     expect(r.opportunities[0]!.decision_reason).toBe(
       'Open again on 2026-11-27: found in 1 more place than when it was rejected as a false positive (1 → 2 occurrences). That judgment was of the places it had. '
-      + 'A place accepted on purpose is written in the repository (recurrsive-ignore) and stays accepted.');
+      + `A place accepted on purpose is written in the repository (${PRODUCT.ignoreMarker}) and stays accepted.`);
     // Rejected again, it stands with what it has now
     const again = reconcileOpportunities([{ ...r.opportunities[0]!, status: 'rejected', false_positive: true }], [opp('a', 2)], '2026-11-28T00:00:00.000Z');
     expect(again.outcomes).toEqual([]);
@@ -307,14 +307,14 @@ describe('a fix made before anyone accepted the opportunity', () => {
   it('is not a fix when another version of the engine made the analysis before: what it no longer reports may be what it no longer reads', () => {
     const r = reconcileOpportunities([found('a', 1)], [], T1, { files: files({ 'src/0.ts': 'changed' }), sameEngine: false });
     expect(r.opportunities[0]).toMatchObject({ status: 'archived', resolution: 'no_longer_detected' });
-    expect(r.opportunities[0]!.decision_reason).toBe('No longer detected on 2026-11-27 (1 → 0 occurrences): another version of Recurrsive made the analysis before, so this does not show a fix. Not counted as a fix.');
+    expect(r.opportunities[0]!.decision_reason).toBe(`No longer detected on 2026-11-27 (1 → 0 occurrences): another version of ${PRODUCT.name} made the analysis before, so this does not show a fix. Not counted as a fix.`);
     // one that was accepted is judged as before: by what its rule says it detects
     expect(reconcileOpportunities([found('a', 1, 'accepted')], [], T1, { files: files({ 'src/0.ts': 'changed' }), sameEngine: false }).opportunities[0]!.status).toBe('validated');
   });
 
   it('is not claimed of an opportunity that does not record its files, or by an analysis that does not say what its files hold', () => {
     const unrecorded = reconcileOpportunities([opp('a', 1)], [], T1, { files: files({ 'src/0.ts': 'changed' }) });
-    expect(unrecorded.opportunities[0]!.decision_reason).toBe('No longer detected on 2026-11-27 (1 → 0 occurrences) without a tracked change: fixed outside Recurrsive, or the rules changed. Not counted as a fix.');
+    expect(unrecorded.opportunities[0]!.decision_reason).toBe(`No longer detected on 2026-11-27 (1 → 0 occurrences) without a tracked change: fixed outside ${PRODUCT.name}, or the rules changed. Not counted as a fix.`);
     expect(reconcileOpportunities([found('a', 1)], [], T1).opportunities[0]).toMatchObject({ status: 'archived', resolution: 'no_longer_detected' });
   });
 
@@ -349,10 +349,10 @@ describe('reconcileOpportunities: what the analysis did not check', () => {
     const r = reconcileOpportunities(previous, [], T1, scope);
     const of = (id: string) => r.opportunities.find((o) => o.id === id)!;
     expect(of('old')).toMatchObject({ status: 'archived', resolution: 'no_longer_detected' });
-    expect(of('old').decision_reason).toBe('Closed on 2026-11-27: this version of Recurrsive no longer has the rule that found it (old), so no analysis checks it. "What it is called now" looks for this now. Not counted as a fix.');
+    expect(of('old').decision_reason).toBe(`Closed on 2026-11-27: this version of ${PRODUCT.name} no longer has the rule that found it (old), so no analysis checks it. "What it is called now" looks for this now. Not counted as a fix.`);
     // one a person was working on too: no analysis can ever verify it
     expect(of('dropped')).toMatchObject({ status: 'archived', resolution: 'no_longer_detected' });
-    expect(of('dropped').decision_reason).toBe('Closed on 2026-11-27: this version of Recurrsive no longer has the rule that found it (dropped), so no analysis checks it. Not counted as a fix.');
+    expect(of('dropped').decision_reason).toBe(`Closed on 2026-11-27: this version of ${PRODUCT.name} no longer has the rule that found it (dropped), so no analysis checks it. Not counted as a fix.`);
     // a rule that is only turned off may run again, and a person's decision stands
     expect(of('off')).toMatchObject({ status: 'proposed' });
     expect(of('old-too')).toMatchObject({ status: 'rejected' });
@@ -416,7 +416,7 @@ describe('reconcileOpportunities: what the analysis did not check', () => {
 
 describe('fixes next to a suppression', () => {
   it('an accepted opportunity whose locations were fixed, but for one suppressed with its reason, is validated, and says both counts', () => {
-    // Recurrsive's own case: 11 loops, 10 fixed, the analyzers' loop suppressed in the repository
+    // The product's own case: 11 loops, 10 fixed, the analyzers' loop suppressed in the repository
     const r = reconcileOpportunities([opp('a', 11, 'accepted')], [], T1, { suppressed: { before: {}, after: { a: 1 } } });
     expect(r.opportunities[0]).toMatchObject({ status: 'validated', resolution: 'verified', validated_at: T1 });
     expect(r.opportunities[0]!.actual_impact?.summary).toBe('Verified by re-analysis: 11 → 0 occurrences (10 fixed, 1 suppressed in the repository).');
@@ -432,7 +432,7 @@ describe('fixes next to a suppression', () => {
   it('what nobody was working on is "no longer detected" beside the suppressed ones, never "fixed"', () => {
     const r = reconcileOpportunities([opp('a', 3, 'proposed')], [], T1, { suppressed: { before: {}, after: { a: 1 } } });
     expect(r.opportunities[0]).toMatchObject({ status: 'archived', resolution: 'no_longer_detected' });
-    expect(r.opportunities[0]!.decision_reason).toBe('No longer detected on 2026-11-27 (3 → 0 occurrences (2 no longer detected, 1 suppressed in the repository)) without a tracked change: fixed outside Recurrsive, or the rules changed. Not counted as a fix.');
+    expect(r.opportunities[0]!.decision_reason).toBe(`No longer detected on 2026-11-27 (3 → 0 occurrences (2 no longer detected, 1 suppressed in the repository)) without a tracked change: fixed outside ${PRODUCT.name}, or the rules changed. Not counted as a fix.`);
     expect(r.outcomes[0]).toMatchObject({ kind: 'resolved_untracked', before: 3, after: 0, suppressed: 1 });
   });
 

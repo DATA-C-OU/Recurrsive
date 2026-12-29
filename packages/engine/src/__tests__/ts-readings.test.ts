@@ -13,7 +13,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { viewsOf, bodyChecked } from '@recurrsive/analyzers';
+import { viewsOf, bodyChecked } from '#analyzers';
 import { analyzeProject } from '../index.js';
 import type { AnalysisRun } from '../index.js';
 
@@ -21,7 +21,7 @@ const roots: string[] = [];
 afterAll(async () => { await Promise.all(roots.map((root) => rm(root, { recursive: true, force: true }))); });
 
 async function analyzed(files: Record<string, string>): Promise<AnalysisRun> {
-  const root = await mkdtemp(join(tmpdir(), 'recurrsive-ts-readings-'));
+  const root = await mkdtemp(join(tmpdir(), 'ts-readings-'));
   roots.push(root);
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true });

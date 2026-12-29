@@ -1,5 +1,5 @@
 import type { NextConfig } from 'next';
-import { SITE_HOST, SITE_URL } from './src/lib/site';
+import { PRODUCT } from '../../packages/core/src/product';
 
 /**
  * The site is static pages with no sign-in, no cookies and nothing a visitor
@@ -24,11 +24,11 @@ export const CONTENT_SECURITY_POLICY = [
 ].join('; ');
 
 /** The header every response carries when the build recorded its commit. */
-export const BUILD_COMMIT_HEADER = 'x-recurrsive-commit';
+export const BUILD_COMMIT_HEADER = `x-${PRODUCT.id}-commit`;
 
-/** The commit this site was built from (`RECURRSIVE_BUILD_COMMIT`, from the image's `GIT_SHA` build argument), or null. */
+/** The commit this site was built from (`BUILD_COMMIT`, from the image's `GIT_SHA` build argument), or null. */
 export function buildCommit(env: Readonly<Record<string, string | undefined>> = process.env): string | null {
-  const commit = env['RECURRSIVE_BUILD_COMMIT']?.trim() ?? '';
+  const commit = env[PRODUCT.setting('BUILD_COMMIT')]?.trim() ?? '';
   return /^[0-9a-f]{7,40}$/.test(commit) ? commit : null;
 }
 
@@ -45,7 +45,7 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     // One address for the site: `www.` goes to the apex, path and query kept
-    return [{ source: '/:path*', has: [{ type: 'host', value: `www.${SITE_HOST}` }], destination: `${SITE_URL}/:path*`, permanent: true }];
+    return [{ source: '/:path*', has: [{ type: 'host', value: `www.${PRODUCT.domain}` }], destination: `${PRODUCT.site}/:path*`, permanent: true }];
   },
   async rewrites() {
     return {

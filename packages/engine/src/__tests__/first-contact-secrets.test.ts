@@ -12,7 +12,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { looksLikeRealSecret } from '@recurrsive/core';
+import { looksLikeRealSecret } from '#core';
 import { scanSecrets, testRegions, hasKeyMaterial, readsAsIssued } from '../extract/secrets.js';
 import { extractTypeScript } from '../extract/typescript.js';
 import { roleOf } from '../inventory.js';

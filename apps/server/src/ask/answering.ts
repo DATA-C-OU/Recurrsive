@@ -6,9 +6,9 @@
  */
 
 import { z } from 'zod';
-import { createLogger, generateId, nowISO } from '@recurrsive/core';
-import { answer, type Answer, type AnswerEvent, type AnsweringTool, type Converser, type Turn } from '@recurrsive/reasoning';
-import { about, apiGet, serverTools, through, type Connection, type Tool } from '@recurrsive/tools';
+import { createLogger, generateId, nowISO } from '#core';
+import { answer, type Answer, type AnswerEvent, type AnsweringTool, type Converser, type Turn } from '#reasoning';
+import { about, apiGet, serverTools, through, type Connection, type Tool } from '#tools';
 import type { Person } from '../as-person.js';
 import { askingBudget } from '../model-budget.js';
 import { hasMinRole } from '../middleware/rbac.js';

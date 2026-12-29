@@ -1,7 +1,7 @@
 /**
  * A test identity provider: builds SAML responses and signs their assertion
  * with a real XML signature, as an identity provider does. The keypairs in
- * fixtures/saml are test-only (self-signed, CN=recurrsive-test-*).
+ * fixtures/saml are test-only (self-signed, CN=…-test-*).
  */
 
 import { readFileSync } from 'node:fs';

@@ -1,16 +1,17 @@
 /**
  * SAML verification tests using real XML signatures.
  *
- * The keypairs in fixtures/saml are test-only (self-signed, CN=recurrsive-test-*).
+ * The keypairs in fixtures/saml are test-only (self-signed, CN=…-test-*).
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { buildLoginUrl, verifySAMLResponse, resolveRole, spEntityId, acsUrl, SSOConfigurationError } from '../sso/saml.js';
 import { ATTACKER_KEY, IDP_KEY, b64, buildResponse, loginRequestId, makeConfig, signAssertion } from './helpers/saml-idp.js';
+import { PRODUCT } from '#core';
 
 describe('SAML service provider', () => {
   const savedUrl = process.env['PUBLIC_URL'];
-  beforeEach(() => { process.env['PUBLIC_URL'] = 'https://recurrsive.example.test'; });
+  beforeEach(() => { process.env['PUBLIC_URL'] = `https://${PRODUCT.id}.example.test`; });
   afterEach(() => {
     if (savedUrl === undefined) delete process.env['PUBLIC_URL'];
     else process.env['PUBLIC_URL'] = savedUrl;
@@ -84,7 +85,7 @@ describe('SAML service provider', () => {
   it('refuses to run without PUBLIC_URL or an IdP certificate', async () => {
     delete process.env['PUBLIC_URL'];
     await expect(buildLoginUrl(makeConfig())).rejects.toBeInstanceOf(SSOConfigurationError);
-    process.env['PUBLIC_URL'] = 'https://recurrsive.example.test';
+    process.env['PUBLIC_URL'] = `https://${PRODUCT.id}.example.test`;
     await expect(buildLoginUrl(makeConfig({ certificate: '' }))).rejects.toBeInstanceOf(SSOConfigurationError);
   });
 

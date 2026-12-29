@@ -1,7 +1,7 @@
 /**
  * SARIF 2.1.0 export (the single implementation used by every surface).
  *
- * - one reporting descriptor per Recurrsive rule (stable `ruleId`),
+ * - one reporting descriptor per rule (stable `ruleId`),
  * - one result per location, with 1-based regions and the code kept there,
  * - the repository and commit analyzed, when they are known,
  * - artifact URIs relative to `%SRCROOT%`, percent-encoded per RFC 3986,
@@ -13,8 +13,8 @@
  * Validated against the official OASIS schema in the test suite.
  */
 
-import type { CodeSource, KeptCode, Opportunity, RuleExample, Severity, SourceLocation } from '@recurrsive/core';
-import { CHECK_YOURSELF, PRODUCT_SITE, VERSION, appendAll, codeAt, hostedRepository, rulePage } from '@recurrsive/core';
+import type { CodeSource, KeptCode, Opportunity, RuleExample, Severity, SourceLocation } from '#core';
+import { CHECK_YOURSELF, PRODUCT, VERSION, appendAll, codeAt, hostedRepository, rulePage } from '#core';
 
 type SarifLevel = 'error' | 'warning' | 'note' | 'none';
 
@@ -157,7 +157,7 @@ function sarifResults(o: Opportunity, id: string, index: number, code: KeptCode 
       locations: loc ? [{ physicalLocation: physicalLocation(loc, code) }] : [],
       ...(loc?.way ? { codeFlows: [{ threadFlows: [{ locations: [...loc.way.map((step) => ({ at: step, says: step.says })), { at: loc, says: title }].map(({ at, says }) => ({ location: { physicalLocation: physicalLocation(at, code), message: { text: says } } })) }] }] } : {}),
       ...(loc?.beside ? { relatedLocations: [{ physicalLocation: physicalLocation(loc.beside, code), message: { text: loc.beside.says } }] } : {}),
-      partialFingerprints: { 'recurrsive/v1': `${id}:${loc?.file ?? ''}:${loc?.start_line ?? 0}` },
+      partialFingerprints: { 'opportunity/v1': `${id}:${loc?.file ?? ''}:${loc?.start_line ?? 0}` },
       properties: {
         opportunityId: o.id,
         confidence: o.confidence,
@@ -179,7 +179,7 @@ interface SarifFrom extends Partial<CodeSource> {
   exampleFor?: (ruleId: string, file?: string) => RuleExample | null;
 }
 
-/** The open opportunities as a SARIF 2.1.0 log: one rule per Recurrsive rule, one result per location. */
+/** The open opportunities as a SARIF 2.1.0 log: one rule per rule, one result per location. */
 export function exportToSarif(opportunities: readonly Opportunity[], from: SarifFrom = {}): string {
   const host = from.repository ? hostedRepository(from.repository) : null;
   const rules: SarifRule[] = [];
@@ -201,11 +201,11 @@ export function exportToSarif(opportunities: readonly Opportunity[], from: Sarif
     runs: [{
       tool: {
         driver: {
-          name: 'Recurrsive',
+          name: PRODUCT.name,
           version: VERSION,
           semanticVersion: VERSION,
           // the product's own address: it does not move when the repository does
-          informationUri: PRODUCT_SITE,
+          informationUri: PRODUCT.site,
           rules,
         },
       },

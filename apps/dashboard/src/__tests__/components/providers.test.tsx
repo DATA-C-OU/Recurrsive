@@ -39,12 +39,12 @@ describe('Providers', () => {
 
   it('follow the theme on every page, chosen in this tab or another', () => {
     document.head.innerHTML = '<meta name="theme-color" content="#f9fafb">';
-    localStorage.setItem('recurrsive-theme', 'dark');
+    localStorage.setItem('theme', 'dark');
     const { unmount } = render(<Providers><p>a page</p></Providers>);
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
     expect(document.querySelector('meta[name="theme-color"]')?.getAttribute('content')).toBe(getComputedStyle(document.body).backgroundColor);
-    localStorage.removeItem('recurrsive-theme');
-    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'recurrsive-theme' })); });
+    localStorage.removeItem('theme');
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'theme' })); });
     expect(document.documentElement).not.toHaveAttribute('data-theme');
     unmount();
   });

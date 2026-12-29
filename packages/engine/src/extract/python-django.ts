@@ -13,7 +13,7 @@
  * them across files into endpoints.
  */
 
-import type { FactLocation, Presence } from '@recurrsive/core';
+import type { FactLocation, Presence } from '#core';
 import { bodyUse } from './python-input.js';
 import { armOf, keywordArguments, parameterNames, positional, pythonCodeText, strValue } from './python-syntax.js';
 import type { SyntaxNode } from './syntax-tree.js';

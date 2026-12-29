@@ -3,8 +3,8 @@
  */
 
 import { posix } from 'node:path';
-import { listed, addUnder, packageIsDirectory, COMPLEX, COMPLEX_AT_ANY_LENGTH, HISTORY_DEFAULTS, isComplexFunction, placeNames, plural, repairsItsFiles, SCREEN_LINES, routeName, stepAt, inTextOrder, counted } from '@recurrsive/core';
-import type { CommitFact, FactLocation, MissedRepairFact, PerformanceFact, ProjectFacts, WayStep } from '@recurrsive/core';
+import { listed, addUnder, packageIsDirectory, COMPLEX, COMPLEX_AT_ANY_LENGTH, HISTORY_DEFAULTS, isComplexFunction, placeNames, plural, repairsItsFiles, SCREEN_LINES, routeName, stepAt, inTextOrder, counted } from '#core';
+import type { CommitFact, FactLocation, MissedRepairFact, PerformanceFact, ProjectFacts, WayStep } from '#core';
 import type { FactIndex, Rule, RuleHit } from './framework.js';
 import { commitEvidence, fileLoc, listedCommits, perFile, quantile, STILL_SAID, wholeFile } from './framework.js';
 import { CallGraph } from './call-graph.js';

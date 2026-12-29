@@ -5,8 +5,8 @@
  * unless the program gives it one.
  */
 
-import type { Presence } from '@recurrsive/core';
-import { addUnder } from '@recurrsive/core';
+import type { Presence } from '#core';
+import { addUnder } from '#core';
 import type { GoScopes } from './go-scopes.js';
 import { argumentsOf, calleeOf, functionAround, keyedValue, lastName, listedIn, literalElement, operandOf, pointedAt, typeName } from './go-syntax.js';
 import type { SyntaxNode } from './syntax-tree.js';

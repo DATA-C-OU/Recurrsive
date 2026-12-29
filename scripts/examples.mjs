@@ -10,7 +10,7 @@
  *
  * What it writes, packages/analyzers/src/examples/written.ts, is what the
  * website, the dashboard, the command line, the API and MCP show with a rule.
- * Needs `pnpm --filter @recurrsive/engine... build` first.
+ * Needs `pnpm --filter engine... build` first.
  */
 
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';

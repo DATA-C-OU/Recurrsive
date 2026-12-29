@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/timeline
+ * @module server/routes/timeline
  *
  * The project's timeline: one snapshot per completed analysis, trend series
  * of the recorded scores, the months one by one, and events (analyses, fixes verified, progress,

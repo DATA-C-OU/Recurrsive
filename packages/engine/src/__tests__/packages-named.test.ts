@@ -16,7 +16,7 @@ afterAll(async () => { for (const root of roots) await rm(root, { recursive: tru
 
 describe('a package named otherwise than by an import of its name', () => {
   it('is used, whatever names it, and one nothing names is not', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'recurrsive-named-'));
+    const root = await mkdtemp(join(tmpdir(), 'named-'));
     roots.push(root);
     const range = '^1.0.0';
     const files: Record<string, string> = {

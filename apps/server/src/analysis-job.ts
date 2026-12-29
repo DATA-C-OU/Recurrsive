@@ -7,7 +7,7 @@
  * takes.
  */
 
-import { osvSource, type PipelineStage } from '@recurrsive/engine';
+import { osvSource, type PipelineStage } from '#engine';
 import type { AnalysisRequest, AnalysisResult, ServerMessage, WorkerMessage } from './analysis-messages.js';
 import { jobEntry, runJob } from './jobs.js';
 

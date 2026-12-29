@@ -6,10 +6,10 @@
 import { posix } from 'node:path';
 import yaml from 'js-yaml';
 import { parseConfigText } from './ts-parse.js';
-import type { ApiSpecFact, CiFact, ContainerFact, DocFact, EnvVarFact, LockedPackageFact, MigrationFact, PackageFact } from '@recurrsive/core';
+import type { ApiSpecFact, CiFact, ContainerFact, DocFact, EnvVarFact, LockedPackageFact, MigrationFact, PackageFact } from '#core';
 import type { InventoryEntry } from '../inventory.js';
 import { lockedPackages, lockfileEcosystem, overridesIn, packageManagerOf, record, type LockedPackage } from './lockfiles.js';
-import { addUnder, inTextOrder, appendAll, isProgrammingLanguage } from '@recurrsive/core';
+import { addUnder, inTextOrder, appendAll, isProgrammingLanguage } from '#core';
 import { Reading } from '../reading.js';
 
 const LOCKFILES: Record<string, PackageFact['ecosystem']> = {
@@ -655,7 +655,10 @@ export interface PathAlias {
   /** The directory of what defines it ('' at the root). */
   dir: string;
   pattern: string;
+  /** The paths of the repository it stands for. */
   targets: string[];
+  /** The packages it stands for, where it is a name for another package (`"#db": "@shop/database"`), each with the path in it. */
+  packages?: string[];
 }
 
 /** Every name the repository's configurations, manifests and frameworks define for places in it. */
@@ -700,15 +703,17 @@ function manifestNames(files: InventoryEntry[]): PathAlias[] {
     const manifest = json as Record<string, unknown>;
     const dir = dirOf(f.path);
     const under = (target: string): string => posix.normalize(posix.join(dir || '.', target));
-    // Node's own names: each key starts with `#`, and leads to a file of the package (or to another package, which is none of these)
+    // Node's own names: each key starts with `#`, and leads to a file of the package or to another package
     const imports = manifest['imports'];
     if (imports && typeof imports === 'object' && !Array.isArray(imports)) {
       for (const [pattern, value] of Object.entries(imports)) {
         if (!pattern.startsWith('#')) continue;
-        const inside = exportTargets(value).filter((target) => target.startsWith('./')).map((target) => target.slice(2));
+        const leads = exportTargets(value);
+        const inside = leads.filter((target) => target.startsWith('./')).map((target) => target.slice(2));
+        const packages = leads.filter((target) => !target.startsWith('.') && !target.startsWith('/'));
         // A name that leads into what a build writes leads to the source it is built from
         const targets = inside.flatMap((target) => (BUILD_DIRS.test(target) ? [target, target.replace(BUILD_DIRS, 'src/'), target.replace(BUILD_DIRS, '')] : [target])).map(under);
-        if (targets.length > 0) out.push({ dir, pattern, targets: [...new Set(targets)] });
+        if (targets.length + packages.length > 0) out.push({ dir, pattern, targets: [...new Set(targets)], ...(packages.length > 0 ? { packages } : {}) });
       }
     }
     const depends = (name: string): boolean => ['dependencies', 'devDependencies', 'peerDependencies']
@@ -906,14 +911,15 @@ export function namesFor(names: readonly PathAlias[]): (specifier: string) => re
 }
 
 /**
- * The repository paths an import written with a defined name points at,
- * before extensions are tried (`@/lib/x` → `lib/x`): by what defines a
+ * What an import written with a defined name points at: paths of the
+ * repository, before extensions are tried (`@/lib/x` → `lib/x`), and
+ * packages (`#db/users` → `@shop/database/users`). By what defines a
  * matching name nearest the importing file, and there by the name that
  * says the most of the specifier (`#app/utils/*` before `#app/*`); none
  * when no name matches. A tsconfig in a package that defines other names
  * does not hide the `#app/*` its manifest, or the root's, defines.
  */
-export function aliasTarget(aliases: readonly PathAlias[], file: string, specifier: string): string[] {
+export function aliasTarget(aliases: readonly PathAlias[], file: string, specifier: string): { paths: string[]; packages: string[] } {
   let best: { alias: PathAlias; rest: string } | undefined;
   for (const alias of aliases) {
     if (alias.dir !== '' && !file.startsWith(`${alias.dir}/`)) continue;
@@ -921,7 +927,10 @@ export function aliasTarget(aliases: readonly PathAlias[], file: string, specifi
     if (rest === undefined) continue;
     if (!best || alias.dir.length > best.alias.dir.length || (alias.dir.length === best.alias.dir.length && rest.length < best.rest.length)) best = { alias, rest };
   }
-  if (!best) return [];
+  if (!best) return { paths: [], packages: [] };
   const { alias, rest } = best;
-  return alias.targets.map((t) => posix.normalize(t.replaceAll('*', rest))).filter((t) => !t.startsWith('../'));
+  return {
+    paths: alias.targets.map((t) => posix.normalize(t.replaceAll('*', rest))).filter((t) => !t.startsWith('../')),
+    packages: (alias.packages ?? []).map((t) => t.replaceAll('*', rest)),
+  };
 }

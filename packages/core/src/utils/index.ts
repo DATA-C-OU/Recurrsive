@@ -1,12 +1,12 @@
 /**
- * @module @recurrsive/core/utils
+ * @module core/utils
  *
  * Barrel export for all utility modules.
  *
  * @packageDocumentation
  */
 
-export { generateId, stableId, RECURRSIVE_ID_NAMESPACE } from './id.js';
+export { generateId, stableId, ID_NAMESPACE } from './id.js';
 
 export { nowISO, formatRunTime } from './datetime.js';
 export { counted, hoursSaid, listed, plural } from '../words.js';
@@ -27,7 +27,7 @@ export {
 } from './logger.js';
 
 export {
-  RecurrsiveError,
+  ProductError,
   ReasoningError,
   GraphError,
   ConfigError,
@@ -42,6 +42,6 @@ export { ANY_ITEM, ANY_NAME, isItem, leftAfterReading } from './value-path.js';
 export { calibratedPrecision, judgedPrecision } from './calibration.js';
 export type { Judged, RuleFeedback } from './calibration.js';
 export { knownName, namesOf, type KnownName } from './known-as.js';
-export { PRODUCT_SITE, rulePage } from './site.js';
+export { rulePage } from './site.js';
 export { canonicalRepository } from './repository.js';
 export { Laps } from './laps.js';

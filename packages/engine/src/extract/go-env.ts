@@ -5,7 +5,7 @@
  * the flags a command line says may come from one (`EnvVars: …`).
  */
 
-import type { EnvVarFact, FactLocation } from '@recurrsive/core';
+import type { EnvVarFact, FactLocation } from '#core';
 import { fieldsOf, specsOf, structOf, type GoScopes } from './go-scopes.js';
 import { argumentsOf, calleeOf, isFunction, keyedValue, lastName, listedIn, literalElement, operandOf, parametersOf, stringValue, typeName, unwrapped } from './go-syntax.js';
 import type { SyntaxNode } from './syntax-tree.js';

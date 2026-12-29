@@ -4,9 +4,9 @@
  * called comes from (./ts-sinks.ts is TypeScript's).
  */
 
-import type { OutboundCallFact, Presence } from '@recurrsive/core';
-import { ANY_ITEM } from '@recurrsive/core';
-import type { CarriedValue } from '@recurrsive/core';
+import type { OutboundCallFact, Presence } from '#core';
+import { ANY_ITEM } from '#core';
+import type { CarriedValue } from '#core';
 import { asText, propertyOf } from './carried-values.js';
 import type { PythonCarried } from './python-carried.js';
 import { isText, keywordArguments, lastName, positional, strValue, unwrapped } from './python-syntax.js';

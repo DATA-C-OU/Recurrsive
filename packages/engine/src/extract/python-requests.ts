@@ -1,6 +1,6 @@
 /** Where a Python file reads the request it answers, in the words of the frameworks that hand it over. */
 
-import type { CarriedValue } from '@recurrsive/core';
+import type { CarriedValue } from '#core';
 import type { PythonScopes } from './python-scopes.js';
 import { unwrapped } from './python-syntax.js';
 import type { SyntaxNode } from './syntax-tree.js';

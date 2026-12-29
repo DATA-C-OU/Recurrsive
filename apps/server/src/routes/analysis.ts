@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/analysis
+ * @module server/routes/analysis
  *
  * Analysis trigger, status, and history routes.
  *
@@ -7,8 +7,8 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { rankingOf } from '@recurrsive/opportunities';
-import { plural, type OpportunityStatus } from '@recurrsive/core';
+import { rankingOf } from '#opportunities';
+import { plural, type OpportunityStatus } from '#core';
 import { projects, projectState } from '../project-states.js';
 import { findProject, projectOfRepository, type ProjectRecord } from '../project-records.js';
 import { authMiddleware, type AuthUser } from '../middleware/auth.js';

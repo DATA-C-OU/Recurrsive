@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { Entity, EntityType, Relationship, RelationType } from '@recurrsive/core';
+import type { Entity, EntityType, Relationship, RelationType } from '#core';
 import { createGraphClient } from '../client.js';
 import { dependence, isRecorded, unnamedWords } from '../dependence.js';
 import type { ExtendedGraphClient } from '../index.js';

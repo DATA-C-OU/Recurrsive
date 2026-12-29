@@ -1,6 +1,6 @@
 /** What of an answer is not as the API's description says: one sentence for each. */
 
-import { schemaMismatches } from '@recurrsive/core';
+import { schemaMismatches } from '#core';
 import { SHAPES, type Answer } from '../../routes/answers.js';
 
 /** Refused before the operation is reached, or failed as it did not expect: any operation may answer these. */

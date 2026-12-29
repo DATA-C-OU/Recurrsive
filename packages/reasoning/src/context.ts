@@ -18,9 +18,9 @@
  * excerpts.
  */
 
-import type { FileRole, Lookup, ProjectFacts, SymbolFact } from '@recurrsive/core';
-import { addUnder, excerptOf, inTextOrder, plural, renderExcerpt, type CodeExcerpt, counted } from '@recurrsive/core';
-import type { Checkout } from '@recurrsive/engine';
+import type { FileRole, Lookup, ProjectFacts, SymbolFact } from '#core';
+import { addUnder, excerptOf, inTextOrder, plural, renderExcerpt, type CodeExcerpt, counted } from '#core';
+import type { Checkout } from '#engine';
 
 /** A piece of evidence: what it is, and its numbered lines. */
 export interface Evidence {

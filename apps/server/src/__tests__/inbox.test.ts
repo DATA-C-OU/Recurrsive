@@ -12,12 +12,13 @@ import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import type { GateVerdict } from '@recurrsive/core';
-import type { ProjectInbox } from '@recurrsive/engine';
+import type { GateVerdict } from '#core';
+import type { ProjectInbox } from '#engine';
 import { createServer } from '../index.js';
 import { projects } from '../project-states.js';
 import { signIn } from './helpers/sign-in.js';
 import { eventually } from './helpers/eventually.js';
+import { PRODUCT } from '#core';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 const TOKEN = 'Math.random().toString(36)';
@@ -56,9 +57,9 @@ async function rewrite(from: string, to: string): Promise<void> {
 }
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-inbox-server-'));
+  dir = await mkdtemp(join(tmpdir(), 'inbox-server-'));
   await cp(FIXTURE, dir, { recursive: true });
-  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
 }, 60_000);
@@ -66,7 +67,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close();
   await rm(dir, { recursive: true, force: true });
-  delete process.env['RECURRSIVE_ALLOWED_PATHS'];
+  delete process.env[PRODUCT.setting('ALLOWED_PATHS')];
 });
 
 describe('GET /api/v1/inbox', () => {

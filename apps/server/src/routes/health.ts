@@ -1,17 +1,17 @@
 /**
- * @module @recurrsive/server/routes/health
+ * @module server/routes/health
  *
  * Health check and project health score routes.
  *
  * @packageDocumentation
  */
 
-import { isClosed } from '@recurrsive/opportunities';
-import { coverageReport, HEALTH_INDEX_EXPLANATION, sameHealthScale, sizeFactor } from '@recurrsive/engine';
+import { isClosed } from '#opportunities';
+import { coverageReport, HEALTH_INDEX_EXPLANATION, sameHealthScale, sizeFactor } from '#engine';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
 import os from 'node:os';
-import { VERSION, counted } from '@recurrsive/core';
+import { PRODUCT, VERSION, counted } from '#core';
 import { projectState } from '../project-states.js';
 import type { SuccessfulRun } from '../state.js';
 import { authMiddleware } from '../middleware/auth.js';
@@ -20,12 +20,12 @@ import { sendError } from '../middleware/error-handler.js';
 
 /**
  * The commit this server was built from, when the build recorded it
- * (`RECURRSIVE_BUILD_COMMIT`, set by the image's build from the `GIT_SHA`
+ * (`BUILD_COMMIT`, set by the image's build from the `GIT_SHA`
  * build argument); null when it did not. What a deploy is checked against:
  * a process that restarted is not yet the build that was asked for.
  */
 export function buildCommit(env: Readonly<Record<string, string | undefined>> = process.env): string | null {
-  const commit = env['RECURRSIVE_BUILD_COMMIT']?.trim() ?? '';
+  const commit = env[PRODUCT.setting('BUILD_COMMIT')]?.trim() ?? '';
   return /^[0-9a-f]{7,40}$/.test(commit) ? commit : null;
 }
 

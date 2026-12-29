@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/server/model-budget
+ * @module server/model-budget
  *
- * The server's daily spending limit on the model: RECURRSIVE_LLM_DAILY_TOKENS
+ * The server's daily spending limit on the model: LLM_DAILY_TOKENS
  * tokens (read and written together; default 3,000,000; 0 for no limit) per
  * UTC day, across every project. What a day has used is counted as it is
  * used: every model call adds its tokens to the day's count in the store
@@ -17,8 +17,8 @@
  * analyses theirs.
  */
 
-import { withTokenBudget, type LLMAdapter, type TokenBudget } from '@recurrsive/reasoning';
-import { plural } from '@recurrsive/core';
+import { withTokenBudget, type LLMAdapter, type TokenBudget } from '#reasoning';
+import { plural } from '#core';
 import { store } from './store.js';
 import { limit } from './config/limits.js';
 
@@ -64,7 +64,7 @@ export function budgetSpentReason(tokens: number): string {
   return `the daily model budget of ${plural(tokens, 'token')} is spent; it renews at 00:00 UTC`;
 }
 
-/** What the model may still use today (Infinity when the server sets no limit, RECURRSIVE_LLM_DAILY_TOKENS=0), each call counted. */
+/** What the model may still use today (Infinity when the server sets no limit, LLM_DAILY_TOKENS=0), each call counted. */
 export async function dailyModelBudget(now = new Date()): Promise<TokenBudget> {
   const daily = limit('llmDailyTokens');
   const record = (tokens: number): Promise<void> => recordModelTokens(tokens);

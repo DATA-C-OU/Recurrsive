@@ -13,9 +13,10 @@ import { AuthProvider, useAuth } from '../../lib/auth-context';
 import { AWAY_HEADER } from '../../lib/away-header';
 import { gotNoAnswer, useServerAway } from '../../lib/server-away';
 import { fetchMock, jsonResponse } from '../fixtures';
+import { PRODUCT } from '@/lib/product';
 
 /** What the dashboard's own server answers while the API server is not there. */
-const nobody = () => new Response(JSON.stringify({ error: 'Bad Gateway', message: 'The Recurrsive server could not be reached (ECONNREFUSED).' }), { status: 502, headers: { 'content-type': 'application/json', [AWAY_HEADER]: '1' } });
+const nobody = () => new Response(JSON.stringify({ error: 'Bad Gateway', message: `The ${PRODUCT.name} server could not be reached (ECONNREFUSED).` }), { status: 502, headers: { 'content-type': 'application/json', [AWAY_HEADER]: '1' } });
 
 let up = true;
 const asked: string[] = [];
@@ -61,7 +62,7 @@ describe('while the server is away', () => {
     render(<Page />);
     await wait(0);
     expect(screen.getByText('Waiting for the server…')).toBeInTheDocument();
-    expect(screen.getByTestId('away')).toHaveTextContent('The Recurrsive server is not answering. It may be restarting. This page goes on by itself when it is back.');
+    expect(screen.getByTestId('away')).toHaveTextContent(`The ${PRODUCT.name} server is not answering. It may be restarting. This page goes on by itself when it is back.`);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
     // One question at a time, less and less often, and the page's own request is not repeated meanwhile

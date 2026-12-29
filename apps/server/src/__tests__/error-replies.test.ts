@@ -21,6 +21,7 @@ import Fastify from 'fastify';
 import ts from 'typescript';
 import { HttpError } from '../http-error.js';
 import { registerErrorHandler, sendError } from '../middleware/error-handler.js';
+import { PRODUCT } from '#core';
 
 const SRC = resolve(__dirname, '..');
 
@@ -128,13 +129,13 @@ describe('a 500 on a real Fastify instance', () => {
     registerErrorHandler(app);
     app.post<{ Params: { token: string } }>('/api/v1/things/:token/use', async (request, reply) => {
       try {
-        throw new Error('SQLITE_CONSTRAINT: UNIQUE constraint failed: users.email at /srv/data/recurrsive.db');
+        throw new Error('SQLITE_CONSTRAINT: UNIQUE constraint failed: users.email at /srv/data/server.db');
       } catch (err) {
         return sendError(request, reply, err, 'Failed to make the account');
       }
     });
     app.get<{ Params: { token: string } }>('/api/v1/things/:token', async () => {
-      throw new Error('connection to postgresql://app:hunter2@db/recurrsive refused');
+      throw new Error(`connection to postgresql://app:hunter2@db/${PRODUCT.id} refused`);
     });
     await app.ready();
     const lines: string[] = [];

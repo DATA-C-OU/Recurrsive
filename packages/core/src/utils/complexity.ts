@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/core/utils/complexity
+ * @module core/utils/complexity
  *
  * When a function is too complex to change safely: one definition, for the
  * rule that reports such functions and for the extractor, which keeps a

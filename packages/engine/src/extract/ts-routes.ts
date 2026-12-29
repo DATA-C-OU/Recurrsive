@@ -5,7 +5,7 @@
  */
 
 import ts from 'typescript';
-import type { HttpFramework } from '@recurrsive/core';
+import type { HttpFramework } from '#core';
 import { frameworkOfPackage, isHttpClientPackage, packageNameOf } from './frameworks.js';
 import { declarationOf, initialOf, loadedModule, moduleOf, unwrap } from './ts-syntax.js';
 

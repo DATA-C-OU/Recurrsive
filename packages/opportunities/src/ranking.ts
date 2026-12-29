@@ -1,14 +1,14 @@
 /**
- * @module @recurrsive/opportunities/ranking
+ * @module opportunities/ranking
  *
  * What to fix first: the one ranking formula, its inputs and its sentence.
  *
  * @packageDocumentation
  */
 
-import type { Opportunity, Severity } from '@recurrsive/core';
+import type { Opportunity, Severity } from '#core';
 import { isClosed } from './status.js';
-import { inTextOrder } from '@recurrsive/core';
+import { inTextOrder } from '#core';
 
 /**
  * Relative weight of a severity level: 3 to 10 times the one below. `info`

@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/auth
+ * @module server/routes/auth
  *
  * Authentication and API key management routes.
  *
@@ -12,7 +12,7 @@
 
 import { createHmac, randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
-import { createLogger, inTextOrder } from '@recurrsive/core';
+import { createLogger, inTextOrder } from '#core';
 import { createToken, issueSessionToken, authMiddleware } from '../middleware/auth.js';
 import type { AuthUser } from '../middleware/auth.js';
 import { type ApiKeyInfo, findApiKey, generateApiKey, listApiKeys, MAX_API_KEYS_PER_USER, revokeApiKey } from '../middleware/api-keys.js';

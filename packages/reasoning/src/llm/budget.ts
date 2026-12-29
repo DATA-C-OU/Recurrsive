@@ -15,7 +15,7 @@
  * @module
  */
 
-import { ReasoningError } from '@recurrsive/core';
+import { ReasoningError } from '#core';
 import type { LLMAdapter, LLMMessage, LLMOptions, LLMResponse } from './adapter.js';
 
 /** A call refused because the budget is spent: its message says which budget and when it renews. */

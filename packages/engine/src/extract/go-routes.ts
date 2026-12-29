@@ -7,8 +7,8 @@
  * ./mounted-routes.ts, which joins the addresses across files and packages.
  */
 
-import type { AddressTextFact, EndpointFact, FactLocation, HttpFramework, RouterFact, RouterMountFact } from '@recurrsive/core';
-import { stableId } from '@recurrsive/core';
+import type { AddressTextFact, EndpointFact, FactLocation, HttpFramework, RouterFact, RouterMountFact } from '#core';
+import { stableId } from '#core';
 import type { GoNames } from './go-names.js';
 import { fieldsOf, ROUTER_TYPE, specsOf, structOf, type Given, type GoScopes } from './go-scopes.js';
 import { ANSWERER, toRequests } from './go-answers.js';

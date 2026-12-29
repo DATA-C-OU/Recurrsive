@@ -9,17 +9,18 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import type { Opportunity } from '@recurrsive/core';
+import type { Opportunity } from '#core';
 import { runCli as run } from '../helpers/run-cli.js';
+import { PRODUCT } from '#core';
 
 const FIXTURE = resolve(__dirname, '../../../../../packages/engine/src/__tests__/fixtures/sample-app');
 let root: string;
 let dir: string;
-const opportunities = async () => JSON.parse(await readFile(join(dir, '.recurrsive', 'opportunities.json'), 'utf-8')) as Opportunity[];
+const opportunities = async () => JSON.parse(await readFile(join(dir, PRODUCT.folder, 'opportunities.json'), 'utf-8')) as Opportunity[];
 const byRule = async (rule: string) => (await opportunities()).find((o) => o.tags.includes(rule))!;
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'recurrsive-loop-'));
+  root = await mkdtemp(join(tmpdir(), 'loop-'));
   dir = join(root, 'sample-app');
   await cp(FIXTURE, dir, { recursive: true });
   expect((await run(dir, 'analyze', dir)).exitCode).toBe(0);
@@ -60,7 +61,7 @@ describe('decisions across analyze runs', () => {
   it('a rule that changed since the last analysis is not a regression, and its silence is not a fix', async () => {
     // The state an earlier build of two rules would have left: the opportunity validated above fires again in the
     // code, and another one, accepted, is about to stop firing. Both were stored with what their rules detected then.
-    const store = join(dir, '.recurrsive', 'opportunities.json');
+    const store = join(dir, PRODUCT.folder, 'opportunities.json');
     const stored = await opportunities();
     const validated = stored.find((o) => o.tags.includes('security.insecure-random-token'))!;
     const accepted = stored.find((o) => o.status === 'proposed' && o.tags.includes('security.dynamic-code-evaluation'))!;
@@ -93,10 +94,10 @@ describe('decisions across analyze runs', () => {
 describe('without deciding anything first', () => {
   let own: string;
   let app: string;
-  const stored = async () => JSON.parse(await readFile(join(app, '.recurrsive', 'opportunities.json'), 'utf-8')) as Opportunity[];
+  const stored = async () => JSON.parse(await readFile(join(app, PRODUCT.folder, 'opportunities.json'), 'utf-8')) as Opportunity[];
 
   beforeAll(async () => {
-    own = await mkdtemp(join(tmpdir(), 'recurrsive-first-'));
+    own = await mkdtemp(join(tmpdir(), 'first-'));
     app = join(own, 'sample-app');
     await cp(FIXTURE, app, { recursive: true });
     expect((await run(app, 'analyze', app)).exitCode).toBe(0);
@@ -122,7 +123,7 @@ describe('without deciding anything first', () => {
     const ids = [first!, second!].map((o) => o.id.slice(0, 8));
     const taken = await run(app, 'opportunities', '--accept', ...ids, '--reason', 'this sprint');
     expect(taken.exitCode, taken.output).toBe(0);
-    expect(taken.output).toContain(`By mistake? recurrsive opportunities --undo ${ids.join(' ')}`);
+    expect(taken.output).toContain(`By mistake? ${PRODUCT.command} opportunities --undo ${ids.join(' ')}`);
     expect((await stored()).filter((o) => o.status === 'accepted').map((o) => [o.id, o.decision_reason])).toEqual([[first!.id, 'this sprint'], [second!.id, 'this sprint']]);
 
     // The first moves on; then both and one nobody decided on are undone
@@ -146,7 +147,7 @@ describe('without deciding anything first', () => {
 
     const refused = await run(app, 'opportunities', '--accept', id);
     expect(refused.exitCode).toBe(1);
-    expect(refused.output).toContain(`Allowed transitions: proposed. Reopen it first: recurrsive opportunities --reopen ${id}`);
+    expect(refused.output).toContain(`Allowed transitions: proposed. Reopen it first: ${PRODUCT.command} opportunities --reopen ${id}`);
 
     const reopened = await run(app, 'opportunities', '--reopen', id);
     expect(reopened.exitCode).toBe(0);

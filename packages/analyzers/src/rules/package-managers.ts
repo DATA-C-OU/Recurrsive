@@ -11,8 +11,8 @@
  * so for yarn 1 the entries have to be taken out by hand.
  */
 
-import type { Ecosystem, FixStep, PackageManager } from '@recurrsive/core';
-import { versionBefore } from '@recurrsive/core';
+import type { Ecosystem, FixStep, PackageManager } from '#core';
+import { versionBefore } from '#core';
 import semver from 'semver';
 
 interface Commands {

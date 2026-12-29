@@ -181,7 +181,7 @@ export class Logger {
  *
  * @example
  * ```ts
- * const log = createLogger({ level: 'debug', context: { pkg: '@recurrsive/core' } });
+ * const log = createLogger({ level: 'debug', context: { pkg: 'core' } });
  * log.info('Initialized');
  * ```
  */

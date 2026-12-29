@@ -9,9 +9,9 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ImageResponse } from 'next/og';
 import { PAGES, PREVIEW, previewPath, shownTitle } from '@/lib/pages';
-import { SITE_HOST } from '@/lib/site';
 import { MARK } from '../../../../../../packages/brand/mark';
 import { PRINT } from '../../../../../../packages/brand/print';
+import { PRODUCT } from '@/lib/product';
 
 export const dynamic = 'force-static';
 export const dynamicParams = false;
@@ -34,13 +34,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pat
         <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', width: 720, padding: '64px 0 60px 72px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 18, fontSize: 34, fontWeight: 700, letterSpacing: '-0.02em' }}>
             <img src={MARK} width={52} height={52} alt="" />
-            Recurrsive
+            {PRODUCT.name}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
             <div style={{ fontSize: title.length > 48 ? 50 : 62, fontWeight: 700, letterSpacing: '-0.03em', lineHeight: 1.12 }}>{title}</div>
             <div style={{ color: PRINT['text-secondary'], fontSize: 27, lineHeight: 1.42, lineClamp: 3 }}>{page.says}</div>
           </div>
-          <div style={{ color: PRINT['text-tertiary'], fontSize: 24 }}>{`${SITE_HOST}${page.path === '/' ? '' : page.path}`}</div>
+          <div style={{ color: PRINT['text-tertiary'], fontSize: 24 }}>{`${PRODUCT.domain}${page.path === '/' ? '' : page.path}`}</div>
         </div>
         <img src={`data:image/jpeg;base64,${paper!.toString('base64')}`} width={540} height={540} alt="" style={{ position: 'absolute', top: 45, left: 836 }} />
       </div>

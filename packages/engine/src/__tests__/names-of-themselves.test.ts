@@ -16,7 +16,7 @@ const roots: string[] = [];
 afterAll(async () => { await Promise.all(roots.map((root) => rm(root, { recursive: true, force: true }))); });
 
 async function routesOf(files: Record<string, string>): Promise<string[]> {
-  const root = await mkdtemp(join(tmpdir(), 'recurrsive-names-'));
+  const root = await mkdtemp(join(tmpdir(), 'names-'));
   roots.push(root);
   for (const [path, content] of Object.entries({ 'package.json': '{ "name": "service", "private": true, "dependencies": { "express": "^5.0.0" } }', ...files })) {
     await mkdir(dirname(join(root, path)), { recursive: true });

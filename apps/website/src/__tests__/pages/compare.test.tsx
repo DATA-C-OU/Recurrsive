@@ -11,6 +11,7 @@ import ComparePage from '@/app/compare/page';
 import { AlternativePage } from '@/components/AlternativePage';
 import { ALTERNATIVES, QUESTIONS, READ_ON, type Source } from '@/lib/alternatives';
 import { alternativePageOf, PAGES } from '@/lib/pages';
+import { PRODUCT } from '@/lib/product';
 
 afterEach(cleanup);
 
@@ -58,7 +59,7 @@ describe.each(ALTERNATIVES)('what is said of $name', (tool) => {
   it('says when it is the better choice, before anything else is compared', () => {
     render(<AlternativePage page={alternativePageOf(tool.id)!} />);
     const headings = screen.getAllByRole('heading').map((h) => h.textContent);
-    expect(headings.slice(0, 3)).toEqual([`Recurrsive vs ${tool.name}`, `Choose ${tool.name} when`, 'Choose Recurrsive when']);
+    expect(headings.slice(0, 3)).toEqual([`${PRODUCT.name} vs ${tool.name}`, `Choose ${tool.name} when`, `Choose ${PRODUCT.name} when`]);
     expect(tool.better.length).toBeGreaterThan(1);
     const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(QUESTIONS.length);
@@ -67,11 +68,11 @@ describe.each(ALTERNATIVES)('what is said of $name', (tool) => {
 });
 
 describe('the comparison', () => {
-  it('lines up every tool by the same questions, Recurrsive first, and leads to each', () => {
+  it('lines up every tool by the same questions, the product first, and leads to each', () => {
     render(<ComparePage />);
     const [head, ...rows] = within(screen.getByRole('table')).getAllByRole('row');
     expect(within(head!).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Tool', ...QUESTIONS.flatMap((q) => q.glance ?? [])]);
-    expect(rows.map((r) => within(r).getAllByRole('cell')[0]!.textContent)).toEqual(['Recurrsive', ...ALTERNATIVES.map((t) => t.name)]);
+    expect(rows.map((r) => within(r).getAllByRole('cell')[0]!.textContent)).toEqual([PRODUCT.name, ...ALTERNATIVES.map((t) => t.name)]);
     for (const cell of rows.flatMap((r) => within(r).getAllByRole('cell'))) expect(cell.textContent).not.toBe('');
     for (const t of ALTERNATIVES) expect(screen.getAllByRole('link', { name: new RegExp(t.name) }).some((a) => a.getAttribute('href') === `/compare/${t.id}`)).toBe(true);
     expect(PAGES.filter((p) => 'tool' in p).map((p) => p.path)).toEqual(ALTERNATIVES.map((t) => `/compare/${t.id}`));

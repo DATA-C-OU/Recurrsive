@@ -12,6 +12,7 @@ import { goTo, nav } from '../navigation';
 import { PROJECT, answerProjects } from '../project-page';
 import { fetchMock, jsonResponse } from '../fixtures';
 import { THEME_SCRIPT } from '../../../../../packages/brand/theme';
+import { PRODUCT } from '@/lib/product';
 
 const logout = vi.fn();
 
@@ -41,7 +42,7 @@ describe('Header', () => {
     render(<Header title="Analytics" subtitle="Analysis runs" />, { wrapper: ProjectsProvider });
     expect(screen.getByRole('heading', { level: 1, name: 'Analytics' })).toBeInTheDocument();
     // the tab is named for the page: tabs and the history tell pages apart by it
-    expect(document.title).toMatch(/^Analytics · .*Recurrsive$/);
+    expect(document.title).toMatch(new RegExp(`^Analytics · .*${PRODUCT.name}$`));
     // by an element the page renders, the only one: what is written into `document.title` by hand is written over when the head is drawn again
     expect(document.querySelectorAll('title')).toHaveLength(1);
     expect(document.head.querySelector('title')).toHaveTextContent(/^Analytics · /);

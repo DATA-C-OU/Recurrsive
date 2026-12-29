@@ -8,6 +8,7 @@ import { Shot } from '@/components/Picture';
 import { LEAVES_ONLY_WHEN_TURNED_ON } from '@/lib/data-handling';
 import { PROJECTS } from '@/lib/results';
 import { pageAt, pageMetadata } from '@/lib/pages';
+import { PRODUCT } from '@/lib/product';
 
 export const metadata = pageMetadata('/product');
 
@@ -24,7 +25,7 @@ const ANATOMY = [
 
 const LOOP = [
   { title: 'Decide', says: 'Accept, reject with a reason, or archive: one or several at once, by keyboard, and undone until the next analysis. A decision carries over from one analysis to the next.' },
-  { title: 'Change', says: 'Hand it to your coding agent with everything it needs, work it as an issue in the repository on GitHub, which accepting opens, or have a fix written, proven by the rules and opened there as a pull request when you press. Nothing about security is opened on a public repository. Before the change lands, recurrsive change says what it introduces, fixes and suppresses.' },
+  { title: 'Change', says: `Hand it to your coding agent with everything it needs, work it as an issue in the repository on GitHub, which accepting opens, or have a fix written, proven by the rules and opened there as a pull request when you press. Nothing about security is opened on a public repository. Before the change lands, ${PRODUCT.command} change says what it introduces, fixes and suppresses.` },
   { title: 'Re-analyze', says: 'By itself once the code has moved, on demand, on a schedule, or in CI. The same code always gives the same opportunities, with the same ids.' },
   { title: 'Verify', says: 'Verified when the rule stops reporting it after its code changed or after you took it on, and its issue is closed with that evidence. What comes back is reopened. What disappears with no change to its code is “no longer detected”, never a fix.' },
 ];

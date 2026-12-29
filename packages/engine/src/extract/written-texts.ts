@@ -11,7 +11,7 @@
  * dynamic.
  */
 
-import type { DangerousCallFact, ExportFact } from '@recurrsive/core';
+import type { DangerousCallFact, ExportFact } from '#core';
 import { Declared, type GivenNames } from './given-names.js';
 
 /** A constant that is text, or a function that gives safe markup, or would be but for the names of other files it is made with. */

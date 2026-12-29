@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { OpportunityCategorySchema } from '@recurrsive/core';
-import { ANALYZER_DEFINITIONS, isOptIn } from '@recurrsive/analyzers';
+import { OpportunityCategorySchema } from '#core';
+import { ANALYZER_DEFINITIONS, isOptIn } from '#analyzers';
 import { CATEGORY_DIMENSION, describeHealthSize, dimensionScore, healthIndex, healthOfWeight, sameHealthScale, scoreFindings, sizeFactor } from '../health.js';
 import { COVERAGE_NOT_RECORDED, coverageOf, coverageReport, describeCoverage, describeUnreadable, fullCoverage, isConclusive, storedCoverage, UNREADABLE_KEPT } from '../coverage.js';
 

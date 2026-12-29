@@ -12,13 +12,13 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Opportunity, ProjectFacts } from '@recurrsive/core';
-import { extractFacts } from '@recurrsive/engine';
+import type { Opportunity, ProjectFacts } from '#core';
+import { extractFacts } from '#engine';
 import type { LLMAdapter, LLMMessage, LLMResponse } from '../llm/adapter.js';
 import { codeContext, type CodeContext } from '../context.js';
 import { citationProblem, debatable, debateVerdicts, withoutStaleDebates } from '../debate.js';
 import { explainOpportunities, explanationInput, explanationInputHash, VERDICT_MEANINGS } from '../explain.js';
-import { Checkout, sourceExcerpt } from '@recurrsive/engine';
+import { Checkout, sourceExcerpt } from '#engine';
 import { filesTheStepReads, reasonOverAnalysis } from '../step.js';
 import { ShownLines } from '../context.js';
 

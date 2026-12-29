@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/cli/commands/config
+ * @module cli/commands/config
  *
- * `recurrsive config` — View, validate, and inspect configuration.
+ * `config` — View, validate, and inspect configuration.
  *
  * Subcommands:
  * - `view` — Load and pretty-print the resolved configuration.
@@ -15,8 +15,8 @@
  */
 
 import type { Command } from 'commander';
-import { RecurrsiveConfigSchema } from '@recurrsive/core';
-import { ConfigError } from '@recurrsive/core';
+import { PRODUCT, ProjectConfigSchema } from '#core';
+import { ConfigError } from '#core';
 import { defaultConfigPath, loadConfig, saveConfig, getDefaultConfig } from '../config/loader.js';
 import {
   banner,
@@ -176,7 +176,7 @@ function printObject(value: object, indent: number): void {
 export function registerConfigCommand(program: Command): void {
   const configCmd = program
     .command('config')
-    .description('View, validate, and inspect Recurrsive configuration');
+    .description(`View, validate, and inspect ${PRODUCT.name} configuration`);
 
   // ── config view ──────────────────────────────────────────────
   configCmd
@@ -223,8 +223,8 @@ export function registerConfigCommand(program: Command): void {
           );
           console.log('');
           info(
-            `Create one with ${bold(cyan('recurrsive init'))} ` +
-              `or place a config at ${dim('.recurrsive/config.json')}`,
+            `Create one with ${bold(cyan(`${PRODUCT.command} init`))} ` +
+              `or place a config at ${dim(`${PRODUCT.folder}/config.json`)}`,
           );
           console.log('');
           return;
@@ -234,7 +234,7 @@ export function registerConfigCommand(program: Command): void {
         console.log('');
 
         // Re-validate explicitly against the schema for detailed output
-        const result = RecurrsiveConfigSchema.safeParse(config);
+        const result = ProjectConfigSchema.safeParse(config);
 
         if (result.success) {
           success('Configuration is valid ✨');
@@ -350,7 +350,7 @@ export function registerConfigCommand(program: Command): void {
       const configObj = config as unknown as Record<string, unknown>;
       setConfigValue(configObj, key, value);
       // The result must still be a config analyze can read (e.g. a known output format)
-      const checked = RecurrsiveConfigSchema.safeParse(configObj);
+      const checked = ProjectConfigSchema.safeParse(configObj);
       if (!checked.success) {
         error(`Not set: ${checked.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`);
         process.exitCode = 1;

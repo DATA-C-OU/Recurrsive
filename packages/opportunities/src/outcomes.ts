@@ -40,7 +40,7 @@
  *   it is carried over unchanged, never counted as fixed or gone; the same
  *   for a rule that ran on evidence that shows only what is there (a git
  *   history shorter than its window), when it did not find it;
- * - an opportunity whose rule this version of Recurrsive does not have was
+ * - an opportunity whose rule this version of the product does not have was
  *   not checked either, and never will be: it is closed saying so, with the
  *   rule that looks for the same thing now when one took its place. Left
  *   open it would stay so for ever, counted by the gate and fixed by
@@ -52,8 +52,8 @@
  *   every remaining location was suppressed is closed as `suppressed`.
  */
 
-import { plural, counted } from '@recurrsive/core';
-import type { Impact, Opportunity, OpportunityStatus, RuleFeedback } from '@recurrsive/core';
+import { PRODUCT, plural, counted } from '#core';
+import type { Impact, Opportunity, OpportunityStatus, RuleFeedback } from '#core';
 import { rankOpportunities } from './ranking.js';
 
 /**
@@ -71,7 +71,7 @@ export type OutcomeKind = 'validated' | 'progress' | 'grown' | 'recounted' | 're
 /**
  * Why a count moved without showing a change to the code:
  * - rule_changed: the rule states something else than it did when the analysis before was made
- * - engine_changed: another version of Recurrsive made the analysis before
+ * - engine_changed: another version of the product made the analysis before
  * - suppressed: every occurrence that left was suppressed in the repository
  * - not_judged: its rule could not judge, this time, a file it was found in
  * - code_unchanged: the occurrences left code that is as it was (a change elsewhere, or time for a rule that reads the history)
@@ -81,7 +81,7 @@ export type RecountCause = 'rule_changed' | 'engine_changed' | 'suppressed' | 'n
 /** Each cause in words, as it follows the counts. */
 const CAUSE_SAYS: Readonly<Record<RecountCause, string>> = {
   rule_changed: 'the rule that finds it has changed since the analysis before',
-  engine_changed: 'another version of Recurrsive made the analysis before',
+  engine_changed: `another version of ${PRODUCT.name} made the analysis before`,
   suppressed: 'what left was suppressed in the repository',
   not_judged: 'its rule could not judge every file it was found in this time',
   code_unchanged: 'the code it left is as it was (a change elsewhere, or time passing)',
@@ -333,7 +333,7 @@ class Reconciliation {
         ...rest,
         status: 'proposed',
         came_back_at: this.now,
-        decision_reason: `Open again on ${this.day}: found in ${plural(after - before, 'more place')} than when it was rejected as a false positive (${outcomeCounts(outcome)}). That judgment was of the places it had. A place accepted on purpose is written in the repository (recurrsive-ignore) and stays accepted.`,
+        decision_reason: `Open again on ${this.day}: found in ${plural(after - before, 'more place')} than when it was rejected as a false positive (${outcomeCounts(outcome)}). That judgment was of the places it had. A place accepted on purpose is written in the repository (${PRODUCT.ignoreMarker}) and stays accepted.`,
         actual_impact: impact(`Grew on ${this.day}: ${outcomeCounts(outcome)}.`, before, after),
       },
       outcome,
@@ -465,7 +465,7 @@ class Reconciliation {
         status: 'archived',
         resolution: 'suppressed',
         updated_at: this.now,
-        decision_reason: `Suppressed in the repository on ${this.day} (recurrsive-ignore): every location was accepted on purpose. Not counted as a fix.`,
+        decision_reason: `Suppressed in the repository on ${this.day} (${PRODUCT.ignoreMarker}): every location was accepted on purpose. Not counted as a fix.`,
       },
       outcome: this.outcome(old, 'suppressed', before, 0),
     };
@@ -499,8 +499,8 @@ class Reconciliation {
 
   /** Why one nobody was working on is no longer detected, as far as this analysis can say. */
   private whyGone(old: Opportunity): string {
-    if (!old.found_in || !this.scope.files) return ' without a tracked change: fixed outside Recurrsive, or the rules changed';
-    if (this.scope.sameEngine === false) return ': another version of Recurrsive made the analysis before, so this does not show a fix';
+    if (!old.found_in || !this.scope.files) return ` without a tracked change: fixed outside ${PRODUCT.name}, or the rules changed`;
+    if (this.scope.sameEngine === false) return `: another version of ${PRODUCT.name} made the analysis before, so this does not show a fix`;
     return ' with no change to all of the code it was found in: resolved by a change elsewhere, or with time';
   }
 
@@ -508,7 +508,7 @@ class Reconciliation {
   private ruleGone(old: Opportunity): Step {
     const now = this.scope.replacedBy?.get(ruleOf(old));
     return this.archived(old, this.outcome(old, 'resolved_untracked', occurrences(old), 0),
-      `Closed on ${this.day}: this version of Recurrsive no longer has the rule that found it (${ruleOf(old)}), so no analysis checks it. ${now ? `"${now}" looks for this now. ` : ''}Not counted as a fix.`);
+      `Closed on ${this.day}: this version of ${PRODUCT.name} no longer has the rule that found it (${ruleOf(old)}), so no analysis checks it. ${now ? `"${now}" looks for this now. ` : ''}Not counted as a fix.`);
   }
 
   private archived(old: Opportunity, outcome: Outcome, decision_reason: string): Step {

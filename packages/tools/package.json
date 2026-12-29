@@ -41,6 +41,14 @@
     "test": "vitest run",
     "lint": "eslint --max-warnings 0 src/"
   },
+  "imports": {
+    "#client": "@recurrsive/client",
+    "#core": "@recurrsive/core",
+    "#engine": "@recurrsive/engine",
+    "#graph": "@recurrsive/graph",
+    "#opportunities": "@recurrsive/opportunities",
+    "#presentation": "@recurrsive/presentation"
+  },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.6.0",
     "@recurrsive/client": "workspace:*",

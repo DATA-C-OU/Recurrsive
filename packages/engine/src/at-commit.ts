@@ -25,7 +25,7 @@ function keep(holder: string, tree: string): () => void {
 export async function atCommit<T>(root: string, commit: string, use: (dir: string) => Promise<T>): Promise<T> {
   const top = await gitLine(root, ['rev-parse', '--show-toplevel']);
   const prefix = await gitLine(root, ['rev-parse', '--show-prefix']);
-  const holder = await mkdtemp(join(tmpdir(), 'recurrsive-base-'));
+  const holder = await mkdtemp(join(tmpdir(), 'base-'));
   const tree = join(holder, 'tree');
   const removed = keep(holder, tree);
   try {

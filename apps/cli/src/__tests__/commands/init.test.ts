@@ -1,5 +1,5 @@
 /**
- * `recurrsive init` on real directories: what it says it will check is what
+ * `init` on real directories: what it says it will check is what
  * the analysis's own inventory holds, and the files it writes are the ones
  * the loader reads.
  */
@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { runCli as run } from '../helpers/run-cli.js';
 import { surveyProject } from '../../commands/init.js';
+import { PRODUCT } from '#core';
 
 let dir: string;
 
@@ -20,20 +21,20 @@ async function put(path: string, content: string): Promise<void> {
 }
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-init-'));
+  dir = await mkdtemp(join(tmpdir(), 'init-'));
 });
 
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-describe('recurrsive init', () => {
+describe('init', () => {
   it('a first analysis writes the same .gitignore, so what it writes is not committed and the configuration is', async () => {
     await put('package.json', JSON.stringify({ name: 'shop-api' }));
     await put('src/index.ts', 'export const answer = 42;\n');
 
     expect((await run(dir, 'analyze', dir)).exitCode).toBe(0);
-    const ignore = await readFile(join(dir, '.recurrsive', '.gitignore'), 'utf-8');
+    const ignore = await readFile(join(dir, PRODUCT.folder, '.gitignore'), 'utf-8');
     expect(ignore.split('\n')).toEqual(expect.arrayContaining(['*', '!.gitignore', '!config.json']));
     // `init` afterwards finds it there and keeps it
     expect((await run(dir, 'init', dir)).output).not.toContain('.gitignore');
@@ -42,7 +43,7 @@ describe('recurrsive init', () => {
   it('writes no .gitignore into a results directory the project chose itself', async () => {
     await put('package.json', JSON.stringify({ name: 'shop-api' }));
     await put('src/index.ts', 'export const answer = 42;\n');
-    await put('.recurrsive/config.json', JSON.stringify({ version: '1', project: { name: 'shop-api' }, output: { directory: 'analysis' } }));
+    await put(`${PRODUCT.folder}/config.json`, JSON.stringify({ version: '1', project: { name: 'shop-api' }, output: { directory: 'analysis' } }));
 
     expect((await run(dir, 'analyze', dir)).exitCode).toBe(0);
     expect(existsSync(join(dir, 'analysis', 'findings.json'))).toBe(true);
@@ -56,12 +57,12 @@ describe('recurrsive init', () => {
     const { output, exitCode } = await run(dir, 'init', dir);
     expect(exitCode).toBe(0);
 
-    const config = JSON.parse(await readFile(join(dir, '.recurrsive', 'config.json'), 'utf-8'));
+    const config = JSON.parse(await readFile(join(dir, PRODUCT.folder, 'config.json'), 'utf-8'));
     expect(config.project).toEqual({ name: 'shop-api' });
     expect(config.analyzers).toEqual({ enabled: ['*'], disabled: [] });
-    expect(existsSync(join(dir, '.recurrsive', 'reports'))).toBe(true);
-    expect(existsSync(join(dir, '.recurrsive', 'snapshots'))).toBe(false);
-    const ignore = await readFile(join(dir, '.recurrsive', '.gitignore'), 'utf-8');
+    expect(existsSync(join(dir, PRODUCT.folder, 'reports'))).toBe(true);
+    expect(existsSync(join(dir, PRODUCT.folder, 'snapshots'))).toBe(false);
+    const ignore = await readFile(join(dir, PRODUCT.folder, '.gitignore'), 'utf-8');
     expect(ignore.split('\n')).toEqual(expect.arrayContaining(['*', '!.gitignore', '!config.json']));
 
     // What it reports is what an analysis reads, not a guess from dependency names
@@ -95,27 +96,27 @@ describe('recurrsive init', () => {
 
     const { output, exitCode } = await run(dir, 'init', dir);
     expect(exitCode).toBe(0);
-    expect(output).toContain('No code that Recurrsive reads was found here (it reads TypeScript, JavaScript, Python and Go, and the script of Vue, Svelte and Astro components): the rules that read code will not run, and an analysis will say so.');
-    expect(output).toContain('1 source file will not be read by the rules that read code (Rust 1): Recurrsive reads TypeScript, JavaScript, Python and Go, and the script of Vue, Svelte and Astro components.');
+    expect(output).toContain(`No code that ${PRODUCT.name} reads was found here (it reads TypeScript, JavaScript, Python and Go, and the script of Vue, Svelte and Astro components): the rules that read code will not run, and an analysis will say so.`);
+    expect(output).toContain(`1 source file will not be read by the rules that read code (Rust 1): ${PRODUCT.name} reads TypeScript, JavaScript, Python and Go, and the script of Vue, Svelte and Astro components.`);
     expect(output).not.toMatch(/Code:/);
     // No package.json: the directory names the project
-    const config = JSON.parse(await readFile(join(dir, '.recurrsive', 'config.json'), 'utf-8'));
+    const config = JSON.parse(await readFile(join(dir, PRODUCT.folder, 'config.json'), 'utf-8'));
     expect(config.project.name).toBe(basename(dir));
   });
 
   it('leaves an existing config alone unless --force, and keeps an existing .gitignore', async () => {
-    await put('.recurrsive/config.json', JSON.stringify({ version: '1', project: { name: 'kept' } }));
-    await put('.recurrsive/.gitignore', '# mine\n');
+    await put(`${PRODUCT.folder}/config.json`, JSON.stringify({ version: '1', project: { name: 'kept' } }));
+    await put(`${PRODUCT.folder}/.gitignore`, '# mine\n');
 
     const first = await run(dir, 'init', dir);
     expect(first.exitCode).toBe(0);
     expect(first.output).toContain('already initialized');
     expect(first.output).toContain('--force');
-    expect(JSON.parse(await readFile(join(dir, '.recurrsive', 'config.json'), 'utf-8')).project.name).toBe('kept');
+    expect(JSON.parse(await readFile(join(dir, PRODUCT.folder, 'config.json'), 'utf-8')).project.name).toBe('kept');
 
     await run(dir, 'init', dir, '--force');
-    expect(JSON.parse(await readFile(join(dir, '.recurrsive', 'config.json'), 'utf-8')).project.name).toBe(basename(dir));
-    expect(await readFile(join(dir, '.recurrsive', '.gitignore'), 'utf-8')).toBe('# mine\n');
+    expect(JSON.parse(await readFile(join(dir, PRODUCT.folder, 'config.json'), 'utf-8')).project.name).toBe(basename(dir));
+    expect(await readFile(join(dir, PRODUCT.folder, '.gitignore'), 'utf-8')).toBe('# mine\n');
   });
 
   it('refuses a path that is not a directory, and creates nothing', async () => {

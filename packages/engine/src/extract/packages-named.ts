@@ -8,8 +8,8 @@
  * the project does not run or build without it.
  */
 
-import type { ImportFact, PackageFact, PackageNamedFact } from '@recurrsive/core';
-import { COMPONENT_LANGUAGES } from '@recurrsive/core';
+import type { ImportFact, PackageFact, PackageNamedFact } from '#core';
+import { COMPONENT_LANGUAGES } from '#core';
 import { CONFIG_FILE, LOCKFILE, MANIFEST, type InventoryEntry } from '../inventory.js';
 import { packageNameOf } from './frameworks.js';
 
@@ -56,7 +56,7 @@ export function extractPackagesNamed(files: readonly InventoryEntry[], declared:
 /** The packages imports reach otherwise than by name. */
 export function packagesBehind(imports: readonly ImportFact[]): PackageNamedFact[] {
   return imports.flatMap((i) => {
-    const name = packageBehind(i.specifier);
+    const name = packageBehind(i.leadsTo ?? i.specifier);
     return name === undefined ? [] : [{ file: i.file, name }];
   });
 }

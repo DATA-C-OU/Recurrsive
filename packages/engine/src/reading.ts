@@ -65,9 +65,9 @@ export class OutOfTime extends Error {}
  */
 export const MAX_ROUTES = 50_000;
 
-const SLOT = Symbol.for('recurrsive.reading');
+const SLOT = Symbol.for('engine.reading');
 /** Runs what the slot holds: a script is what the runtime can stop from outside when its time is up, whatever code it calls. */
-const RUN = new vm.Script(`globalThis[Symbol.for('recurrsive.reading')]()`);
+const RUN = new vm.Script(`globalThis[Symbol.for('engine.reading')]()`);
 
 /** Runs `work` and gives what it gives; throws when it throws, and when it has not ended after `ms`. */
 function within<T>(ms: number, work: () => T): T {

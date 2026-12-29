@@ -1,5 +1,5 @@
 /**
- * The programming languages a repository's code is written in, as Recurrsive
+ * The programming languages a repository's code is written in, as the product
  * knows them: one table for what it reads and what it only recognizes.
  *
  * A language that is `parsed` has its code read: functions, calls, imports
@@ -21,7 +21,7 @@
  * its shell scripts were not read would say nothing.
  *
  * And there is always a language younger than any table. A text file whose
- * extension nobody lists is of a kind Recurrsive does not know, and that is
+ * extension nobody lists is of a kind the product does not know, and that is
  * said ({@link isUnknownKind}), never passed over.
  */
 
@@ -78,7 +78,7 @@ export const PROGRAMMING_LANGUAGES = {
   astro: { name: 'Astro', extensions: ['.astro'], parsed: true, component: true, ecosystem: 'npm' },
 } as const satisfies Record<string, ProgrammingLanguage>;
 
-/** A programming language Recurrsive knows a file to be in. */
+/** A programming language the product knows a file to be in. */
 export type ProgrammingLanguageId = keyof typeof PROGRAMMING_LANGUAGES;
 
 const IDS = Object.keys(PROGRAMMING_LANGUAGES) as ProgrammingLanguageId[];

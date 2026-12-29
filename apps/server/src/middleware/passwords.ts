@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/middleware/passwords
+ * @module server/middleware/passwords
  *
  * Password hashing and verification using Node.js built-in `crypto.scrypt`.
  *

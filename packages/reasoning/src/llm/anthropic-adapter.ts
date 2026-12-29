@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/reasoning/llm/anthropic-adapter
+ * @module reasoning/llm/anthropic-adapter
  *
  * Claude through the official Anthropic SDK.
  *
@@ -21,7 +21,7 @@
  */
 
 import Anthropic from '@anthropic-ai/sdk';
-import { ReasoningError } from '@recurrsive/core';
+import { ReasoningError } from '#core';
 import type { LLMAdapter, LLMMessage, LLMOptions, LLMResponse, TokenUsage } from './adapter.js';
 import type { Converser, Exchange, ExchangeOptions, ModelTurn, Turn } from './conversation.js';
 
@@ -31,7 +31,7 @@ export const DEFAULT_ANTHROPIC_MODEL = 'claude-opus-5-5';
 export type Effort = NonNullable<LLMOptions['effort']>;
 
 export interface AnthropicAdapterConfig {
-  /** API key (the callers' RECURRSIVE_LLM_API_KEY). */
+  /** API key (the callers' LLM_API_KEY). */
   apiKey: string;
   /** Model ID (default `claude-opus-5-5`). */
   model?: string;

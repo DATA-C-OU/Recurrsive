@@ -7,21 +7,22 @@
  */
 
 import { isDocumentation, listedOn, pageAt, PREVIEW, previewPath, shownTitle, type Page } from './pages';
-import { PROMISE, REPOSITORY, SITE_URL } from './site';
+import { PROMISE } from './site';
+import { PRODUCT } from '@/lib/product';
 
 type Thing = Readonly<Record<string, unknown>>;
 
-const address = (path: string): string => `${SITE_URL}${path === '/' ? '' : path}`;
-const known = (id: string): Thing => ({ '@id': `${SITE_URL}/#${id}` });
+const address = (path: string): string => `${PRODUCT.site}${path === '/' ? '' : path}`;
+const known = (id: string): Thing => ({ '@id': `${PRODUCT.site}/#${id}` });
 const [SITE, SOFTWARE, MAKER] = [known('site'), known('software'), known('maker')];
 
 const ALWAYS: readonly Thing[] = [
-  { '@type': 'Organization', ...MAKER, name: 'DATA C' },
-  { '@type': 'WebSite', ...SITE, name: 'Recurrsive', url: SITE_URL, description: PROMISE, inLanguage: 'en', publisher: MAKER },
+  { '@type': 'Organization', ...MAKER, name: PRODUCT.company },
+  { '@type': 'WebSite', ...SITE, name: PRODUCT.name, url: PRODUCT.site, description: PROMISE, inLanguage: 'en', publisher: MAKER },
   {
-    '@type': 'SoftwareApplication', ...SOFTWARE, name: 'Recurrsive', url: SITE_URL, description: PROMISE, applicationCategory: 'DeveloperApplication',
+    '@type': 'SoftwareApplication', ...SOFTWARE, name: PRODUCT.name, url: PRODUCT.site, description: PROMISE, applicationCategory: 'DeveloperApplication',
     softwareRequirements: 'Node.js 22, git', license: 'https://www.apache.org/licenses/LICENSE-2.0', isAccessibleForFree: true,
-    offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' }, sameAs: REPOSITORY, publisher: MAKER, image: `${SITE_URL}${previewPath('/')}`,
+    offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' }, sameAs: PRODUCT.source, publisher: MAKER, image: `${PRODUCT.site}${previewPath('/')}`,
   },
 ];
 
@@ -48,7 +49,7 @@ export function structured(page: Page): Thing {
       ...ALWAYS,
       {
         '@type': isDocumentation(page) ? 'TechArticle' : 'WebPage', '@id': `${url}#page`, url, name: shownTitle(page), headline: shownTitle(page), description: page.says,
-        inLanguage: 'en', isPartOf: SITE, publisher: MAKER, image: { '@type': 'ImageObject', url: `${SITE_URL}${previewPath(page.path)}`, ...PREVIEW },
+        inLanguage: 'en', isPartOf: SITE, publisher: MAKER, image: { '@type': 'ImageObject', url: `${PRODUCT.site}${previewPath(page.path)}`, ...PREVIEW },
         about: subject(page),
       },
       ...(crumbs.length === 0 ? [] : [{

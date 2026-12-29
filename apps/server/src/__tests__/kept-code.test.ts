@@ -10,12 +10,13 @@ import { cp, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import type { Finding, KeptCode, Opportunity, PlaceWithCode } from '@recurrsive/core';
-import type { OpportunityCases } from '@recurrsive/opportunities';
+import type { Finding, KeptCode, Opportunity, PlaceWithCode } from '#core';
+import type { OpportunityCases } from '#opportunities';
 import { createServer } from '../index.js';
 import { store } from '../store.js';
 import { signIn } from './helpers/sign-in.js';
 import { eventually } from './helpers/eventually.js';
+import { PRODUCT } from '#core';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 let app: FastifyInstance;
@@ -50,9 +51,9 @@ const setKeep = (keep: boolean, headers = admin) => app.inject({ method: 'PATCH'
 const stored = async (): Promise<Array<{ code: KeptCode }>> => store.all<{ code: KeptCode }>('analysis_code');
 
 beforeAll(async () => {
-  base = await mkdtemp(join(tmpdir(), 'recurrsive-server-code-'));
+  base = await mkdtemp(join(tmpdir(), 'server-code-'));
   await cp(FIXTURE, join(base, 'app'), { recursive: true });
-  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
   id = await analyze();

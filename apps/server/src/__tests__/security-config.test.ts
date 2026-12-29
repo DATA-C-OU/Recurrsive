@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { securityConfigProblems, assertSecureConfig, weakSecretReason, databaseUrlProblem, InsecureConfigError } from '../config/security.js';
+import { PRODUCT } from '#core';
 
 const STRONG = 'a3f9c1e07b5d42e8961f0c7a2b4d6e8f1a3c5e7092b4d6f8';
 const prod = (extra: Record<string, string | undefined>) => ({
@@ -19,14 +20,14 @@ describe('startup security configuration', () => {
   it.each([
     ['missing JWT secret', { JWT_SECRET: undefined }, 'JWT_SECRET'],
     ['shipped placeholder', { JWT_SECRET: 'change-me-in-production' }, 'JWT_SECRET'],
-    ['old dev default', { JWT_SECRET: 'recurrsive-dev-secret' }, 'JWT_SECRET'],
+    ['old dev default', { JWT_SECRET: `${PRODUCT.id}-dev-secret` }, 'JWT_SECRET'],
     ['short secret', { JWT_SECRET: 'abc123' }, 'JWT_SECRET'],
     ['repetitive secret', { JWT_SECRET: 'a'.repeat(64) }, 'JWT_SECRET'],
-    ['default encryption key', { SECRETS_ENCRYPTION_KEY: 'recurrsive-default-encryption-key-32b' }, 'SECRETS_ENCRYPTION_KEY'],
+    ['default encryption key', { SECRETS_ENCRYPTION_KEY: `${PRODUCT.id}-default-encryption-key-32b` }, 'SECRETS_ENCRYPTION_KEY'],
     ['one value for both secrets', { SECRETS_ENCRYPTION_KEY: STRONG }, 'two different values'],
-    ['a database URL with the template placeholder', { DATABASE_URL: 'postgresql://postgres:<POSTGRES_PASSWORD>@recurrsive_postgres:5432/postgres' }, 'DATABASE_URL'],
+    ['a database URL with the template placeholder', { DATABASE_URL: 'postgresql://postgres:<POSTGRES_PASSWORD>@db:5432/postgres' }, 'DATABASE_URL'],
     ['a database URL with no password', { DATABASE_URL: 'postgresql://postgres@db:5432/postgres' }, 'DATABASE_URL'],
-    ['a database password equal to the user name', { DATABASE_URL: 'postgresql://recurrsive:recurrsive@db:5432/recurrsive' }, 'DATABASE_URL'],
+    ['a database password equal to the user name', { DATABASE_URL: 'postgresql://server:server@db:5432/server' }, 'DATABASE_URL'],
     ['wildcard CORS', { CORS_ORIGIN: '*' }, 'CORS_ORIGIN'],
     ['unset CORS', { CORS_ORIGIN: undefined }, 'CORS_ORIGIN'],
   ])('refuses production with %s', (_name, extra, key) => {
@@ -45,8 +46,8 @@ describe('startup security configuration', () => {
 
   it('accepts a real database URL, and none at all (SQLite)', () => {
     expect(databaseUrlProblem(undefined)).toBeNull();
-    expect(databaseUrlProblem('postgresql://recurrsive:9f2c41d07ab35e68c1d04f7a@postgres:5432/recurrsive')).toBeNull();
-    expect(securityConfigProblems(prod({ DATABASE_URL: 'postgresql://recurrsive:9f2c41d07ab35e68c1d04f7a@postgres:5432/recurrsive' }))).toEqual([]);
+    expect(databaseUrlProblem('postgresql://server:9f2c41d07ab35e68c1d04f7a@postgres:5432/server')).toBeNull();
+    expect(securityConfigProblems(prod({ DATABASE_URL: 'postgresql://server:9f2c41d07ab35e68c1d04f7a@postgres:5432/server' }))).toEqual([]);
     expect(databaseUrlProblem('not a url')).toMatch(/not a URL/);
   });
 

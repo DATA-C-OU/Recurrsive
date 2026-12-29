@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/mcp/tools/connections
+ * @module mcp/tools/connections
  *
  * How the graph tools say what an entity is connected to: its own
  * relationships, a kind at a time ("Imported by"), with how many there are,
@@ -9,9 +9,9 @@
  * @packageDocumentation
  */
 
-import type { Entity } from '@recurrsive/core';
-import { counted } from '@recurrsive/core';
-import type { ConnectionGroup } from '@recurrsive/graph';
+import type { Entity } from '#core';
+import { counted } from '#core';
+import type { ConnectionGroup } from '#graph';
 
 /** `Imported by (1,307, 1 to 20 shown)`: a kind of connection, how many there are, and which of them follow. */
 function kindTitle(group: ConnectionGroup, offset: number): string {

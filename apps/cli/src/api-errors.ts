@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/cli/api-errors
+ * @module cli/api-errors
  *
  * Uniform reporting of server API failures for CLI commands.
  *

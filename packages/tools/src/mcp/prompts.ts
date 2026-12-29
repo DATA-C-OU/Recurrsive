@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/tools/mcp/prompts
+ * @module tools/mcp/prompts
  *
  * What a person starts by its name in their agent (a slash command, in most):
  * fix what comes first, say where the project stands, review my change. Each
@@ -11,9 +11,10 @@
  */
 
 import type { McpServer } from '@modelcontextprotocol/server';
-import { FIX_CONDUCT } from '@recurrsive/presentation';
+import { FIX_CONDUCT } from '#presentation';
 import { z } from 'zod';
 import type { ToolRole } from '../tools/define.js';
+import { PRODUCT } from '#core';
 
 /** Which tools the agent has beside the prompt. */
 export interface AtHand {
@@ -39,7 +40,7 @@ function fix({ here, may }: AtHand, { opportunity, project: named }: { opportuni
     `Fix ${which}, and check the fix before you stop.`,
     '',
     ...(here ? [
-      `Where the team keeps this repository on a Recurrsive server (\`list_projects\` answers), work from there: ${on}. Otherwise work from this machine's copy: \`what_next_here\`, then \`get_opportunity_here\`.`,
+      `Where the team keeps this repository on its ${PRODUCT.name} server (\`list_projects\` answers), work from there: ${on}. Otherwise work from this machine's copy: \`what_next_here\`, then \`get_opportunity_here\`.`,
       '',
     ] : [`It is about ${on}.`, '']),
     ...numbered([
@@ -69,7 +70,7 @@ export function registerPrompts(server: McpServer, at: AtHand): void {
   }, ({ project: named }) => asked([
     `Tell me where ${named ? `the project ${named}` : 'this project'} stands, in a few sentences I can read in half a minute.`,
     '',
-    `Ask the Recurrsive server${named ? '' : ` (${WHICH_PROJECT})`}: \`what_next\` for what needs somebody and why, \`check_gate\` for whether it passes, \`get_timeline\` for what the last analyses changed.${
+    `Ask the ${PRODUCT.name} server${named ? '' : ` (${WHICH_PROJECT})`}: \`what_next\` for what needs somebody and why, \`check_gate\` for whether it passes, \`get_timeline\` for what the last analyses changed.${
       at.here ? ' Where there is no server, ask the same of this machine\'s copy: `what_next_here` and `check_gate_here`.' : ''}`,
     '',
     'Say first whether it passes its gate, and what fails it when it does not; then what changed since the analysis before (fixes verified, problems that are new or came back); then the one thing to do next, and why that one. Name files and opportunities, so that I can open them. Say no figure that a tool did not give you.',

@@ -14,7 +14,7 @@
  */
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { canonicalRepository, nowISO } from '@recurrsive/core';
+import { canonicalRepository, nowISO } from '#core';
 import { store } from './store.js';
 import { decryptSecret, encryptSecret } from './secret-box.js';
 import type { ProjectRecord } from './project-records.js';

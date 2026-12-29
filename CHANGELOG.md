@@ -12,6 +12,18 @@ they remain in the git history.
 
 ### The product
 
+- The product's name is said once (`packages/core/src/product.ts`) and every
+  page, message, command, setting and header reads it; `node scripts/rename.mjs`
+  gives it another one. What is stored no longer carries it, once, by hand,
+  for a server that has run: the default SQLite store is `data/server.db`
+  (rename the file, or say `DATABASE_PATH`), and compose.yaml's PostgreSQL has
+  the user and database `server` (dump before, restore after). Code scanning
+  lists its alerts anew after the next upload: the fingerprint has a name of
+  its own. A JSON report says `"report": "analysis"`.
+- A package that a manifest's `imports` gives a name of the project's own
+  (`"#db": "@shop/database"`) is read as that package wherever the name is
+  imported: it counts as used, it has to be declared, and what is imported
+  from a workspace package that way is followed into it. It was no package.
 - One deterministic pipeline (`analyzeProject()` in `@recurrsive/engine`:
   TypeScript compiler and tree-sitter extraction, SQLite knowledge graph) used
   by the CLI, the server and MCP: the same code gives the same IDs, ranking

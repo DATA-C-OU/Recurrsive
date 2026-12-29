@@ -2,8 +2,8 @@
  * AI-system rules: how the code calls language models.
  */
 
-import { addUnder, appendAll, plural } from '@recurrsive/core';
-import type { LlmCallFact } from '@recurrsive/core';
+import { addUnder, appendAll, plural } from '#core';
+import type { LlmCallFact } from '#core';
 import type { Rule, RuleHit } from './framework.js';
 import { perFile } from './framework.js';
 

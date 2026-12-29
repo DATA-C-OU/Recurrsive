@@ -2,6 +2,7 @@ import { readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import sitemap from '@/app/sitemap';
+import { PRODUCT } from '@/lib/product';
 
 describe('Sitemap', () => {
   const entries = sitemap();
@@ -16,37 +17,37 @@ describe('Sitemap', () => {
 
   it('uses the correct base URL for all entries', () => {
     for (const entry of entries) {
-      expect(entry.url).toMatch(/^https:\/\/recurrsive\.com/);
+      expect(entry.url.startsWith(PRODUCT.site), entry.url).toBe(true);
     }
   });
 
   it('includes the homepage', () => {
     const urls = entries.map((e) => e.url);
-    expect(urls).toContain('https://recurrsive.com');
+    expect(urls).toContain(PRODUCT.site);
   });
 
   it('includes /product', () => {
     const urls = entries.map((e) => e.url);
-    expect(urls).toContain('https://recurrsive.com/product');
+    expect(urls).toContain(`${PRODUCT.site}/product`);
   });
 
   it('includes documentation routes', () => {
     const urls = entries.map((e) => e.url);
-    expect(urls).toContain('https://recurrsive.com/docs');
-    expect(urls).toContain('https://recurrsive.com/docs/getting-started');
-    expect(urls).toContain('https://recurrsive.com/docs/api-reference');
-    expect(urls).toContain('https://recurrsive.com/docs/cli-reference');
-    expect(urls).not.toContain('https://recurrsive.com/docs/plugin-sdk');
+    expect(urls).toContain(`${PRODUCT.site}/docs`);
+    expect(urls).toContain(`${PRODUCT.site}/docs/getting-started`);
+    expect(urls).toContain(`${PRODUCT.site}/docs/api-reference`);
+    expect(urls).toContain(`${PRODUCT.site}/docs/cli-reference`);
+    expect(urls).not.toContain(`${PRODUCT.site}/docs/plugin-sdk`);
   });
 
   it('includes /contact and /changelog', () => {
     const urls = entries.map((e) => e.url);
-    expect(urls).toContain('https://recurrsive.com/contact');
-    expect(urls).toContain('https://recurrsive.com/changelog');
+    expect(urls).toContain(`${PRODUCT.site}/contact`);
+    expect(urls).toContain(`${PRODUCT.site}/changelog`);
   });
 
   it('does not include removed pages', () => {
-    const paths = entries.map((e) => e.url.replace('https://recurrsive.com', ''));
+    const paths = entries.map((e) => e.url.replace(PRODUCT.site, ''));
     for (const removed of ['/pricing', '/cloud', '/marketplace', '/partners', '/about', '/blog']) {
       expect(paths.some((p) => p === removed || p.startsWith(`${removed}/`))).toBe(false);
     }
@@ -57,7 +58,7 @@ describe('Sitemap', () => {
     const pages = readdirSync(app, { recursive: true, encoding: 'utf8' }).filter((f) => /(^|\/)page\.tsx$/.test(f)).map((f) => `/${dirname(f)}`.replace(/^\/\.$/, ''));
     // A page that is made for each of many (`[rule]`) stands for all its addresses
     const drawnBy = (path: string) => pages.find((p) => p === path) ?? pages.find((p) => new RegExp(`^${p.replace(/\[[^\]]+\]/g, '[^/]+')}$`).test(path));
-    const listed = entries.map((e) => drawnBy(e.url.replace('https://recurrsive.com', '')) ?? e.url);
+    const listed = entries.map((e) => drawnBy(e.url.replace(PRODUCT.site, '')) ?? e.url);
     expect([...new Set(listed)].sort()).toEqual(pages.sort());
   });
 
@@ -66,7 +67,7 @@ describe('Sitemap', () => {
   });
 
   it('homepage has priority 1.0', () => {
-    const homepage = entries.find((e) => e.url === 'https://recurrsive.com');
+    const homepage = entries.find((e) => e.url === PRODUCT.site);
     expect(homepage?.priority).toBe(1.0);
   });
 });

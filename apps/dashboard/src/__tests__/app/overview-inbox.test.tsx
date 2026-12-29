@@ -11,6 +11,7 @@ import OverviewPage from '../../app/projects/[project]/page';
 import { answerProjects, PROJECT, renderProjectPage } from '../project-page';
 import { fetchMock, jsonResponse, makeOpportunity } from '../fixtures';
 import type { Gate, Inbox, InboxItem, InboxSection, OpportunityStep } from '../../lib/api';
+import { PRODUCT } from '@/lib/product';
 
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', username: 'ana', role: 'analyst' }, loading: false }) }));
 
@@ -208,16 +209,16 @@ describe('Overview: the gate', () => {
     expect(rules).toHaveTextContent('2 opportunities warn without failing it.');
     expect(rules).toHaveTextContent(note);
     expect(rules).toHaveTextContent(/A verified fix or a recorded decision clears it\. These are the default rules/);
-    expect(rules).toHaveTextContent('recurrsive analyze --gate exits with the same verdict.');
+    expect(rules).toHaveTextContent(`${PRODUCT.command} analyze --gate exits with the same verdict.`);
   });
 
   it('names the file the project\'s own rules are read from', async () => {
     serve(makeInbox([], { verdict: 'pass', summary: 'The gate passes.' }), {
-      gate: { ...GATE, verdict: 'pass', summary: 'The gate passes.', in_force: { source: 'repository', file: '.recurrsive/config.json' } },
+      gate: { ...GATE, verdict: 'pass', summary: 'The gate passes.', in_force: { source: 'repository', file: `${PRODUCT.folder}/config.json` } },
     });
     renderProjectPage(<OverviewPage />);
     const rules = await screen.findByTestId('gate-rules');
-    expect(rules).toHaveTextContent("The rules are the project's own, read from .recurrsive/config.json at its latest analysis.");
+    expect(rules).toHaveTextContent(`The rules are the project's own, read from ${PRODUCT.folder}/config.json at its latest analysis.`);
     expect(rules).not.toHaveTextContent('clears it');
     expect(await screen.findByRole('link', { name: 'Gate passes' })).toBeInTheDocument();
   });

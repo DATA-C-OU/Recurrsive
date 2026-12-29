@@ -7,8 +7,8 @@
  */
 
 import { posix } from 'node:path';
-import type { EndpointFact, EnvVarFact, FactLocation, ImportFact, ModuleObjectFact, OutboundCallFact, PackageFact, RequestHookFact, SymbolFact } from '@recurrsive/core';
-import { addUnder, appendAll } from '@recurrsive/core';
+import type { EndpointFact, EnvVarFact, FactLocation, ImportFact, ModuleObjectFact, OutboundCallFact, PackageFact, RequestHookFact, SymbolFact } from '#core';
+import { addUnder, appendAll } from '#core';
 import { withoutPassedOn } from './env-given.js';
 import type { EnvAsked, EnvReader } from './go-env.js';
 

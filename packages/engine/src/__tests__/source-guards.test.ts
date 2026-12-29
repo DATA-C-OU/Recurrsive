@@ -8,13 +8,13 @@
  * takes about 120,000 of them: a repository with more imports, routes or
  * findings than that ended its analysis with "Maximum call stack size
  * exceeded". A list is added with `appendAll`, measured with `largest`
- * (both of @recurrsive/core), or is on the list below with what bounds it.
+ * (both of core), or is on the list below with what bounds it.
  *
  * No list a map keeps is rebuilt to add to it.
  * `map.set(key, [...(map.get(key) ?? []), item])` copies the list for every
  * item, so a key that gathers n items costs n² / 2 copies: 40,000 one-line
  * files held an analysis for 14 s on that alone. An item is added with
- * `addUnder` (of @recurrsive/core), or pushed into the list the map holds.
+ * `addUnder` (of core), or pushed into the list the map holds.
  *
  * No pattern that reads line by line starts a line with any white space.
  * Under the `m` flag `^\s*` is tried at every line, and `\s` takes line

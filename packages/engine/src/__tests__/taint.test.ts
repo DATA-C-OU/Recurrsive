@@ -10,7 +10,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtemp, rm, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { DangerousCallFact } from '@recurrsive/core';
+import type { DangerousCallFact } from '#core';
 import { extractFacts } from '../index.js';
 
 let dir = '';
@@ -18,7 +18,7 @@ let sinks: DangerousCallFact[] = [];
 const at = (file: string, line: number) => sinks.find((d) => d.loc.file === file && d.loc.line === line);
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-taint-'));
+  dir = await mkdtemp(join(tmpdir(), 'taint-'));
   await mkdir(join(dir, 'src'), { recursive: true });
   await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'taint', dependencies: { pg: '8.0.0' } }));
   await writeFile(join(dir, 'src/routes.ts'), [

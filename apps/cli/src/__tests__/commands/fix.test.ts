@@ -1,5 +1,5 @@
 /**
- * `recurrsive fix` through the real program on a real repository: the change
+ * `fix` through the real program on a real repository: the change
  * a model writes is proven by the rules, printed as `git apply` takes it, and
  * made in the working tree when it is asked for and proven. Only the model's
  * provider is replaced, by a loopback server that speaks its API.
@@ -12,10 +12,11 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Opportunity } from '@recurrsive/core';
+import type { Opportunity } from '#core';
 import { runCli } from '../helpers/run-cli.js';
+import { PRODUCT } from '#core';
 
-const ENV = ['RECURRSIVE_LLM_API_KEY', 'RECURRSIVE_LLM_PROVIDER', 'RECURRSIVE_LLM_MODEL', 'RECURRSIVE_LLM_BASE_URL'];
+const ENV = [PRODUCT.setting('LLM_API_KEY'), PRODUCT.setting('LLM_PROVIDER'), PRODUCT.setting('LLM_MODEL'), PRODUCT.setting('LLM_BASE_URL')];
 const SOURCE = [
   "import express from 'express';",
   "import { Pool } from 'pg';",
@@ -37,11 +38,11 @@ let calls = 0;
 const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8', stdio: 'pipe' });
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-cli-fix-'));
+  dir = await mkdtemp(join(tmpdir(), 'cli-fix-'));
   await mkdir(join(dir, 'src'));
   await writeFile(join(dir, 'src/index.ts'), SOURCE);
   await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'shop', private: true, main: 'src/index.ts', dependencies: { express: '^5.1.0', pg: '^8.16.0' } }));
-  await writeFile(join(dir, '.gitignore'), '.recurrsive/\n');
+  await writeFile(join(dir, '.gitignore'), `${PRODUCT.folder}/\n`);
   git('init', '-q', '-b', 'main');
   git('add', '--all');
   git('commit', '-q', '-m', 'base');
@@ -69,13 +70,13 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const model = () => Object.assign(process.env, { RECURRSIVE_LLM_PROVIDER: 'anthropic', RECURRSIVE_LLM_API_KEY: 'test-key', RECURRSIVE_LLM_BASE_URL: `http://127.0.0.1:${(api.address() as AddressInfo).port}` });
+const model = () => Object.assign(process.env, { [PRODUCT.setting('LLM_PROVIDER')]: 'anthropic', [PRODUCT.setting('LLM_API_KEY')]: 'test-key', [PRODUCT.setting('LLM_BASE_URL')]: `http://127.0.0.1:${(api.address() as AddressInfo).port}` });
 
-describe('recurrsive fix', () => {
+describe('fix', () => {
   it('says what it needs, before anything is asked of a model', async () => {
     const without = await runCli(dir, 'fix', id.slice(0, 8));
     expect(without.exitCode).toBe(1);
-    expect(without.output).toContain('none is configured: set RECURRSIVE_LLM_API_KEY');
+    expect(without.output).toContain(`none is configured: set ${PRODUCT.setting('LLM_API_KEY')}`);
     model();
     expect((await runCli(dir, 'fix', 'nothing')).output).toContain('Opportunity not found: nothing');
     expect((await runCli(dir, 'fix', id, '--case', '9')).output).toContain('It has 1 case: there is no case 9.');

@@ -1,5 +1,5 @@
 /**
- * Projects registered on the Recurrsive server (one per analyzed
+ * Projects registered on the server (one per analyzed
  * repository), and where each stands.
  *
  * - `list_projects` — every project with where it stands, first the one that needs someone most
@@ -15,6 +15,7 @@ import { apiGet, apiGetList, apiGetEnvelope, apiErrorResult } from '../api.js';
 import type { ProjectRecord, ProjectHealthRow, ServerBrief, ServerGate, ServerInbox } from '../server-types.js';
 import { jsonResult } from './result.js';
 import { defineTool, ofProject, onServer, type Toolbox } from './define.js';
+import { PRODUCT } from '#core';
 
 /**
  * Put the project tools in a box.
@@ -26,7 +27,7 @@ export function registerProjectTools(box: Toolbox): void {
     box,
     'list_projects',
     onServer('viewer'),
-    'List the projects registered on the Recurrsive server (one per analyzed repository), first the one that needs ' +
+    `List the projects registered on the ${PRODUCT.name} server (one per analyzed repository), first the one that needs ` +
     'someone most, each with where it stands (`standing`: whether it passes its gate, what it asks in words and counted, ' +
     'and the one thing to do next; null until it has been analyzed), its repository, detected language and frameworks, ' +
     'latest health score and the time of its last analysis.',
@@ -46,7 +47,7 @@ export function registerProjectTools(box: Toolbox): void {
     box,
     'get_project',
     onServer('viewer'),
-    'Get one project registered on the Recurrsive server by its ID or slug (from list_projects): where it stands ' +
+    `Get one project registered on the ${PRODUCT.name} server by its ID or slug (from list_projects): where it stands ` +
     '(whether it passes its gate, what it asks, what to do next), repository, language, frameworks, latest health score and last analysis time.',
     {
       id: z.string().min(1).describe('The project\'s ID or slug, as list_projects returns them'),
@@ -66,7 +67,7 @@ export function registerProjectTools(box: Toolbox): void {
     box,
     'compare_projects',
     onServer('viewer'),
-    'Rank the projects on the Recurrsive server by the health score of their latest analysis (best first; projects ' +
+    `Rank the projects on the ${PRODUCT.name} server by the health score of their latest analysis (best first; projects ` +
     'not yet analyzed come last with a null score), with the average over the analyzed projects.',
     {},
     async () => {
@@ -89,7 +90,7 @@ export function registerProjectTools(box: Toolbox): void {
     box,
     'get_brief',
     ofProject('viewer'),
-    'Read from the Recurrsive server: the brief of a project\'s latest analysis: where ' +
+    `Read from the ${PRODUCT.name} server: the brief of a project's latest analysis: where ` +
     'to start and why, which open opportunities look like noise here, and what drives the health index. Written by a ' +
     'language model from the rule engine\'s numbers and the explanations; it changes no number or rank. Each ' +
     'opportunity it names comes with its current title, rank and status. `brief` is null when the latest analysis has ' +
@@ -110,7 +111,7 @@ export function registerProjectTools(box: Toolbox): void {
     box,
     'what_next',
     ofProject('viewer'),
-    'Read from the Recurrsive server: what to do now in a project, and why. ' +
+    `Read from the ${PRODUCT.name} server: what to do now in a project, and why. ` +
     '`next` is the one thing to do next; `sections` holds every opportunity that asks something, each once, in the first section it fits ' +
     '(came back, fails the gate, needs a decision, accepted, waiting for an analysis), with the decisions recorded on the server applied, ' +
     'then what is for information and what the latest analysis found fixed or gone. What the project\'s Overview shows.',
@@ -129,9 +130,9 @@ export function registerProjectTools(box: Toolbox): void {
     box,
     'check_gate',
     ofProject('viewer'),
-    'Read from the Recurrsive server: whether a project passes its gate as it stands. ' +
+    `Read from the ${PRODUCT.name} server: whether a project passes its gate as it stands. ` +
     'Its open opportunities, with the decisions recorded on the server, are judged by the rules in force at its latest analysis: ' +
-    'the project\'s own (gate in its .recurrsive/config.json, read from the analyzed commit) or the defaults (fail on high, warn on medium). ' +
+    `the project's own (gate in its ${PRODUCT.folder}/config.json, read from the analyzed commit) or the defaults (fail on high, warn on medium). ` +
     'Gives the verdict, what fails it and what warns, and why. A verified fix or a recorded decision clears it.',
     {},
     async () => {

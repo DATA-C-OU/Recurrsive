@@ -1,14 +1,14 @@
 /**
- * @module @recurrsive/mcp/health
+ * @module mcp/health
  *
  * The health index of the analysis in this process: the engine's formula,
- * the same one the server and dashboard use (see @recurrsive/engine health).
+ * the same one the server and dashboard use (see engine health).
  *
  * @packageDocumentation
  */
 
-import type { Finding } from '@recurrsive/core';
-import { healthIndex, HEALTH_INDEX_EXPLANATION, type AnalysisCoverage, type HealthIndex } from '@recurrsive/engine';
+import type { Finding } from '#core';
+import { healthIndex, HEALTH_INDEX_EXPLANATION, type AnalysisCoverage, type HealthIndex } from '#engine';
 
 export { HEALTH_INDEX_EXPLANATION };
 

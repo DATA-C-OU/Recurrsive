@@ -17,7 +17,7 @@ let dir = '';
 let flagged: number[] = [];
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-sequential-'));
+  dir = await mkdtemp(join(tmpdir(), 'sequential-'));
   await mkdir(join(dir, 'src'), { recursive: true });
   await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'sequential' }));
   await writeFile(join(dir, 'src/jobs.ts'), [
@@ -87,7 +87,7 @@ describe('sequential awaits in a loop', () => {
 });
 
 describe('a loop that only waits between its iterations awaits no work', () => {
-  // Found on Recurrsive itself: the turn it gives the runtime every twenty files was reported as work to run together
+  // Found on the product itself: the turn it gives the runtime every twenty files was reported as work to run together
   let paced = '';
   const lines = (source: string, ...markers: string[]): number[] => markers.map((marker) => source.split('\n').findIndex((l) => l.includes(marker)) + 1);
   const TYPESCRIPT = [
@@ -195,7 +195,7 @@ describe('a loop that only waits between its iterations awaits no work', () => {
   ].join('\n');
 
   beforeAll(async () => {
-    paced = await mkdtemp(join(tmpdir(), 'recurrsive-paced-'));
+    paced = await mkdtemp(join(tmpdir(), 'paced-'));
     await mkdir(join(paced, 'src'), { recursive: true });
     await mkdir(join(paced, 'app'), { recursive: true });
     await writeFile(join(paced, 'package.json'), JSON.stringify({ name: 'paced' }));
@@ -214,7 +214,7 @@ describe('a loop that only waits between its iterations awaits no work', () => {
 
 describe('a loop that puts a question to a person', () => {
   const reported = async (file: string, source: string): Promise<string[]> => {
-    const root = await mkdtemp(join(tmpdir(), 'recurrsive-questions-'));
+    const root = await mkdtemp(join(tmpdir(), 'questions-'));
     try {
       await writeFile(join(root, file), source);
       const facts = await extractFacts(root);

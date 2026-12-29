@@ -17,7 +17,7 @@
 
 import { availableParallelism } from 'node:os';
 import { Worker } from 'node:worker_threads';
-import { GraphError, type Entity, type EntityType, type Relationship } from '@recurrsive/core';
+import { GraphError, type Entity, type EntityType, type Relationship } from '#core';
 import type { SystemMap } from '../parts.js';
 import type { GraphExportFormat } from '../snapshot.js';
 import type { SqliteConfig } from './sqlite.js';

@@ -16,7 +16,7 @@ afterEach(async () => {
 
 describe('frameworks', () => {
   it('names each framework once, whether a manifest declares it or a file imports it', async () => {
-    dir = await mkdtemp(join(tmpdir(), 'recurrsive-frameworks-'));
+    dir = await mkdtemp(join(tmpdir(), 'frameworks-'));
     await writeFile(join(dir, 'package.json'), JSON.stringify({
       name: 'shop', dependencies: { '@angular/core': '19.0.0', '@remix-run/node': '2.0.0', express: '5.0.0', 'next-auth': '4.0.0' },
     }));
@@ -28,7 +28,7 @@ describe('frameworks', () => {
   });
 
   it('are those of the project\'s own code, not of its tests, fixtures and examples', async () => {
-    dir = await mkdtemp(join(tmpdir(), 'recurrsive-frameworks-'));
+    dir = await mkdtemp(join(tmpdir(), 'frameworks-'));
     const files: Record<string, string> = {
       'src/app.ts': "import Fastify from 'fastify';\nexport const app = Fastify();\n",
       'src/__tests__/fixtures/sample/app.py': 'from flask import Flask\napp = Flask(__name__)\n\n@app.route("/")\ndef home():\n    return ""\n',

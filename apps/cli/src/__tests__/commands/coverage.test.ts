@@ -6,13 +6,14 @@
  * rule ran.
  */
 
-import { ANALYZER_DEFINITIONS, standingRules } from '@recurrsive/analyzers';
-import { COVERAGE_NOT_RECORDED } from '@recurrsive/engine';
+import { ANALYZER_DEFINITIONS, standingRules } from '#analyzers';
+import { COVERAGE_NOT_RECORDED } from '#engine';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { runCli as run } from '../helpers/run-cli.js';
+import { PRODUCT } from '#core';
 
 const FIXTURE = resolve(__dirname, '../../../../../packages/engine/src/__tests__/fixtures/sample-app');
 // the rules of an analysis that asks for nothing beyond the repository
@@ -22,7 +23,7 @@ let root: string;
 let dir: string;
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'recurrsive-coverage-'));
+  root = await mkdtemp(join(tmpdir(), 'coverage-'));
   dir = join(root, 'sample-app');
   await cp(FIXTURE, dir, { recursive: true });
 }, 60_000);
@@ -71,7 +72,7 @@ describe('what an analysis checked', () => {
   });
 
   it('a summary written before coverage was recorded says so, and is scored as it was then', async () => {
-    const summaryPath = join(dir, '.recurrsive', 'analysis.json');
+    const summaryPath = join(dir, PRODUCT.folder, 'analysis.json');
     const summary = JSON.parse(await readFile(summaryPath, 'utf-8')) as Record<string, unknown>;
     delete summary['coverage'];
     await writeFile(summaryPath, JSON.stringify(summary));

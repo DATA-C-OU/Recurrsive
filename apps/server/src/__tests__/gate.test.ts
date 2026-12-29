@@ -14,9 +14,9 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import type { GateVerdict, Opportunity } from '@recurrsive/core';
-import { DEFAULT_GATE_RULES } from '@recurrsive/core';
-import { evaluateGate, fullCoverage } from '@recurrsive/engine';
+import type { GateVerdict, Opportunity } from '#core';
+import { PRODUCT, DEFAULT_GATE_RULES } from '#core';
+import { evaluateGate, fullCoverage } from '#engine';
 import { createServer } from '../index.js';
 import { projects } from '../project-states.js';
 import { signIn } from './helpers/sign-in.js';
@@ -53,19 +53,19 @@ async function opportunities(): Promise<Opportunity[]> {
 }
 
 async function configure(gateRules: unknown | string): Promise<void> {
-  await mkdir(join(dir, '.recurrsive'), { recursive: true });
+  await mkdir(join(dir, PRODUCT.folder), { recursive: true });
   const content = typeof gateRules === 'string' ? gateRules : JSON.stringify({ version: '1', project: { name: 'sample-app' }, gate: gateRules });
-  await writeFile(join(dir, '.recurrsive', 'config.json'), content);
+  await writeFile(join(dir, PRODUCT.folder, 'config.json'), content);
 }
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-gate-server-'));
+  dir = await mkdtemp(join(tmpdir(), 'gate-server-'));
   await cp(FIXTURE, dir, { recursive: true });
   const gitEnv = {
     ...process.env,
-    GIT_AUTHOR_NAME: 'Recurrsive Fixture',
+    GIT_AUTHOR_NAME: `${PRODUCT.name} Fixture`,
     GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
-    GIT_COMMITTER_NAME: 'Recurrsive Fixture',
+    GIT_COMMITTER_NAME: `${PRODUCT.name} Fixture`,
     GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
     GIT_AUTHOR_DATE: '2026-12-08T00:00:00.000Z',
     GIT_COMMITTER_DATE: '2026-12-08T00:00:00.000Z',
@@ -74,7 +74,7 @@ beforeAll(async () => {
   execFileSync('git', ['init', '--quiet', '--initial-branch=main'], { cwd: dir });
   execFileSync('git', ['add', '--all'], { cwd: dir });
   execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'test: seed deterministic fixture'], { cwd: dir, env: gitEnv });
-  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
 }, 60_000);
@@ -82,7 +82,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close();
   await rm(dir, { recursive: true, force: true });
-  delete process.env['RECURRSIVE_ALLOWED_PATHS'];
+  delete process.env[PRODUCT.setting('ALLOWED_PATHS')];
 });
 
 describe('GET /api/v1/gate', () => {
@@ -141,12 +141,12 @@ describe('GET /api/v1/gate', () => {
     expect((await gate()).in_force.source).toBe('default');
     await analyze();
     const verdict = await gate();
-    expect(verdict.in_force).toEqual({ rules, source: 'repository', file: '.recurrsive/config.json' });
+    expect(verdict.in_force).toEqual({ rules, source: 'repository', file: `${PRODUCT.folder}/config.json` });
     expect(verdict.verdict).toBe('fail');
     expect(verdict.failing.length).toBeGreaterThan(0);
     expect(verdict.failing.every((h) => h.category === 'accessibility' && h.threshold === 'medium' && h.stated_by === 'category')).toBe(true);
     expect(verdict.warnings).toEqual([]);
-    expect(verdict.rules_summary).toBe('Fails on an open opportunity at nothing, warns at nothing; accessibility has its own thresholds (the rules in .recurrsive/config.json).');
+    expect(verdict.rules_summary).toBe(`Fails on an open opportunity at nothing, warns at nothing; accessibility has its own thresholds (the rules in ${PRODUCT.folder}/config.json).`);
   });
 
   it('keeps the rules across a restart', async () => {
@@ -160,12 +160,12 @@ describe('GET /api/v1/gate', () => {
     await analyze();
     const misspelled = await gate();
     expect(misspelled.verdict).toBe('fail');
-    expect(misspelled.in_force.problem).toMatch(/^\.recurrsive\/config\.json is not valid: gate: .*failOn/);
+    expect(misspelled.in_force.problem).toMatch(new RegExp(`^\\.${PRODUCT.id}/config\\.json is not valid: gate: .*failOn`));
     expect(misspelled.reasons).toContain(`The project's gate rules could not be read (${misspelled.in_force.problem}), so it cannot be said to pass.`);
 
     await configure('{ "gate": ');
     await analyze();
-    expect((await gate()).in_force.problem).toMatch(/^\.recurrsive\/config\.json could not be read: /);
+    expect((await gate()).in_force.problem).toMatch(new RegExp(`^\\.${PRODUCT.id}/config\\.json could not be read: `));
 
     // A rule the analysis does not have gates nothing, and is said
     await configure({ fail_on: 'none', warn_on: 'none', rules: { 'security.no-such-rule': { fail_on: 'low' } } });

@@ -9,7 +9,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { bodyChecked, viewsOf } from '@recurrsive/analyzers';
+import { bodyChecked, viewsOf } from '#analyzers';
 import { analyzeProject } from '../index.js';
 
 const roots: string[] = [];
@@ -19,7 +19,7 @@ const lines = (...l: string[]): string => `${l.join('\n')}\n`;
 
 /** Each route that takes a body, as its method and path: `=` when something checks the body, `!` when nothing does, `?` when that is not known. */
 async function bodies(dependencies: string[], files: Record<string, string>): Promise<string[]> {
-  const root = await mkdtemp(join(tmpdir(), 'recurrsive-checked-first-'));
+  const root = await mkdtemp(join(tmpdir(), 'checked-first-'));
   roots.push(root);
   const manifest = JSON.stringify({ name: 'api', private: true, dependencies: Object.fromEntries(dependencies.map((d) => [d, '*'])) });
   for (const [path, content] of Object.entries({ 'package.json': manifest, ...files })) {
@@ -505,7 +505,7 @@ describe('a pipe of NestJS\'s checks a body against the class declared for it', 
 
 describe('the graph says of a route what the rule was answered', () => {
   it('whether its body is checked, in one word, and what a request passes first, by name', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'recurrsive-checked-graph-'));
+    const root = await mkdtemp(join(tmpdir(), 'checked-graph-'));
     roots.push(root);
     await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'api', private: true, dependencies: { express: '*', helmet: '*', zod: '*' } }));
     await writeFile(join(root, 'app.ts'), lines("import express from 'express';", "import helmet from 'helmet';", "import { z } from 'zod';", 'const Cat = z.object({ name: z.string() });', 'const app = express();', 'app.use(helmet());', takes('/early'), 'const checkCat = (req, res, next) => { req.body = Cat.parse(req.body); next(); };', takes('/late').replace("'/late', ", "'/late', checkCat, "), takes('/later').replace("'/later', ", "'/later', given(), "), "app.get('/cats', (req, res) => res.json([]));", 'app.listen(3000);'));

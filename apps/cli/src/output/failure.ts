@@ -4,20 +4,22 @@
  * When the machine refuses something (a directory that may not be written, a
  * disk that is full), the person can put it right: it is said in a sentence
  * that names the place and what to do, without a trace. Anything else is a
- * defect of Recurrsive's and keeps its trace, which a report of it needs.
+ * defect of the product's and keeps its trace, which a report of it needs.
  */
+
+import { PRODUCT } from '#core';
 
 export interface Failure {
   /** The sentence that says what happened. */
   message: string;
   /** What to do about it, or the trace of a defect: the lines under the sentence. */
   detail: string[];
-  /** Whether it is a defect of Recurrsive's rather than a refusal of the machine. */
+  /** Whether it is a defect of the product's rather than a refusal of the machine. */
   defect: boolean;
 }
 
 const AS_ANOTHER_USER = [
-  'Recurrsive keeps what it finds beside the code (the project\'s .recurrsive directory, and a report where --output says),',
+  `${PRODUCT.name} keeps what it finds beside the code (the project's ${PRODUCT.folder} directory, and a report where --output says),`,
   'so it runs as a user who may write there. In a container that is the owner of the directory you mounted:',
   '  docker run --user "$(id -u):$(id -g)" …',
 ];

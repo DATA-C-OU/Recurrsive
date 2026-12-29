@@ -5,9 +5,9 @@
  * them itself. Syntax only, as the rest of the extractor.
  */
 
-import { addUnder } from '@recurrsive/core';
+import { addUnder } from '#core';
 import ts from 'typescript';
-import type { ExportFact, ExportKind } from '@recurrsive/core';
+import type { ExportFact, ExportKind } from '#core';
 import { safeMarkupOf } from './ts-markup.js';
 import { bindingNames, hasModifier, isCallback, isWrittenText } from './ts-syntax.js';
 

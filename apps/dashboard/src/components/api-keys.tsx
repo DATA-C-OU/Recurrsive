@@ -18,6 +18,7 @@ import { errorMessage } from '@/lib/api/client';
 import { ShownOnce } from '@/components/callout';
 import { Feedback, type Result } from '@/components/feedback';
 import { formatDateTime } from '@/lib/format';
+import { PRODUCT } from '@/lib/product';
 
 /** Lifetimes offered for a new key; a key that never expires is a choice, not the default. */
 const LIFETIMES = [
@@ -107,7 +108,7 @@ export function YourApiKeys() {
   return (
     <Section
       title="API keys"
-      description="For CI, scripts and the CLI (RECURRSIVE_API_KEY); a coding agent needs none, see Agents. A key acts as you: never above your current role, and not at all if your account is disabled."
+      description={`For CI, scripts and the CLI (${PRODUCT.setting('API_KEY')}); a coding agent needs none, see Agents. A key acts as you: never above your current role, and not at all if your account is disabled.`}
     >
       <form onSubmit={create} className="mb-4 flex flex-wrap items-end gap-2">
         <label className="text-xs text-muted">

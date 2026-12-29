@@ -5,9 +5,9 @@
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import { resolve } from 'node:path';
-import { GateRulesSchema, inCode, inlinePieces, OpportunitySchema, placeName, renderExcerpt, rulePage, type Opportunity } from '@recurrsive/core';
-import { analyzeProject, COVERAGE_NOT_RECORDED, describeGateRules, describeGateVerdict, evaluateGate, scoreFindings, type AnalysisRun } from '@recurrsive/engine';
-import { rankingOf } from '@recurrsive/opportunities';
+import { PRODUCT, GateRulesSchema, inCode, inlinePieces, OpportunitySchema, placeName, renderExcerpt, rulePage, type Opportunity } from '#core';
+import { analyzeProject, COVERAGE_NOT_RECORDED, describeGateRules, describeGateVerdict, evaluateGate, scoreFindings, type AnalysisRun } from '#engine';
+import { rankingOf } from '#opportunities';
 import { buildReport, generateReport, type ReportInput } from '../../reports/index.js';
 import { debateRoundLines, debateSummary, healthLine, labelledStatements, priorityLine, problemStatements } from '../../reports/wording.js';
 
@@ -312,11 +312,11 @@ describe('the report of an analysis', () => {
       .toContain(`**The gate passes, with ${cleared.gate.warnings.length} warnings.**`);
 
     // A project's own rules judge it, and the report says where they are from
-    const own = { rules: GateRulesSchema.parse({ fail_on: 'none', warn_on: 'none', categories: { security: { fail_on: 'critical' } } }), source: 'repository' as const, file: '.recurrsive/config.json' };
+    const own = { rules: GateRulesSchema.parse({ fail_on: 'none', warn_on: 'none', categories: { security: { fail_on: 'critical' } } }), source: 'repository' as const, file: `${PRODUCT.folder}/config.json` };
     const byOwn = buildReport(input(run, { gate: own }));
     expect(byOwn.gate.failing.every((h) => h.category === 'security' && h.severity === 'critical' && h.stated_by === 'category')).toBe(true);
     expect(generateReport(input(run, { gate: own }), 'markdown')).toContain('"critical", the threshold of security');
-    expect(generateReport(input(run, { gate: own }), 'markdown')).toContain('(the rules in .recurrsive/config.json).');
+    expect(generateReport(input(run, { gate: own }), 'markdown')).toContain(`(the rules in ${PRODUCT.folder}/config.json).`);
 
     // Without rules given (an analysis stored before the gate), the defaults judge it
     expect(buildReport(input(run)).gate).toEqual(evaluateGate({ opportunities: run.opportunities, coverage: run.coverage }));

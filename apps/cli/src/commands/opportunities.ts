@@ -1,11 +1,11 @@
 /**
- * @module @recurrsive/cli/commands/opportunities
+ * @module cli/commands/opportunities
  *
- * `recurrsive opportunities` — View and manage opportunities.
+ * `opportunities` — View and manage opportunities.
  *
  * Lists them with filters, shows one in full, and records decisions
  * (accept, reject). The report of the analysis, in any format, is
- * `recurrsive report`.
+ * `report`.
  *
  * @packageDocumentation
  */
@@ -13,11 +13,11 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Command } from 'commander';
-import type { OpportunityCategory, OpportunityStatus, Opportunity } from '@recurrsive/core';
-import { CHECK_YOURSELF, evidenceLines, hoursSaid, namesOf, OPPORTUNITY_KINDS, placeName, plural, counted } from '@recurrsive/core';
-import { readStoredCode } from '@recurrsive/engine';
-import { debateLine, debateRoundLines, EXPLANATION_ATTRIBUTION, fixPrompt, problemStatements, readingLine } from '@recurrsive/presentation';
-import { casesOf, OpportunityManager, priorityFormula, rankingOf, ruleOf, type OpportunityCases, type Ranking } from '@recurrsive/opportunities';
+import type { OpportunityCategory, OpportunityStatus, Opportunity } from '#core';
+import { PRODUCT, CHECK_YOURSELF, evidenceLines, hoursSaid, namesOf, OPPORTUNITY_KINDS, placeName, plural, counted } from '#core';
+import { readStoredCode } from '#engine';
+import { debateLine, debateRoundLines, EXPLANATION_ATTRIBUTION, fixPrompt, problemStatements, readingLine } from '#presentation';
+import { casesOf, OpportunityManager, priorityFormula, rankingOf, ruleOf, type OpportunityCases, type Ranking } from '#opportunities';
 import { loadConfig } from '../config/loader.js';
 import { OTHER_ENGINE_NOTE, madeByAnotherEngine, readAnalysisSummary, readFindings } from '../local/analysis-output.js';
 import {
@@ -49,7 +49,7 @@ import { wholeNumber } from '../options.js';
  * Load the OpportunityManager from the saved opportunities file.
  *
  * @param projectRoot - The project root directory.
- * @param outputDir - The .recurrsive output directory name.
+ * @param outputDir - The <folder> output directory name.
  * @returns Loaded OpportunityManager or null if no data.
  */
 async function loadOpportunities(
@@ -76,7 +76,7 @@ async function loadOpportunities(
  *
  * @param manager - The manager to save.
  * @param projectRoot - The project root directory.
- * @param outputDir - The .recurrsive output directory name.
+ * @param outputDir - The <folder> output directory name.
  */
 async function saveOpportunities(
   manager: OpportunityManager,
@@ -135,8 +135,8 @@ function printDecision(opp: Opportunity): void {
   }
   header('Decide');
   if (opp.decision_reason) console.log(`  ${opp.decision_reason}\n`);
-  console.log(`  ${cyan(`recurrsive opportunities --accept ${id}`)}`);
-  console.log(`  ${cyan(`recurrsive opportunities --reject ${id} --reason "<why>"`)}`);
+  console.log(`  ${cyan(`${PRODUCT.command} opportunities --accept ${id}`)}`);
+  console.log(`  ${cyan(`${PRODUCT.command} opportunities --reject ${id} --reason "<why>"`)}`);
 }
 
 /** What the numbers rest on, a line each: the formula of its rank, how the effort and the confidence were made, the impact, the fix's own risk. */
@@ -150,7 +150,7 @@ function printBasis(opp: Opportunity, ranking?: Ranking): void {
   row('Impact', impactText(opp.expected_impact));
   // The fix's risk, said as the fix's: the severity above is the problem's
   row('Fix risk', `${opp.risk.level}. ${[opp.risk.description, ...opp.risk.mitigations].filter(Boolean).join(' ')}`);
-  row('Rule', `${ruleOf(opp)}  ${dim(`with an example: recurrsive rules ${ruleOf(opp)}`)}`);
+  row('Rule', `${ruleOf(opp)}  ${dim(`with an example: ${PRODUCT.command} rules ${ruleOf(opp)}`)}`);
   if (opp.known_as) row('Also called', namesOf(opp.known_as));
 
   header('How a Fix Is Verified');
@@ -191,7 +191,7 @@ function printDetail(opp: Opportunity, cases: OpportunityCases, ranking?: Rankin
 }
 
 /**
- * The model's reading of an opportunity (`recurrsive analyze --explain`):
+ * The model's reading of an opportunity (`analyze --explain`):
  * what is wrong here, each location it read with its verdict and how a
  * debate left it, what the priority and the effort mean here, a fix plan.
  */
@@ -309,13 +309,13 @@ async function decide(manager: OpportunityManager, decision: Decision, opts: Opp
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       // A closed opportunity is opened again before it is decided anew: said, so the way out is not a guess
-      error(/Allowed transitions: proposed$/.test(message) ? `${message}. Reopen it first: recurrsive opportunities --reopen ${ref}` : message);
+      error(/Allowed transitions: proposed$/.test(message) ? `${message}. Reopen it first: ${PRODUCT.command} opportunities --reopen ${ref}` : message);
       process.exitCode = 1;
     }
   }
   if (done.length === 0) return;
   await saveOpportunities(manager, projectRoot, outputDir);
-  if (decision !== 'undo') info(`By mistake? ${dim(`recurrsive opportunities --undo ${done.join(' ')}`)}`);
+  if (decision !== 'undo') info(`By mistake? ${dim(`${PRODUCT.command} opportunities --undo ${done.join(' ')}`)}`);
 }
 
 /** The opportunity `ref` names, by id, id prefix or a word of its title; said when there is none. */
@@ -333,7 +333,7 @@ async function showPrompt(manager: OpportunityManager, ref: string, outputDir: s
   if (!opp) return;
   const prompt = fixPrompt(opp, casesOf(opp, (await readFindings(outputDir)) ?? [], { kept: await readStoredCode(outputDir) }), commit);
   if (prompt === null) {
-    error(`It is ${opp.status}: there is nothing to fix. Reopen it first: recurrsive opportunities --reopen ${opp.id.slice(0, 8)}`);
+    error(`It is ${opp.status}: there is nothing to fix. Reopen it first: ${PRODUCT.command} opportunities --reopen ${opp.id.slice(0, 8)}`);
     process.exitCode = 1;
     return;
   }
@@ -387,8 +387,8 @@ function listOpportunities(manager: OpportunityManager, opts: OpportunitiesOptio
   ]);
   console.log(table(['', 'Title', 'Category', 'Kind', 'Status', 'Conf', 'ID'], rows));
   console.log('');
-  console.log(dim('  Use ') + cyan(`recurrsive opportunities <id>`) + dim(' for full details.'));
-  console.log(dim('  Use ') + cyan(`recurrsive opportunities --accept <id>`) + dim(' to accept an opportunity.'));
+  console.log(dim('  Use ') + cyan(`${PRODUCT.command} opportunities <id>`) + dim(' for full details.'));
+  console.log(dim('  Use ') + cyan(`${PRODUCT.command} opportunities --accept <id>`) + dim(' to accept an opportunity.'));
   console.log('');
 }
 
@@ -420,7 +420,7 @@ export function registerOpportunitiesCommand(program: Command): void {
       const manager = await loadOpportunities(projectRoot, config.output.directory);
       // No analysis output is a failure (as for `health` and `gate`); an analysis that found none is not
       if (!manager) {
-        error(`No opportunities.json in ${join(projectRoot, config.output.directory)}. Run \`recurrsive analyze\` first.`);
+        error(`No opportunities.json in ${join(projectRoot, config.output.directory)}. Run \`${PRODUCT.command} analyze\` first.`);
         process.exitCode = 1;
         return;
       }
@@ -439,7 +439,7 @@ export function registerOpportunitiesCommand(program: Command): void {
       const decision = decisionIn(opts);
       // An id beside a decision was meant as one more to decide on: say where it goes, decide on nothing
       if (decision && id) {
-        error(`To ${decision} several, name them after the option: recurrsive opportunities --${decision} ${[...opts[decision]!, id].join(' ')}`);
+        error(`To ${decision} several, name them after the option: ${PRODUCT.command} opportunities --${decision} ${[...opts[decision]!, id].join(' ')}`);
         process.exitCode = 1;
         return;
       }

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { connection, defineTool, describeApiError, ofProject, onServer, serverTools, textResult, through, type Connection, type ServerAnswer, type ServerRequest, type Tool } from '../index.js';
+import { PRODUCT } from '#core';
 
 /** A connection that answers what it is given, and remembers what it was asked. */
 function answering(answer: Partial<ServerAnswer> & { body?: unknown }, its: Partial<Connection> = {}): Connection & { asked: ServerRequest[] } {
@@ -78,30 +79,30 @@ describe('what went wrong', () => {
     ].map((answer) => through(answering(answer), () => said(named('what_next').run({})))));
     for (const text of all) {
       expect(text).toMatch(/^Error: could not get what to do next\. /);
-      expect(text).not.toMatch(/RECURRSIVE_|MCP/);
+      expect(text).not.toMatch(new RegExp(`${PRODUCT.settings}|MCP`));
     }
     expect(all[4]).toContain('an admin can give another under Settings → Users');
   });
 
   it('is said to an agent with what its person does about it: sign in on this computer, or a key for the program', async () => {
     const text = await through(answering(refused(401, 'UNAUTHORIZED', 'Sign in'), { as: 'none' }), () => said(named('list_projects').run({})));
-    expect(text).toContain('Nobody is signed in to it on this computer: the person runs `recurrsive login <address of its dashboard>` in a terminal, once.');
-    expect(text).toContain('Or set RECURRSIVE_API_KEY in the MCP server\'s environment');
+    expect(text).toContain(`Nobody is signed in to it on this computer: the person runs \`${PRODUCT.command} login <address of its dashboard>\` in a terminal, once.`);
+    expect(text).toContain(`Or set ${PRODUCT.setting('API_KEY')} in the MCP server's environment`);
     const over = await through(answering(refused(401, 'UNAUTHORIZED', 'Signed out'), { as: 'login' }), () => said(named('list_projects').run({})));
-    expect(over).toContain('The sign-in kept on this computer is over: the person runs `recurrsive login` in a terminal again.');
-    const revoked = await through(answering(refused(401, 'UNAUTHORIZED', 'Sign in'), { as: 'RECURRSIVE_API_KEY' }), () => said(named('list_projects').run({})));
-    expect(revoked).toContain('The server rejected the credentials in RECURRSIVE_API_KEY');
+    expect(over).toContain(`The sign-in kept on this computer is over: the person runs \`${PRODUCT.command} login\` in a terminal again.`);
+    const revoked = await through(answering(refused(401, 'UNAUTHORIZED', 'Sign in'), { as: PRODUCT.setting('API_KEY') }), () => said(named('list_projects').run({})));
+    expect(revoked).toContain(`The server rejected the credentials in ${PRODUCT.setting('API_KEY')}`);
   });
 
   it('is never asked as the computer it runs on, where the work was given no connection', async () => {
-    vi.stubEnv('RECURRSIVE_API_KEY', 'rk_of_this_computer');
+    vi.stubEnv(PRODUCT.setting('API_KEY'), 'rk_of_this_computer');
     await expect(named('list_projects').run({})).rejects.toThrow('This work was given no connection to a server.');
     vi.unstubAllEnvs();
   });
 
   it('names the address when nothing answers there', async () => {
     const its = { ...answering({}), send: () => Promise.reject(new TypeError('fetch failed', { cause: new Error('connect ECONNREFUSED') })) };
-    expect(await through(its, () => said(named('list_projects').run({})))).toBe('Error: could not list projects. The Recurrsive server at https://api.example.com could not be reached (connect ECONNREFUSED).');
+    expect(await through(its, () => said(named('list_projects').run({})))).toBe(`Error: could not list projects. The ${PRODUCT.name} server at https://api.example.com could not be reached (connect ECONNREFUSED).`);
     expect(await through(its, () => Promise.resolve(describeApiError(new Error('odd'), 'read it')))).toBe('Error: could not read it. odd');
   });
 });

@@ -1,7 +1,7 @@
 /**
  * @module API Client
  *
- * Every dashboard call to the Recurrsive API goes through `apiFetch`.
+ * Every dashboard call to the API goes through `apiFetch`.
  *
  * - Requests go to the same-origin proxy (`/api/v1/*`), which attaches the
  *   HttpOnly session cookie upstream as a Bearer token. Browser code never

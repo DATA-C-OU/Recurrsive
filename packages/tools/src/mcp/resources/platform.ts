@@ -1,10 +1,10 @@
 /**
- * @module @recurrsive/tools/mcp/resources/platform
+ * @module tools/mcp/resources/platform
  *
- * The Recurrsive server's own status, as Markdown; how each project stands is
- * on `recurrsive://projects/list`. A read that fails says why.
+ * The server's own status, as Markdown; how each project stands is
+ * on `projects/list`. A read that fails says why.
  *
- * - `recurrsive://platform/status`: version, build, uptime, store, memory and load
+ * - `platform/status`: version, build, uptime, store, memory and load
  *
  * @packageDocumentation
  */
@@ -14,6 +14,7 @@ import { apiGet, apiResourceError } from '../../api.js';
 import { connection } from '../../connection.js';
 import type { ServerHealth } from '../../server-types.js';
 import { cell, markdownContents } from './markdown.js';
+import { PRODUCT } from '#core';
 
 function duration(seconds: number): string {
   const d = Math.floor(seconds / 86_400);
@@ -30,9 +31,9 @@ function duration(seconds: number): string {
 export function registerPlatformResources(server: McpServer): void {
   server.registerResource(
     'platform-status',
-    'recurrsive://platform/status',
+    `${PRODUCT.scheme}platform/status`,
     {
-      description: 'How the Recurrsive server itself runs: its version and the commit it was built from, uptime, store, memory and load.',
+      description: `How the ${PRODUCT.name} server itself runs: its version and the commit it was built from, uptime, store, memory and load.`,
       mimeType: 'text/markdown',
     },
     async (uri) => {

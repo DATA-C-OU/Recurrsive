@@ -12,6 +12,7 @@ import type { Role } from '../../lib/auth-context';
 import { fetchMock, jsonResponse } from '../fixtures';
 import { goTo } from '../navigation';
 import { PROJECT, answerProjects } from '../project-page';
+import { PRODUCT } from '@/lib/product';
 
 const auth: { user: { userId: string; username: string; role: Role } | null } = {
   user: { userId: 'u1', username: 'admin', role: 'admin' },
@@ -29,7 +30,7 @@ describe('Sidebar on workspace pages', () => {
 
   it('shows the workspace sections by name, and no project page', () => {
     render(<Sidebar />, { wrapper: ProjectsProvider });
-    expect(screen.getByText('Recurrsive')).toBeInTheDocument();
+    expect(screen.getByText(PRODUCT.name)).toBeInTheDocument();
     for (const label of ['Workspace', 'Integrations', 'Administration']) {
       expect(screen.getByRole('region', { name: label })).toBeInTheDocument();
     }
@@ -46,12 +47,12 @@ describe('Sidebar on workspace pages', () => {
   it('narrows to its icons, each still named, and stays so in this browser', () => {
     const first = render(<Sidebar />, { wrapper: ProjectsProvider });
     fireEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
-    expect(screen.queryByText('Recurrsive')).not.toBeInTheDocument();
+    expect(screen.queryByText(PRODUCT.name)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'People' })).toHaveAttribute('title', 'People');
     first.unmount();
     render(<Sidebar />, { wrapper: ProjectsProvider });
     fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
-    expect(screen.getByText('Recurrsive')).toBeInTheDocument();
+    expect(screen.getByText(PRODUCT.name)).toBeInTheDocument();
   });
 
   it('does not link to removed surfaces', () => {

@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { VERSION, type Entity, type EntityType, type Relationship } from '@recurrsive/core';
+import { VERSION, type Entity, type EntityType, type Relationship } from '#core';
 import { createSqliteClient, type SqliteGraphClient } from '../providers/sqlite.js';
 import type { ExtendedGraphClient } from '../providers/types.js';
 import { graphExportFormatOf, GRAPH_EXPORT_FILE_TYPES, GRAPH_EXPORT_FORMATS, type GraphExportFormat, type GraphSnapshot } from '../snapshot.js';

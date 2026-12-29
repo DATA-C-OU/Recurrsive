@@ -1,11 +1,11 @@
 /**
- * @module @recurrsive/server/middleware/auth
+ * @module server/middleware/auth
  *
- * JWT and API key authentication middleware for the Recurrsive API server.
+ * JWT and API key authentication middleware for the API server.
  *
  * JWT tokens are created and verified using HMAC-SHA256 via Node.js
  * `crypto` — no external JWT library is used. API key authentication
- * delegates to the {@link @recurrsive/server/middleware/api-keys} module.
+ * delegates to the {@link server/middleware/api-keys} module.
  *
  * Two authentication methods are supported:
  * 1. `Authorization: Bearer <jwt-token>`
@@ -16,7 +16,7 @@
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { FastifyRequest, FastifyReply, preHandlerHookHandler, onRequestHookHandler } from 'fastify';
-import { createLogger } from '@recurrsive/core';
+import { createLogger } from '#core';
 import { hasMinRole, type Role } from './rbac.js';
 import { accountMayAct, findUserById } from './users.js';
 import { API_KEY_PREFIX, validateApiKey } from './api-keys.js';

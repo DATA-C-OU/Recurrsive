@@ -19,9 +19,9 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
-import { VERSION, inTextOrder, keepCode, knownName, placeNames, placesShownWith, plural, whyNoCode, type CodePlace, type Finding, type GateRulesInForce, type KeptCode, type KnownName, type ProjectFacts, type Severity, counted } from '@recurrsive/core';
-import { allRules } from '@recurrsive/analyzers';
-import { caseOf, type OpportunityCase } from '@recurrsive/opportunities';
+import { VERSION, inTextOrder, keepCode, knownName, placeNames, placesShownWith, plural, whyNoCode, type CodePlace, type Finding, type GateRulesInForce, type KeptCode, type KnownName, type ProjectFacts, type Severity, counted } from '#core';
+import { allRules } from '#analyzers';
+import { caseOf, type OpportunityCase } from '#opportunities';
 import { atCommit } from './at-commit.js';
 import { readCheckoutLines } from './checkout.js';
 import { describeGateRules, gateLevelOf } from './gate.js';

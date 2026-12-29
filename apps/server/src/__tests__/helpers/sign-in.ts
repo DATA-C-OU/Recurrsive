@@ -5,7 +5,7 @@
  * any other way.
  */
 
-import type { Role } from '@recurrsive/core';
+import type { Role } from '#core';
 import { issueSessionToken } from '../../middleware/auth.js';
 import { createUser, findUserByUsername } from '../../middleware/users.js';
 

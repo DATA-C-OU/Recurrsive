@@ -1,5 +1,5 @@
 /**
- * The tools Recurrsive is weighed against, and what a person asks of each
+ * The tools the product is weighed against, and what a person asks of each
  * before choosing. What is said of another tool was read on its maker's own
  * pages (src/data/alternatives.json): every answer keeps the page and the
  * words it rests on, and `scripts/alternatives.mjs` reads those pages again
@@ -35,9 +35,9 @@ export interface Alternative {
   /** Who should take it, as the end of "Choose SonarQube when …". */
   choose: string;
   answers: Readonly<Record<QuestionId, Answer>>;
-  /** What it does and Recurrsive does not, or does less well. */
+  /** What it does and the product does not, or does less well. */
   better: ReadonlyArray<{ says: string } & Source>;
-  /** What Recurrsive does that its maker does not say of it. */
+  /** What the product does that its maker does not say of it. */
   ours: readonly string[];
   /** How the two stand side by side. */
   together: string;
@@ -47,12 +47,12 @@ export interface Alternative {
 export const READ_ON: string = data.read_on;
 export const ALTERNATIVES: readonly Alternative[] = data.tools;
 
-/** Who should take Recurrsive, as the end of the same sentence. */
+/** Who should take the product, as the end of the same sentence. */
 export const CHOOSE_THIS = 'You want one short list of what is worth doing first, on your own machines and at no cost.';
 
 const LANGUAGES = 'TypeScript, JavaScript, Python, Go';
 
-/** What a person asks before choosing, in that order, with what is true of Recurrsive. `glance` heads its column where all tools stand together. */
+/** What a person asks before choosing, in that order, with what is true of the product. `glance` heads its column where all tools stand together. */
 export const QUESTIONS: ReadonlyArray<{ id: QuestionId; asks: string; glance?: string; says: string; short?: string; see: { path: string; title: string } }> = [
   {
     id: 'finds', asks: 'What does it find, and in which languages?', glance: 'Reads', short: LANGUAGES,

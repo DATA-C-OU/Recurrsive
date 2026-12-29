@@ -12,10 +12,11 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import type { Finding } from '@recurrsive/core';
+import type { Finding } from '#core';
 import { createServer } from '../index.js';
 import { signIn } from './helpers/sign-in.js';
 import { eventually } from './helpers/eventually.js';
+import { PRODUCT } from '#core';
 
 let app: FastifyInstance;
 let dir = '';
@@ -61,7 +62,7 @@ const known = async (): Promise<Finding[]> => ((await get(`/api/v1/findings?limi
   .filter((f) => f.metadata?.['rule_id'] === 'dependency.known-vulnerability');
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-vulns-server-'));
+  dir = await mkdtemp(join(tmpdir(), 'vulns-server-'));
   await mkdir(join(dir, 'src'));
   await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'shop', version: '1.0.0', private: true, dependencies: { lodash: '^4.17.20' } }, null, 2));
   await writeFile(join(dir, 'package-lock.json'), JSON.stringify({
@@ -73,7 +74,7 @@ beforeAll(async () => {
   execFileSync('git', ['init', '--quiet', '--initial-branch=main'], { cwd: dir });
   execFileSync('git', ['add', '--all'], { cwd: dir });
   execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'test: a shop'], { cwd: dir, env });
-  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
   vi.stubGlobal('fetch', osv);
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
@@ -84,7 +85,7 @@ afterAll(async () => {
   await app.close();
   vi.unstubAllGlobals();
   await rm(dir, { recursive: true, force: true });
-  delete process.env['RECURRSIVE_ALLOWED_PATHS'];
+  delete process.env[PRODUCT.setting('ALLOWED_PATHS')];
 });
 
 describe('the lookup of known vulnerabilities on a server', () => {

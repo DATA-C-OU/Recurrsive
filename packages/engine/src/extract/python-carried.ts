@@ -9,8 +9,8 @@
  * have come through that call, for the rules to ask the function it reaches.
  */
 
-import { ANY_ITEM, ANY_NAME, addUnder } from '@recurrsive/core';
-import type { ArgumentPlace, CarriedValue } from '@recurrsive/core';
+import { ANY_ITEM, ANY_NAME, addUnder } from '#core';
+import type { ArgumentPlace, CarriedValue } from '#core';
 import { LOOKS_UP, MOST_CALLS, NONE, anyOf, asText, cut, inOne, inside, isFree, isPlainPattern, limitedAt, made, moved, pieces, propertyOf, put, together, without, writtenInOrder } from './carried-values.js';
 import type { Limit, Piece } from './carried-values.js';
 import { ASSERTS, Said } from './conditions.js';

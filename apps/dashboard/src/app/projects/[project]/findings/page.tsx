@@ -15,6 +15,7 @@ import { formatPercent, humanize, plural, statementOf } from "@/lib/format";
 import { useOpportunityByRule } from "@/hooks/useOpportunityByRule";
 import { useListOffset, useQueryState } from "@/lib/query-state";
 import { useProjectHref } from '@/lib/projects-context';
+import { PRODUCT } from '@/lib/product';
 
 const PAGE_SIZE = 50;
 
@@ -130,7 +131,7 @@ function confidenceOf(findings: readonly Finding[]): string {
 /**
  * The places of a finding that lie where a listing was asked for: every one
  * when nothing was asked. As the server reads `path` (`placesIn` in
- * @recurrsive/engine): the text a place's path contains, letter case aside.
+ * engine): the text a place's path contains, letter case aside.
  */
 function placesAsked<P extends { file: string }>(finding: { locations: P[] }, path: string | undefined): P[] {
   const text = (path ?? '').trim().replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
@@ -180,7 +181,7 @@ function underTheirRule(findings: readonly Finding[]): FindingsOfRule[] {
   return groups;
 }
 
-/** What the repository suppresses (recurrsive-ignore comments, .recurrsiveignore), with each reason, so it is reviewed like code. */
+/** What the repository suppresses (ignore comments, the ignore file), with each reason, so it is reviewed like code. */
 function SuppressedSection() {
   const state = useLiveApi(() => getSuppressions(), []);
   const s = state.data;
@@ -189,8 +190,8 @@ function SuppressedSection() {
     <section aria-labelledby="suppressed-title" className="card mt-6 p-5">
       <h2 id="suppressed-title" className="text-sm font-semibold text-ink">Suppressed in the repository</h2>
       <p className="mt-1 text-xs text-muted">
-        Locations the team accepted on purpose with a <code>recurrsive-ignore &lt;rule-id&gt; -- &lt;reason&gt;</code> comment or a line of{" "}
-        <code>.recurrsiveignore</code>. They are not counted, and never as fixes.
+        Locations the team accepted on purpose with a <code>{PRODUCT.ignoreMarker} &lt;rule-id&gt; -- &lt;reason&gt;</code> comment or a line of{" "}
+        <code>{PRODUCT.ignoreFile}</code>. They are not counted, and never as fixes.
       </p>
       {s.invalid.length > 0 && (
         <ul className="mt-3 space-y-1 text-sm text-warning" aria-label="Suppressions not applied">

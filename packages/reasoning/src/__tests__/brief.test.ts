@@ -7,10 +7,10 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import type { Finding, Opportunity, OpportunityStatus } from '@recurrsive/core';
+import type { Finding, Opportunity, OpportunityStatus } from '#core';
 import type { LLMAdapter, LLMMessage, LLMOptions, LLMResponse } from '../llm/adapter.js';
 import { briefInput, briefProject, briefStillStands, type BriefSource } from '../brief.js';
-import { healthOfWeight } from '@recurrsive/engine';
+import { healthOfWeight } from '#engine';
 
 function opp(id: string, rule: string, severity: Opportunity['severity'], locations: number, status: OpportunityStatus = 'proposed'): Opportunity {
   return {

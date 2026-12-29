@@ -11,6 +11,7 @@ import TimelineView from '@/components/views/timeline';
 import { answerProjects, renderProjectPage } from '../project-page';
 import { countedBy } from '@/components/filter-bar';
 import { fetchMock, jsonResponse } from '../fixtures';
+import { PRODUCT } from '@/lib/product';
 
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', username: 'ana', role: 'analyst' }, loading: false }) }));
 
@@ -82,7 +83,7 @@ describe('the timeline, month by month', () => {
     events = 0;
     renderProjectPage(<TimelineView />, '/history');
     expect(await rows()).toEqual([
-      'December 2026Recurrsive itself changed this month: part of the difference may be its rules, not the code70' + '9' + '3' + '1' + '2' + '3 days',
+      `December 2026${PRODUCT.name} itself changed this month: part of the difference may be its rules, not the code70` + '9' + '3' + '1' + '2' + '3 days',
       // A month a server recorded before it counted what grew says none did
       'November 2026No analysisNo analysis000None measured',
       "October 2026Not every rule ran in its last analysisHealth on the earlier scale, before the code's size was counted559000Under a day",

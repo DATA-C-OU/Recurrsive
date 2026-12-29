@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/ask
+ * @module server/routes/ask
  *
  * A question asked in words, answered by the configured model from what the
  * person who asks may read (`ask/answering.ts`). The answer is streamed as it
@@ -9,8 +9,8 @@
 
 import { Readable } from 'node:stream';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { createLogger, generateId, nowISO, redactSecretLines, VERSION } from '@recurrsive/core';
-import { defaultLLMModel, llmFromEnvironment } from '@recurrsive/reasoning';
+import { PRODUCT, createLogger, generateId, nowISO, redactSecretLines, VERSION } from '#core';
+import { defaultLLMModel, llmFromEnvironment } from '#reasoning';
 import { getAnalysisSettings } from '../analysis-settings.js';
 import { answeringFor, ask, type AskEvent, AT_ONCE, isAnswering, press, stopAnswer } from '../ask/answering.js';
 import { personOf } from '../as-person.js';
@@ -24,7 +24,7 @@ import * as Q from './query.js';
 const logger = createLogger({ context: { component: 'server:routes:ask' } });
 
 /** What a change made here is said to come from, in the audit trail. */
-const CLIENT = `recurrsive-assistant/${VERSION}`;
+const CLIENT = `${PRODUCT.id}-assistant/${VERSION}`;
 /** A question is a question: a file does not go through it. */
 const LONGEST_QUESTION = 4_000;
 /** While the model thinks nothing is said: a line every so often keeps what stands between from closing the connection. */
@@ -39,7 +39,7 @@ interface Question {
 
 /** Why nothing can be asked here, or null when it can. */
 async function whyNot(): Promise<{ why: string; code: 'NO_MODEL' | 'ASSISTANT_OFF' } | null> {
-  if (!process.env['RECURRSIVE_LLM_API_KEY']) return { why: 'No model is configured on this server (RECURRSIVE_LLM_API_KEY), so nothing answers questions. The search finds projects, opportunities and code by their words.', code: 'NO_MODEL' };
+  if (!process.env[PRODUCT.setting('LLM_API_KEY')]) return { why: `No model is configured on this server (${PRODUCT.setting('LLM_API_KEY')}), so nothing answers questions. The search finds projects, opportunities and code by their words.`, code: 'NO_MODEL' };
   if ((await getAnalysisSettings()).assistant === false) return { why: 'An admin turned the assistant off, under Settings. The search finds projects, opportunities and code by their words.', code: 'ASSISTANT_OFF' };
   return null;
 }
@@ -68,7 +68,7 @@ async function conversationOf(request: FastifyRequest, { question, conversation,
 export async function registerAskRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/v1/ask', async (_request, reply) => {
     const not = await whyNot();
-    const provider = process.env['RECURRSIVE_LLM_PROVIDER'] ?? 'anthropic';
+    const provider = process.env[PRODUCT.setting('LLM_PROVIDER')] ?? 'anthropic';
     return reply.send({
       data: {
         /** Whether a question is answered. */
@@ -76,7 +76,7 @@ export async function registerAskRoutes(app: FastifyInstance): Promise<void> {
         /** Why none is. */
         why: not?.why ?? null,
         /** Who reads what is asked, and what is looked up for it. */
-        model: not ? null : { provider, name: process.env['RECURRSIVE_LLM_MODEL'] || defaultLLMModel(provider) },
+        model: not ? null : { provider, name: process.env[PRODUCT.setting('LLM_MODEL')] || defaultLLMModel(provider) },
       },
     });
   });

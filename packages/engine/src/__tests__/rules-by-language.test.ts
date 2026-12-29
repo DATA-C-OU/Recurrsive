@@ -10,8 +10,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { cp, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
-import { allRules, standingRules, type CodeReader } from '@recurrsive/analyzers';
-import { reconcileOpportunities, ruleOf } from '@recurrsive/opportunities';
+import { allRules, standingRules, type CodeReader } from '#analyzers';
+import { reconcileOpportunities, ruleOf } from '#opportunities';
 import { analyzeProject, describeCoverage, reconcileScopeOf, type AnalysisRun } from '../index.js';
 
 const SAMPLE = resolve(__dirname, 'fixtures/sample-app');
@@ -19,7 +19,7 @@ const roots: string[] = [];
 afterAll(async () => { await Promise.all(roots.map((root) => rm(root, { recursive: true, force: true }))); });
 
 async function project(files: Record<string, string>, from?: { keep: (file: string) => boolean }): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'recurrsive-by-language-'));
+  const root = await mkdtemp(join(tmpdir(), 'by-language-'));
   roots.push(root);
   if (from) {
     await cp(SAMPLE, root, { recursive: true });

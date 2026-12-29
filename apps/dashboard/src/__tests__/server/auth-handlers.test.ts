@@ -10,6 +10,7 @@ import { NextRequest } from 'next/server';
 import { currentSession, exchangeCredentials, logout, websocketTicket } from '../../lib/server/auth-handlers';
 import { SESSION_COOKIE } from '../../lib/server/session';
 import { fetchMock } from '../fixtures';
+import { PRODUCT } from '@/lib/product';
 
 
 /** A JWT-shaped token (unsigned; the dashboard never verifies, the server does). */
@@ -163,13 +164,13 @@ describe('websocketTicket', () => {
   });
 
   it('returns the runtime socket URL when configured', async () => {
-    process.env.RECURRSIVE_WS_URL = 'wss://api.example.com/ws';
+    process.env[PRODUCT.setting('WS_URL')] = 'wss://api.example.com/ws';
     try {
       ticketFromServer();
       const res = await websocketTicket(post({ cookie: TOKEN }));
       expect((await res.json()).data.url).toBe('wss://api.example.com/ws');
     } finally {
-      delete process.env.RECURRSIVE_WS_URL;
+      delete process.env[PRODUCT.setting('WS_URL')];
     }
   });
 

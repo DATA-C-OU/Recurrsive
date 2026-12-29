@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/users
+ * @module server/routes/users
  *
  * The accounts, for an admin: who they are, what each may do, and what each
  * can still get in with (open sessions and API keys). An account is made by
@@ -8,7 +8,7 @@
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import * as S from '../schemas.js';
-import { createLogger, plural } from '@recurrsive/core';
+import { createLogger, plural } from '#core';
 import { agentsOf, endAgentsOf } from '../agents/grants.js';
 import { forgetConversationsOf } from '../ask/conversations.js';
 import { shownAgent } from './agents.js';

@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/mcp/tools/result
+ * @module mcp/tools/result
  *
  * What the local tools and resources answer from: this session's analysis,
  * made on the first question where there is none yet.
@@ -7,8 +7,8 @@
  * @packageDocumentation
  */
 
-import { durationSaid } from '@recurrsive/core';
-import { errorResult, type TextResult } from '@recurrsive/tools';
+import { durationSaid } from '#core';
+import { errorResult, type TextResult } from '#tools';
 import { state, type AnalysisCache } from '../state.js';
 
 /** Why there is no analysis to answer from, and what to do about it. */

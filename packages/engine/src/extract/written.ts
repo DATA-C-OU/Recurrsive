@@ -14,7 +14,7 @@
 
 import { createHash } from 'node:crypto';
 import ts from 'typescript';
-import type { SymbolFact } from '@recurrsive/core';
+import type { SymbolFact } from '#core';
 import { BUILT_IN } from './go-scopes.js';
 import type { SyntaxNode } from './syntax-tree.js';
 

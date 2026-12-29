@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/push-hook
+ * @module server/routes/push-hook
  *
  * Re-analysis on push (see ../push-hook.ts).
  *
@@ -11,7 +11,7 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { createLogger, generateId, nowISO } from '@recurrsive/core';
+import { createLogger, generateId, nowISO } from '#core';
 import { authMiddleware, type AuthUser } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { projects } from '../project-states.js';

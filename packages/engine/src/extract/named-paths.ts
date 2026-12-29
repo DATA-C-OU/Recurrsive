@@ -5,9 +5,9 @@
  * is not one "nothing uses", whatever the import graph says.
  */
 
-import { addUnder } from '@recurrsive/core';
+import { addUnder } from '#core';
 import { posix } from 'node:path';
-import type { ImportFact } from '@recurrsive/core';
+import type { ImportFact } from '#core';
 import type { InventoryEntry } from '../inventory.js';
 import { manifestSource } from './project.js';
 import { Reading } from '../reading.js';

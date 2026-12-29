@@ -1,10 +1,10 @@
 /**
- * @module @recurrsive/tools/mcp/resources/analytics
+ * @module tools/mcp/resources/analytics
  *
  * How a project stands and how it got there, as Markdown. A read that fails
  * says why.
  *
- * - `recurrsive://projects/{project}/summary`: runs, health score and its dimensions, outcomes and the trend per run
+ * - `projects/{project}/summary`: runs, health score and its dimensions, outcomes and the trend per run
  *
  * @packageDocumentation
  */

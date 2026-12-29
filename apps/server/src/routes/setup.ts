@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/setup
+ * @module server/routes/setup
  *
  * First-run setup wizard routes.
  *
@@ -13,7 +13,7 @@
 import type { FastifyInstance } from 'fastify';
 import * as S from '../schemas.js';
 import { timingSafeEqual } from 'node:crypto';
-import { createLogger } from '@recurrsive/core';
+import { createLogger } from '#core';
 import { issueSessionToken } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { createUser, countUsers } from '../middleware/users.js';

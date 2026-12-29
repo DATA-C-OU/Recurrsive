@@ -1,5 +1,5 @@
 /**
- * The opportunities of a project on the Recurrsive server, and the team's
+ * The opportunities of a project on the server, and the team's
  * decisions on them. A decision recorded here is the team's record, made as
  * whoever the connection is (an analyst or admin) and kept in the audit trail: an accepted opportunity is the one the next analysis
  * verifies, and, when the project is tracked in its repository's issues, the
@@ -14,7 +14,7 @@
  */
 
 import { z } from 'zod';
-import { OpportunityCategorySchema, OpportunityStatusSchema, placeName, placeShown, plural, renderExcerpt, SeveritySchema } from '@recurrsive/core';
+import { PRODUCT, OpportunityCategorySchema, OpportunityStatusSchema, placeName, placeShown, plural, renderExcerpt, SeveritySchema } from '#core';
 import { apiGet, apiGetList, apiPost, apiErrorResult } from '../api.js';
 import type { ServerFix, ServerOpportunity, ServerOpportunityWithCases } from '../server-types.js';
 import { errorResult, jsonResult } from './result.js';
@@ -95,7 +95,7 @@ export function registerDecisionTools(box: Toolbox): void {
     box,
     'list_opportunities',
     ofProject('viewer'),
-    'List the opportunities of a project on the Recurrsive server, in rank order (the highest priority open ' +
+    `List the opportunities of a project on the ${PRODUCT.name} server, in rank order (the highest priority open ` +
     'one first), as its latest analysis and the decisions recorded since leave them: id, rank, title, severity, category, ' +
     'status and where it is. Filter by status ("open" for those not yet resolved, or one status), category or severity. ' +
     'These are the team\'s opportunities, with their decisions.',
@@ -124,7 +124,7 @@ export function registerDecisionTools(box: Toolbox): void {
     box,
     'get_opportunity',
     ofProject('viewer'),
-    'Get one opportunity of a project on the Recurrsive server by its id (from list_opportunities): ' +
+    `Get one opportunity of a project on the ${PRODUCT.name} server by its id (from list_opportunities): ` +
     'what is wrong case by case with the code at each place and, where a rule followed calls or imports to it, the steps that lead there, each with its line (the 20 most severe cases; case_count says how many there are), recommendation, the changes to start with, each for many of the cases at once and with its command where one does it (steps), effort, impact, validation plan, rank and priority, the fix `write_fix` wrote of a case with what the rules said of it, the ' +
     'decision recorded on it with its reason, and the issue it is tracked in when its project is tracked in its ' +
     'repository\'s issues.',
@@ -145,7 +145,7 @@ export function registerDecisionTools(box: Toolbox): void {
     box,
     'write_fix',
     ofProject('analyst', 'writes', 'reaches out'),
-    'Have the language model of the Recurrsive server write a fix of one case of an opportunity, and the rules prove it on a copy of the project: ' +
+    `Have the language model of the ${PRODUCT.name} server write a fix of one case of an opportunity, and the rules prove it on a copy of the project: ` +
     'it is proven when the rule no longer finds the case, no rule finds anything new, every file still parses and every import still leads to a file; what is not is given back with why. ' +
     'Nothing changes in the repository. The answer is at once and the fix takes some minutes: get_opportunity then has it on its case, ' +
     'with the change (`fix.diff`, which `git apply` takes when `applies`: not where a credential in it was redacted), what it leaves to a person, `proven`, in `meets` the other fixes written against the same lines, of which one can be made, and in `pull_request` the one a person opened it as. No test of the project is run by it. ' +
@@ -171,7 +171,7 @@ export function registerDecisionTools(box: Toolbox): void {
     box,
     'decide_opportunities',
     ofProject('analyst', 'writes'),
-    'Record a decision on one or several opportunities of a project on the Recurrsive server, in the name of whoever ' +
+    `Record a decision on one or several opportunities of a project on the ${PRODUCT.name} server, in the name of whoever ` +
     'asks (kept in the audit trail). "accepted" takes them on: the next analysis then verifies the fix, and ' +
     'a project tracked in its repository\'s issues opens one for each. "in_progress" and "implemented" follow the work. ' +
     '"rejected" sets them aside and needs false_positive: true when the finding is wrong here (lowers the rule\'s ' +
@@ -201,7 +201,7 @@ export function registerDecisionTools(box: Toolbox): void {
     box,
     'undo_decisions',
     ofProject('analyst', 'writes'),
-    'Take back the latest decision on one or several opportunities of a project on the Recurrsive server, for a ' +
+    `Take back the latest decision on one or several opportunities of a project on the ${PRODUCT.name} server, for a ` +
     'decision made by mistake: each is again as it was before it, its earlier reason included, and an issue the decision ' +
     'opened is closed. Only a decision made since the latest analysis can be undone; the audit trail keeps both.',
     { ids },

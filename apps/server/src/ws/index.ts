@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/ws
+ * @module server/ws
  *
  * The event stream: `GET /ws?ticket=<one-time ticket>` upgraded to a
  * WebSocket. The ticket comes from `POST /api/v1/auth/ws-ticket`, asked for
@@ -17,7 +17,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import websocket from '@fastify/websocket';
-import { createLogger } from '@recurrsive/core';
+import { createLogger } from '#core';
 import { setWSBroadcast } from '../events/bus.js';
 import { CLOSE_UNAUTHENTICATED, broadcastEvent, registerClient } from './events.js';
 import { principalIsCurrent, redeemSocketTicket } from './tickets.js';

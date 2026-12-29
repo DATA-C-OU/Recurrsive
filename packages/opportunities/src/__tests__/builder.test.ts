@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import type { Finding } from '@recurrsive/core';
+import type { Finding } from '#core';
 import { buildOpportunities } from '../builder.js';
 import { SEVERITY_WEIGHT } from '../ranking.js';
 

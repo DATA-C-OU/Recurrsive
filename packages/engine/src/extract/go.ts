@@ -7,8 +7,8 @@
  * ./go-packages.ts joins the files once every one is read.
  */
 
-import { appendAll, isComplexFunction, stableId } from '@recurrsive/core';
-import type { CallFact, CarriedValue, DangerousCallFact, FactLocation, SymbolFact } from '@recurrsive/core';
+import { appendAll, isComplexFunction, stableId } from '#core';
+import type { CallFact, CarriedValue, DangerousCallFact, FactLocation, SymbolFact } from '#core';
 import { toRequests } from './go-answers.js';
 import { goComplexity } from './go-complexity.js';
 import { noFacts, type FileFacts } from './file-facts.js';

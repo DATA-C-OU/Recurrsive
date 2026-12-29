@@ -6,7 +6,7 @@
  * reader's (./ts-carried.ts, ./python-carried.ts).
  */
 
-import type { ArgumentPlace } from '@recurrsive/core';
+import type { ArgumentPlace } from '#core';
 import type { Limit } from './carried-values.js';
 
 /** What a check says of a value: an expression, and what is known of what it gives, or of each of the items it gives. */

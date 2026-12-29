@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/cli/commands/ask
+ * @module cli/commands/ask
  *
- * `recurrsive ask <question>`: a question in the person's own words, answered
+ * `ask <question>`: a question in the person's own words, answered
  * by the server's assistant from what it holds, with their rights. A change
  * the answer proposes happens when they say yes to it, as on the dashboard.
  */

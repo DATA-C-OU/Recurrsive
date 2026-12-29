@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Ajv from 'ajv-draft-04';
 import addFormats from 'ajv-formats';
-import { knownName, type Opportunity } from '@recurrsive/core';
+import { PRODUCT, knownName, type Opportunity } from '#core';
 import { exportToSarif, toSarifUri } from '../sarif.js';
 
 const schema = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'sarif-schema-2.1.0.json'), 'utf8')) as object;
@@ -76,7 +76,7 @@ describe('SARIF export', () => {
     const [shown, gone] = log.runs[0].tool.driver.rules;
     expect(asked[0]).toEqual(['security.hardcoded-credential', 'src/config files/a key.ts']);
     expect(shown.help.markdown).toContain(`\`src/app.ts\`\n\n\`\`\`\`diff\n${change}\n\`\`\`\``);
-    expect(shown.helpUri).toBe('https://recurrsive.com/docs/rules/security/hardcoded-credential');
+    expect(shown.helpUri).toBe(`${PRODUCT.site}/docs/rules/security/hardcoded-credential`);
     expect(gone).not.toHaveProperty('helpUri');
     expect(gone.help.markdown).not.toContain('example');
   });

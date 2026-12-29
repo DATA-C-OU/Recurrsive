@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { FactIndex } from '@recurrsive/analyzers';
+import { FactIndex } from '#analyzers';
 import { analyzeProject } from '../index.js';
 import { extractGo } from '../extract/go.js';
 import { extractPython } from '../extract/python.js';

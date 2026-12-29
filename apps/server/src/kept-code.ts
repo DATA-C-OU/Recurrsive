@@ -5,7 +5,7 @@
  * touching a result.
  */
 
-import type { KeptCode } from '@recurrsive/core';
+import type { KeptCode } from '#core';
 import { getAnalysisSettings } from './analysis-settings.js';
 import { store } from './store.js';
 

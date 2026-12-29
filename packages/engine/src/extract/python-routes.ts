@@ -7,8 +7,8 @@
  * answer, and ./mounted-routes.ts joins the addresses across files.
  */
 
-import type { AddressTextFact, EndpointFact, FactLocation, HttpFramework, RequestHookFact, RouterFact, RouterMountFact, SymbolFact } from '@recurrsive/core';
-import { stableId } from '@recurrsive/core';
+import type { AddressTextFact, EndpointFact, FactLocation, HttpFramework, RequestHookFact, RouterFact, RouterMountFact, SymbolFact } from '#core';
+import { stableId } from '#core';
 import { regexAsPath } from './python-django.js';
 import { bodyUse, MENTIONS_REQUEST } from './python-input.js';
 import { armOf, chainOf, functionAround, keywordArguments, lastName, parameterNames, positional, pythonCodeText, strValue, unwrapped } from './python-syntax.js';

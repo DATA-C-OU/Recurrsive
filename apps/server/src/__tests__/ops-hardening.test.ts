@@ -14,10 +14,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 
-const cloneDir = vi.hoisted(() => {
+const cloneDir = await vi.hoisted(async () => {
+  const { PRODUCT } = await import('#core');
   process.env['OUTBOUND_ALLOW_PRIVATE'] = 'true'; // the git server listens on 127.0.0.1
-  const dir = `${process.env['TMPDIR'] ?? '/tmp'}/recurrsive-ops-clones-${process.pid}`;
-  process.env['RECURRSIVE_CLONE_DIR'] = dir;
+  const dir = `${process.env['TMPDIR'] ?? '/tmp'}/ops-clones-${process.pid}`;
+  process.env[PRODUCT.setting('CLONE_DIR')] = dir;
   return dir;
 });
 
@@ -30,6 +31,7 @@ import { MAX_SCHEDULES } from '../routes/scheduling.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { signIn } from './helpers/sign-in.js';
 import { waitWhile } from './helpers/eventually.js';
+import { PRODUCT } from '#core';
 
 let app: FastifyInstance;
 let git: GitServer;

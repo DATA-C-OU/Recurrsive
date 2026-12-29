@@ -38,6 +38,9 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint --max-warnings 0 src/"
   },
+  "imports": {
+    "#core": "@recurrsive/core"
+  },
   "dependencies": {
     "@recurrsive/core": "workspace:*",
     "better-sqlite3": "^11.10.0",

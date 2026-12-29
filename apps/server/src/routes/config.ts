@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/config
+ * @module server/routes/config
  *
  * Effective server configuration. Every value returned is the one the
  * server actually uses; the only writable settings are those that change
@@ -20,8 +20,8 @@
  */
 
 import type { FastifyInstance } from 'fastify';
-import { ANALYZER_DEFINITIONS } from '@recurrsive/analyzers';
-import { VERSION } from '@recurrsive/core';
+import { ANALYZER_DEFINITIONS } from '#analyzers';
+import { PRODUCT, VERSION } from '#core';
 import { store } from '../store.js';
 import { sessionMaxAgeMs } from '../middleware/sessions.js';
 import { effectiveRateLimit } from '../middleware/rate-limit.js';
@@ -54,8 +54,8 @@ export async function registerConfigRoutes(app: FastifyInstance): Promise<void> 
           rules_disabled: a.rules.filter((r) => disabledRules.has(r.id)).length,
         })),
         reasoning: {
-          configured: Boolean(process.env['RECURRSIVE_LLM_API_KEY']),
-          provider: process.env['RECURRSIVE_LLM_PROVIDER'] ?? 'anthropic',
+          configured: Boolean(process.env[PRODUCT.setting('LLM_API_KEY')]),
+          provider: process.env[PRODUCT.setting('LLM_PROVIDER')] ?? 'anthropic',
           enabled_by_default: settings.enable_reasoning ?? false,
         },
         assistant: {

@@ -12,6 +12,7 @@ import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { ServerState } from '../state.js';
+import { PRODUCT } from '#core';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 
@@ -20,8 +21,8 @@ let elsewhere: string;
 const open: Client[] = [];
 
 beforeAll(async () => {
-  repository = await realpath(await mkdtemp(join(tmpdir(), 'recurrsive-here-')));
-  elsewhere = await realpath(await mkdtemp(join(tmpdir(), 'recurrsive-elsewhere-')));
+  repository = await realpath(await mkdtemp(join(tmpdir(), 'here-')));
+  elsewhere = await realpath(await mkdtemp(join(tmpdir(), 'elsewhere-')));
   await cp(FIXTURE, repository, { recursive: true });
   execFileSync('git', ['init', '--quiet', repository]);
 });
@@ -80,7 +81,7 @@ describe('the tools that work here', () => {
       await client.close();
     }
     const { client } = await startedIn(repository);
-    const { contents } = await client.readResource({ uri: 'recurrsive://health/latest' });
+    const { contents } = await client.readResource({ uri: `${PRODUCT.scheme}health/latest` });
     expect((contents[0] as { text: string }).text).toContain('Health');
     const { tools } = await client.listTools();
     expect(tools.filter((t) => t.name.endsWith('_here')).map((t) => t.name).sort()).toEqual([...Object.keys(LEAST), 'analyze_here', 'check_change_here'].sort());
@@ -92,7 +93,7 @@ describe('the tools that work here', () => {
     for (const [name, args] of Object.entries({ ...LEAST, check_change_here: {} })) {
       expect(await ask(name, args), name).toEqual({ said: [why], isError: true });
     }
-    expect((await client.readResource({ uri: 'recurrsive://health/latest' })).contents).toMatchObject([{ mimeType: 'text/plain', text: why }]);
+    expect((await client.readResource({ uri: `${PRODUCT.scheme}health/latest` })).contents).toMatchObject([{ mimeType: 'text/plain', text: why }]);
     expect((await ask('analyze_here')).said[0]).toContain('Give the path of the project');
 
     // Given one, it is where the session works from then on
@@ -109,7 +110,7 @@ describe('one analysis at a time', () => {
       expect(answered).toBe(asked);
       const failing = state.analyze({ reasoning: true }); // no model's key here: it cannot explain anything
       const meanwhile = state.analyzed();
-      await expect(failing).rejects.toThrow('RECURRSIVE_LLM_API_KEY');
+      await expect(failing).rejects.toThrow(PRODUCT.setting('LLM_API_KEY'));
       expect(await meanwhile).toBe(asked);
       expect(await state.analyzed()).toBe(asked);
     } finally {

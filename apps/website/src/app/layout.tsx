@@ -4,8 +4,8 @@ import './globals.css';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { CopyCode } from '@/components/CopyCode';
-import { SITE_URL } from '@/lib/site';
 import { THEME_SCRIPT } from '../../../../packages/brand/theme';
+import { PRODUCT } from '@/lib/product';
 
 // Downloaded when the site is built and served from this origin: visiting the site contacts nobody else
 const inter = Inter({ subsets: ['latin'], display: 'swap', variable: '--font-inter' });
@@ -13,14 +13,14 @@ const jetbrainsMono = JetBrains_Mono({ subsets: ['latin'], display: 'swap', vari
 
 export const metadata: Metadata = {
   // Every page names its own address on this site as the canonical one, whatever host served it
-  metadataBase: new URL(SITE_URL),
+  metadataBase: new URL(PRODUCT.site),
   alternates: { canonical: './' },
   title: {
-    default: 'Recurrsive: engineering intelligence for your codebase',
-    template: '%s | Recurrsive',
+    default: `${PRODUCT.name}: engineering intelligence for your codebase`,
+    template: `%s | ${PRODUCT.name}`,
   },
   description:
-    'Recurrsive analyzes TypeScript, JavaScript, Python and Go repositories and turns its findings into ranked opportunities with evidence, confidence and effort estimates. A later analysis shows whether the rule still detects the pattern.',
+    `${PRODUCT.name} analyzes TypeScript, JavaScript, Python and Go repositories and turns its findings into ranked opportunities with evidence, confidence and effort estimates. A later analysis shows whether the rule still detects the pattern.`,
   keywords: [
     'engineering intelligence',
     'software analysis',

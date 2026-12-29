@@ -13,8 +13,8 @@ import { devNull } from 'node:os';
 import { join, posix, relative, sep } from 'node:path';
 import ignore from 'ignore';
 import { parseConfigText } from './extract/ts-parse.js';
-import type { FileFact, FileRole, Language } from '@recurrsive/core';
-import { addUnder, batchProcess, isProgrammingLanguage, PARSED_LANGUAGES, PROGRAMMING_LANGUAGE_BY_EXTENSION, inTextOrder } from '@recurrsive/core';
+import type { FileFact, FileRole, Language } from '#core';
+import { PRODUCT, addUnder, batchProcess, isProgrammingLanguage, PARSED_LANGUAGES, PROGRAMMING_LANGUAGE_BY_EXTENSION, inTextOrder } from '#core';
 import { isMatchable } from './extract/patterns.js';
 import { git } from './git.js';
 import { Reading } from './reading.js';
@@ -23,7 +23,7 @@ import { Reading } from './reading.js';
 /** A text file above this size is inventoried and its content not read, unless it is read as one of the kinds below. */
 export const MAX_PARSE_BYTES = 1_000_000;
 /**
- * The project's own code in a language Recurrsive reads is read up to this
+ * The project's own code in a language the product reads is read up to this
  * size. A file a person wrote does grow past a megabyte (the first one met
  * was a server's main module of 23,810 lines), and it is the file the rules
  * have most to say about; what is larger than this is not written by hand.
@@ -39,7 +39,7 @@ const MAX_DATA_BYTES = 32_000_000;
 const ALWAYS_IGNORED_DIRS = new Set([
   '.git', 'node_modules', 'dist', 'build', 'out', '.next', '.nuxt', '.turbo', '.cache', 'coverage',
   '__pycache__', '.venv', 'venv', '.tox', '.mypy_cache', '.pytest_cache', 'target', '.gradle',
-  '.recurrsive', '.svelte-kit', '.vercel', '.output', 'bower_components',
+  PRODUCT.folder, '.svelte-kit', '.vercel', '.output', 'bower_components',
 ]);
 
 /** The language an extension says a file is in: a programming language (the core's table), or another kind of text. */

@@ -13,6 +13,7 @@ import { createServer } from '../index.js';
 import { projectFactCachePath } from '../state.js';
 import { signIn } from './helpers/sign-in.js';
 import { eventually } from './helpers/eventually.js';
+import { PRODUCT } from '#core';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 let app: FastifyInstance;
@@ -34,12 +35,12 @@ async function analyze(): Promise<string> {
 }
 
 beforeAll(async () => {
-  base = await mkdtemp(join(tmpdir(), 'recurrsive-server-facts-'));
+  base = await mkdtemp(join(tmpdir(), 'server-facts-'));
   dir = join(base, 'app');
   await cp(FIXTURE, dir, { recursive: true });
   graphPath = process.env['GRAPH_DB_PATH'];
   process.env['GRAPH_DB_PATH'] = join(base, 'data', 'graph.db');
-  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
 });

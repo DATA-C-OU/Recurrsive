@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/graph/dependence
+ * @module graph/dependence
  *
  * What depends on an entity, and what it depends on: the same relationships
  * (imports, package dependencies and model use), followed transitively one
@@ -10,7 +10,7 @@
  * @packageDocumentation
  */
 
-import { plural, type Entity, type EntityType } from '@recurrsive/core';
+import { plural, type Entity, type EntityType } from '#core';
 import { DEPENDENCE, type ConnectionDirection, type ExtendedGraphClient, type Named, type Reach } from './providers/types.js';
 
 const TRACKED = new Set<EntityType>(['file', 'module', 'dependency', 'model']);

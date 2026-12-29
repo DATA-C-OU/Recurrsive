@@ -6,9 +6,9 @@
 
 import { createHash } from 'node:crypto';
 import * as path from 'node:path';
-import type { ProjectFacts } from '@recurrsive/core';
-import { canonicalRepository, commitUrl, generateId, hostedRepository, inTextOrder, nowISO } from '@recurrsive/core';
-import { engineVersion, type ProjectStanding } from '@recurrsive/engine';
+import type { ProjectFacts } from '#core';
+import { canonicalRepository, commitUrl, generateId, hostedRepository, inTextOrder, nowISO } from '#core';
+import { engineVersion, type ProjectStanding } from '#engine';
 import { store } from './store.js';
 import { asOfNow, staysCurrent, type Look } from './project-looks.js';
 import type { AnalysisSettings } from './analysis-settings.js';

@@ -19,7 +19,7 @@ const RULE = 'security.hardcoded-credential';
 const roots: string[] = [];
 afterAll(async () => { await Promise.all(roots.map((root) => rm(root, { recursive: true, force: true }))); });
 async function analyzeFiles(files: Record<string, string>): Promise<AnalysisRun> {
-  const root = await mkdtemp(join(tmpdir(), 'recurrsive-written-'));
+  const root = await mkdtemp(join(tmpdir(), 'written-'));
   roots.push(root);
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true });

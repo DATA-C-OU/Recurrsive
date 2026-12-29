@@ -1,5 +1,5 @@
 /**
- * The server-backed tools and resources against the real Recurrsive server
+ * The server-backed tools and resources against the real server
  * (no mocks): the server runs in this process on an ephemeral port, analyses
  * a copy of the engine's sample app through its API, and the MCP server is
  * driven by a real MCP client over an in-memory transport. The MCP server
@@ -20,15 +20,15 @@ import { createServer as createNetServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
-import { VERSION } from '@recurrsive/core';
-import { createServer as createApiServer } from '@recurrsive/server';
-import { issueSessionToken } from '@recurrsive/server/dist/middleware/auth.js';
-import { createUser } from '@recurrsive/server/dist/middleware/users.js';
+import { PRODUCT, VERSION } from '#core';
+import { createServer as createApiServer } from '#server';
+import { issueSessionToken } from '#server/dist/middleware/auth.js';
+import { createUser } from '#server/dist/middleware/users.js';
 import { createServer as createMcpServer } from '../server.js';
-import { WEBHOOK_EVENTS, WEBHOOK_FORMATS } from '@recurrsive/tools';
+import { WEBHOOK_EVENTS, WEBHOOK_FORMATS } from '#tools';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
-const ENV_KEYS = ['RECURRSIVE_API_URL', 'RECURRSIVE_API_KEY', 'RECURRSIVE_API_TOKEN', 'RECURRSIVE_ALLOWED_PATHS', 'OUTBOUND_ALLOWED_HOSTS', 'JWT_SECRET'];
+const ENV_KEYS = [PRODUCT.setting('API_URL'), PRODUCT.setting('API_KEY'), PRODUCT.setting('API_TOKEN'), PRODUCT.setting('ALLOWED_PATHS'), 'OUTBOUND_ALLOWED_HOSTS', 'JWT_SECRET'];
 
 type ApiServer = Awaited<ReturnType<typeof createApiServer>>;
 
@@ -131,15 +131,15 @@ async function unusedPort(): Promise<number> {
 beforeAll(async () => {
   saved = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
   process.env['JWT_SECRET'] = randomBytes(32).toString('hex');
-  delete process.env['RECURRSIVE_API_TOKEN'];
+  delete process.env[PRODUCT.setting('API_TOKEN')];
 
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-mcp-'));
+  dir = await mkdtemp(join(tmpdir(), 'mcp-'));
   await cp(FIXTURE, dir, { recursive: true });
   const gitEnv = {
     ...process.env,
-    GIT_AUTHOR_NAME: 'Recurrsive Fixture',
+    GIT_AUTHOR_NAME: `${PRODUCT.name} Fixture`,
     GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
-    GIT_COMMITTER_NAME: 'Recurrsive Fixture',
+    GIT_COMMITTER_NAME: `${PRODUCT.name} Fixture`,
     GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
     GIT_AUTHOR_DATE: '2026-12-08T00:00:00.000Z',
     GIT_COMMITTER_DATE: '2026-12-08T00:00:00.000Z',
@@ -147,7 +147,7 @@ beforeAll(async () => {
   execFileSync('git', ['init', '--quiet', '--initial-branch=main'], { cwd: dir });
   execFileSync('git', ['add', '--all'], { cwd: dir });
   execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'test: seed deterministic fixture'], { cwd: dir, env: gitEnv });
-  process.env['RECURRSIVE_ALLOWED_PATHS'] = dir;
+  process.env[PRODUCT.setting('ALLOWED_PATHS')] = dir;
 
   // A local webhook receiver, allowed as an outbound host for this test only
   receiver = createHttpServer((req, res) => {
@@ -175,8 +175,8 @@ beforeAll(async () => {
   const created = await api('POST', '/api/v1/api-keys', { name: 'MCP end-to-end test' });
   apiKey = created.data.key;
   expect(apiKey).toEqual(expect.any(String));
-  process.env['RECURRSIVE_API_URL'] = apiUrl;
-  process.env['RECURRSIVE_API_KEY'] = apiKey;
+  process.env[PRODUCT.setting('API_URL')] = apiUrl;
+  process.env[PRODUCT.setting('API_KEY')] = apiKey;
 
   const mcp = createMcpServer();
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -208,7 +208,7 @@ describe('before the server has analyzed anything', () => {
   it('get_timeline says there is no analysis yet and how to run one', async () => {
     const { text, isError } = await callTool('get_timeline');
     expect(isError).toBe(true);
-    expect(text).toContain(`The Recurrsive server at ${apiUrl} has no analysis yet (HTTP 404 NO_ANALYSIS)`);
+    expect(text).toContain(`The ${PRODUCT.name} server at ${apiUrl} has no analysis yet (HTTP 404 NO_ANALYSIS)`);
     expect(text).toContain('Run an analysis on the server first');
     expect(text).toContain('analyze_here tool analyzes in this MCP process only');
   });
@@ -222,11 +222,11 @@ describe('before the server has analyzed anything', () => {
   });
 
   it('a server-backed resource fails its read with the same explanation', async () => {
-    await expect(client.readResource({ uri: 'recurrsive://projects/nothing-here/summary' })).rejects.toThrow(/has no project "nothing-here"/);
+    await expect(client.readResource({ uri: `${PRODUCT.scheme}projects/nothing-here/summary` })).rejects.toThrow(/has no project "nothing-here"/);
   });
 
   it('the status resource reports the server as it is', async () => {
-    const text = await readResource('recurrsive://platform/status');
+    const text = await readResource(`${PRODUCT.scheme}platform/status`);
     expect(text).toContain(`**Server:** ${apiUrl}`);
     expect(text).toContain(`**Version:** ${VERSION}`);
     expect(text).toMatch(/\*\*Store:\*\* \w+/);
@@ -240,50 +240,50 @@ describe('before the server has analyzed anything', () => {
 // ---------------------------------------------------------------------------
 
 describe('configuration and credential errors', () => {
-  it('RECURRSIVE_PROJECT names an unknown project: says how to choose one', async () => {
-    const { text, isError } = await withEnv({ RECURRSIVE_PROJECT: 'no-such-project' }, () => callTool('get_timeline'));
+  it('PROJECT names an unknown project: says how to choose one', async () => {
+    const { text, isError } = await withEnv({ [PRODUCT.setting('PROJECT')]: 'no-such-project' }, () => callTool('get_timeline'));
     expect(isError).toBe(true);
-    expect(text).toMatch(/no project "no-such-project"\. Pass `project`.*or set RECURRSIVE_PROJECT/);
+    expect(text).toMatch(new RegExp(`no project "no-such-project"\\. Pass \`project\`.*or set ${PRODUCT.setting('PROJECT')}`));
   });
 
   it('an unreachable server says to start it or say where it is', async () => {
     const url = `http://127.0.0.1:${await unusedPort()}`;
-    const { text, isError } = await withEnv({ RECURRSIVE_API_URL: url }, () => callTool('list_projects'));
+    const { text, isError } = await withEnv({ [PRODUCT.setting('API_URL')]: url }, () => callTool('list_projects'));
     expect(isError).toBe(true);
-    expect(text).toContain(`The Recurrsive server at ${url} could not be reached`);
-    expect(text).toContain('or RECURRSIVE_API_URL in the MCP server\'s environment');
-    await expect(withEnv({ RECURRSIVE_API_URL: url }, () => client.readResource({ uri: 'recurrsive://projects/list' }))).rejects.toThrow(/could not be reached/);
+    expect(text).toContain(`The ${PRODUCT.name} server at ${url} could not be reached`);
+    expect(text).toContain(`or ${PRODUCT.setting('API_URL')} in the MCP server's environment`);
+    await expect(withEnv({ [PRODUCT.setting('API_URL')]: url }, () => client.readResource({ uri: `${PRODUCT.scheme}projects/list` }))).rejects.toThrow(/could not be reached/);
   });
 
   it('nobody signed in: HTTP 401, how to sign in once on this computer, and how to give a key', async () => {
-    const { text, isError } = await withEnv({ RECURRSIVE_API_KEY: undefined, RECURRSIVE_API_TOKEN: undefined }, () => callTool('list_projects'));
+    const { text, isError } = await withEnv({ [PRODUCT.setting('API_KEY')]: undefined, [PRODUCT.setting('API_TOKEN')]: undefined }, () => callTool('list_projects'));
     expect(isError).toBe(true);
     expect(text).toContain('requires authentication (HTTP 401');
-    expect(text).toContain('Nobody is signed in to it on this computer: the person runs `recurrsive login <address of its dashboard>`');
-    expect(text).toContain('Or set RECURRSIVE_API_KEY');
+    expect(text).toContain(`Nobody is signed in to it on this computer: the person runs \`${PRODUCT.command} login <address of its dashboard>\``);
+    expect(text).toContain(`Or set ${PRODUCT.setting('API_KEY')}`);
   });
 
   it('a rejected API key: HTTP 401 naming the variable that holds it', async () => {
-    const { text, isError } = await withEnv({ RECURRSIVE_API_KEY: 'rk_not_a_real_key' }, () => callTool('list_webhooks'));
+    const { text, isError } = await withEnv({ [PRODUCT.setting('API_KEY')]: 'rk_not_a_real_key' }, () => callTool('list_webhooks'));
     expect(isError).toBe(true);
     expect(text).toContain('HTTP 401');
-    expect(text).toContain('The server rejected the credentials in RECURRSIVE_API_KEY');
+    expect(text).toContain(`The server rejected the credentials in ${PRODUCT.setting('API_KEY')}`);
   });
 
   it('an API key wins over a session token, and a trailing slash in the URL is ignored', async () => {
     const viewer = viewerToken;
-    const result = await withEnv({ RECURRSIVE_API_TOKEN: viewer, RECURRSIVE_API_URL: `${apiUrl}/` }, () => callTool('list_audit_events', { limit: 1 }));
+    const result = await withEnv({ [PRODUCT.setting('API_TOKEN')]: viewer, [PRODUCT.setting('API_URL')]: `${apiUrl}/` }, () => callTool('list_audit_events', { limit: 1 }));
     expect(result.isError, result.text).toBe(false);
   });
 
   it('a session token is sent as a bearer token; a role too low gets HTTP 403 with the server\'s reason', async () => {
     const viewer = viewerToken;
-    await withEnv({ RECURRSIVE_API_KEY: undefined, RECURRSIVE_API_TOKEN: viewer }, async () => {
+    await withEnv({ [PRODUCT.setting('API_KEY')]: undefined, [PRODUCT.setting('API_TOKEN')]: viewer }, async () => {
       expect(await toolJson('list_projects')).toEqual({ projects: [], total: 0 });
       const { text, isError } = await callTool('list_audit_events');
       expect(isError).toBe(true);
       expect(text).toContain('Permission denied (HTTP 403: This action requires the admin role)');
-      expect(text).toContain('The credentials in RECURRSIVE_API_TOKEN belong to a role that may not do this');
+      expect(text).toContain(`The credentials in ${PRODUCT.setting('API_TOKEN')} belong to a role that may not do this`);
     });
   });
 });
@@ -392,7 +392,7 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     const rejected = await toolJson('decide_opportunities', { ids: [target.id], status: 'rejected', false_positive: true, reason: 'generated code' });
     expect(rejected.decided).toEqual([expect.objectContaining({ status: 'rejected', false_positive: true, decision_reason: 'generated code' })]);
     // A viewer reads, and may neither decide nor undo
-    await withEnv({ RECURRSIVE_API_KEY: undefined, RECURRSIVE_API_TOKEN: viewerToken }, async () => {
+    await withEnv({ [PRODUCT.setting('API_KEY')]: undefined, [PRODUCT.setting('API_TOKEN')]: viewerToken }, async () => {
       expect((await toolJson('get_opportunity', { id: target.id })).status).toBe('rejected');
       for (const [tool, args] of [['decide_opportunities', { ids: [target.id], status: 'proposed' }], ['undo_decisions', { ids: [target.id] }]] as const) {
         const { text, isError } = await callTool(tool, args);
@@ -473,13 +473,13 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     const markdown = await callTool('get_report', { format: 'markdown' });
     expect(markdown.isError).toBe(false);
     // The one report every surface renders: titled for the project, the health index with its coverage
-    expect(markdown.text).toMatch(/^# Recurrsive report: /);
+    expect(markdown.text).toMatch(new RegExp(`^# ${PRODUCT.name} report: `));
     expect(markdown.text).toMatch(/\*\*Health index \d+\/100\.\*\* All \d+ rules ran\./);
     const sarif = JSON.parse((await callTool('get_report', { format: 'sarif' })).text);
     expect(sarif.version).toBe('2.1.0');
     expect(sarif.runs[0].results.length).toBeGreaterThan(0);
     const json = JSON.parse((await callTool('get_report', { format: 'json' })).text);
-    expect(json).toMatchObject({ report: 'recurrsive-analysis', version: 1, coverage: { recorded: true, complete: true } });
+    expect(json).toMatchObject({ report: 'analysis', version: 1, coverage: { recorded: true, complete: true } });
     // Closed opportunities are counted apart: the fix verified above is one of them
     expect(json.opportunities.closed.validated).toBeGreaterThan(0);
     expect(json.opportunities.open.every((o: { status: string }) => !['validated', 'rejected', 'archived'].includes(o.status))).toBe(true);
@@ -488,7 +488,7 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
   it('list_audit_events reads the audit log, which names the MCP server as the client', async () => {
     const result = await toolJson('list_audit_events', { limit: 1000 });
     expect(result.events.length).toBeGreaterThan(0);
-    expect(result.events.some((e: { userAgent: string; url: string }) => e.userAgent === `recurrsive-mcp/${VERSION}` && e.url.startsWith('/api/v1/timeline'))).toBe(true);
+    expect(result.events.some((e: { userAgent: string; url: string }) => e.userAgent === `${PRODUCT.mcpCommand}/${VERSION}` && e.url.startsWith('/api/v1/timeline'))).toBe(true);
     const writes = await toolJson('list_audit_events', { action: 'write', limit: 1000 });
     expect(writes.events.length).toBeGreaterThan(0);
     expect(writes.events.every((e: { action: string }) => e.action === 'write')).toBe(true);
@@ -496,14 +496,14 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
 
 
   it('the project, timeline and analytics resources render the server\'s data', async () => {
-    const list = await readResource('recurrsive://projects/list');
+    const list = await readResource(`${PRODUCT.scheme}projects/list`);
     expect(list).toContain('**Projects:** 1');
     expect(list).toContain(`| ${health.overall}/100 |`);
-    expect(await readResource('recurrsive://projects/comparison')).toContain(`**Average health of the 1 analyzed project:** ${health.overall}/100`);
+    expect(await readResource(`${PRODUCT.scheme}projects/comparison`)).toContain(`**Average health of the 1 analyzed project:** ${health.overall}/100`);
 
     // The pages of the project are listed by its name: nobody has to know its slug
     const { resources } = await client.listResources();
-    const page = (title: string): string => resources.find((r) => r.uri.startsWith('recurrsive://projects/') && r.title?.endsWith(`: ${title}`))?.uri ?? '';
+    const page = (title: string): string => resources.find((r) => r.uri.startsWith(`${PRODUCT.scheme}projects/`) && r.title?.endsWith(`: ${title}`))?.uri ?? '';
     const timeline = await readResource(page('timeline'));
     expect(timeline).toContain('**Completed analyses:** 2');
     expect(timeline).toMatch(new RegExp(`\\| 2 \\| [^|]+ \\| ${health.overall}/100 \\|`));
@@ -532,8 +532,8 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     const test = await toolJson('manage_webhook', { webhook_id: hook.id, action: 'test' });
     expect(test).toMatchObject({ delivery: { success: true }, webhook: { id: hook.id } });
     const delivery = received.at(-1)!;
-    expect(delivery.headers['x-recurrsive-event']).toBe('test');
-    expect(delivery.headers['x-recurrsive-signature']).toBe(`sha256=${createHmac('sha256', 'whsec-test').update(delivery.body).digest('hex')}`);
+    expect(delivery.headers[`x-${PRODUCT.id}-event`]).toBe('test');
+    expect(delivery.headers[`x-${PRODUCT.id}-signature`]).toBe(`sha256=${createHmac('sha256', 'whsec-test').update(delivery.body).digest('hex')}`);
     expect(JSON.parse(delivery.body)).toMatchObject({ event: 'test', project: null, data: { sends: hook.sends } });
 
     expect(await toolJson('manage_webhook', { webhook_id: hook.id, action: 'disable' })).toMatchObject({ id: hook.id, active: false });
@@ -541,7 +541,7 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     expect(listed.webhooks[0]).toMatchObject({ id: hook.id, active: false, signed: true, delivery_count: 2, failure_count: 0 });
     expect(JSON.stringify(listed)).not.toMatch(/whsec-test|secretEnc|"secret"/);
 
-    const status = await readResource('recurrsive://webhooks/status');
+    const status = await readResource(`${PRODUCT.scheme}webhooks/status`);
     expect(status).toContain('**Registered:** 1 (0 active)');
     expect(status).toContain(`| ${hook.id} | ${receiverUrl} | Analyses that complete and verified fixes, of every project | paused | 2 | 0 | test: success (`);
     for (const event of WEBHOOK_EVENTS) expect(status).toContain(`\`${event}\``);
@@ -631,13 +631,13 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     const runs = async (): Promise<number> => ((await app.inject({ method: 'GET', url: `/api/v1/analysis/history?project=${project.id}`, headers: adminAuth })).json().data as unknown[]).length;
     const before = await runs();
 
-    const asked = await withEnv({ RECURRSIVE_PROJECT: project.slug }, () => toolJson('start_analysis', { include_reasoning: false }));
+    const asked = await withEnv({ [PRODUCT.setting('PROJECT')]: project.slug }, () => toolJson('start_analysis', { include_reasoning: false }));
     expect(asked).toMatchObject({ message: 'Analysis started', project: { id: project.id, slug: project.slug } });
-    expect(await withEnv({ RECURRSIVE_PROJECT: project.slug }, () => analyzed())).toMatchObject({ phase: 'complete', project_id: project.id, waiting: null });
+    expect(await withEnv({ [PRODUCT.setting('PROJECT')]: project.slug }, () => analyzed())).toMatchObject({ phase: 'complete', project_id: project.id, waiting: null });
     expect(await runs()).toBe(before + 1);
 
     // What is named is asked for whatever project the connection is for: a project by its slug, a repository by its address
-    await withEnv({ RECURRSIVE_PROJECT: 'another-one' }, async () => {
+    await withEnv({ [PRODUCT.setting('PROJECT')]: 'another-one' }, async () => {
       for (const named of [{ project: project.slug }, { repository: dir }]) {
         expect(await toolJson('start_analysis', { ...named, include_reasoning: false })).toMatchObject({ project: { id: project.id } });
         await analyzed(project.slug);
@@ -651,24 +651,24 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     });
 
     // A project the server does not have is said as every server tool says it
-    const unknown = await withEnv({ RECURRSIVE_PROJECT: 'no-such-project' }, () => callTool('start_analysis'));
+    const unknown = await withEnv({ [PRODUCT.setting('PROJECT')]: 'no-such-project' }, () => callTool('start_analysis'));
     expect(unknown.isError).toBe(true);
-    expect(unknown.text).toMatch(/no project "no-such-project"\. Pass `project`.*or set RECURRSIVE_PROJECT/);
+    expect(unknown.text).toMatch(new RegExp(`no project "no-such-project"\\. Pass \`project\`.*or set ${PRODUCT.setting('PROJECT')}`));
   });
 
-  it('with several projects, says to name one, and reads the one a tool is told, or else the one RECURRSIVE_PROJECT names', async () => {
+  it('with several projects, says to name one, and reads the one a tool is told, or else the one PROJECT names', async () => {
     const analyzed = (await toolJson('list_projects')).projects[0];
     await api('POST', '/api/v1/projects', { name: 'second', repository: join(tmpdir(), 'mcp-second-project') });
     const unnamed = await callTool('get_timeline');
     expect(unnamed.isError).toBe(true);
-    expect(unnamed.text).toMatch(/several projects and none is named\. Pass `project`, an id or slug from list_projects \(or set RECURRSIVE_PROJECT/);
+    expect(unnamed.text).toMatch(new RegExp(`several projects and none is named\\. Pass \`project\`, an id or slug from list_projects \\(or set ${PRODUCT.setting('PROJECT')}`));
     expect(unnamed.text).toContain(analyzed.slug);
-    const named = await withEnv({ RECURRSIVE_PROJECT: analyzed.slug }, () => callTool('get_timeline'));
+    const named = await withEnv({ [PRODUCT.setting('PROJECT')]: analyzed.slug }, () => callTool('get_timeline'));
     expect(named.isError).toBeFalsy();
     // Told one, whatever the environment names; and every tool that is about one takes it
-    expect(await withEnv({ RECURRSIVE_PROJECT: 'second' }, () => callTool('get_timeline', { project: analyzed.slug }))).toEqual(named);
+    expect(await withEnv({ [PRODUCT.setting('PROJECT')]: 'second' }, () => callTool('get_timeline', { project: analyzed.slug }))).toEqual(named);
     const { tools } = await client.listTools();
-    const takes = tools.filter((t) => t._meta?.['com.recurrsive/where'] === 'server' && 'project' in (t.inputSchema.properties ?? {})).map((t) => t.name).sort();
+    const takes = tools.filter((t) => t._meta?.[`${PRODUCT.vendor}/where`] === 'server' && 'project' in (t.inputSchema.properties ?? {})).map((t) => t.name).sort();
     expect(takes).toEqual([
       'check_gate', 'compare_analyses', 'decide_opportunities', 'get_analysis_status', 'get_brief', 'get_entity', 'get_health', 'get_opportunity',
       'get_production', 'get_report', 'get_timeline', 'list_findings', 'list_opportunities', 'map_system', 'search', 'start_analysis',

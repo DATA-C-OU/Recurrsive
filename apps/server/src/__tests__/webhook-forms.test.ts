@@ -17,19 +17,20 @@ vi.mock('../security/outbound.js', async (importOriginal) => {
     ...actual,
     assertPublicUrl: async (raw: string) => new URL(raw),
     safeFetch: async (url: string, init: RequestInit = {}) => {
-      net.calls.push({ url, body: JSON.parse(String(init.body)), signature: (init.headers as Record<string, string>)['X-Recurrsive-Signature'] });
+      net.calls.push({ url, body: JSON.parse(String(init.body)), signature: (init.headers as Record<string, string>)[`${PRODUCT.header}Signature`] });
       return new Response('', { status: net.answer, statusText: net.answer === 404 ? 'Not Found' : '' });
     },
   };
 });
 
 import { createServer } from '../index.js';
-import type { Opportunity } from '@recurrsive/core';
+import type { Opportunity } from '#core';
 import { failed, found, partFor, verified, WEBHOOK_EVENTS, type Told } from '../deliveries/events.js';
 import { bodyIn, formatFor, type Message } from '../deliveries/formats.js';
 import { shownAddress, tellWebhooks, webhooksAsKeptNow } from '../deliveries/webhooks.js';
 import { store } from '../store.js';
 import { signIn } from './helpers/sign-in.js';
+import { PRODUCT } from '#core';
 
 // Addresses as each service gives them, their tokens written in parts: no account has them
 const SLACK = `https://hooks.slack.com/${'services'}/T0AAAAAAA/B0BBBBBBB/${'x'.repeat(20)}abcd`;
@@ -108,9 +109,9 @@ describe('a webhook', () => {
       sends: 'Analyses that fail, new opportunities (high and up), opportunities with more occurrences (high and up) and fixes that came back, of every project',
       last_delivery: { event: 'test', status: 'success' },
     });
-    expect(net.calls).toEqual([{ url: SLACK, signature: undefined, body: { text: `*<https://app.example.com/|Recurrsive posts here>*\n• ${hook.sends}` } }]);
+    expect(net.calls).toEqual([{ url: SLACK, signature: undefined, body: { text: `*<https://app.example.com/|${PRODUCT.name} posts here>*\n• ${hook.sends}` } }]);
 
-    const own = await data('POST', '/api/v1/webhooks', { url: 'https://ci.example.com/recurrsive', secret: 'signing-key' });
+    const own = await data('POST', '/api/v1/webhooks', { url: `https://ci.example.com/${PRODUCT.id}`, secret: 'signing-key' });
     expect(own).toMatchObject({ format: 'json', min_severity: 'info', signed: true, events: [...WEBHOOK_EVENTS], sends: 'Everything that happens, of every project' });
     expect(net.calls.at(-1)).toMatchObject({ signature: expect.stringMatching(/^sha256=/), body: { event: 'test', project: null, url: 'https://app.example.com/', data: { sends: own.sends } } });
   });

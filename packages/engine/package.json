@@ -37,6 +37,11 @@
     "test": "vitest run",
     "lint": "eslint --max-warnings 0 src/"
   },
+  "imports": {
+    "#analyzers": "@recurrsive/analyzers",
+    "#core": "@recurrsive/core",
+    "#opportunities": "@recurrsive/opportunities"
+  },
   "dependencies": {
     "@recurrsive/analyzers": "workspace:*",
     "@recurrsive/core": "workspace:*",

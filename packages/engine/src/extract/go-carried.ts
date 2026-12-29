@@ -14,8 +14,8 @@
  * err != nil`). Each is a place of what it gives: `0`, `&1` and `?0`.
  */
 
-import { ANY_ITEM, ANY_NAME, addUnder, appendAll } from '@recurrsive/core';
-import type { ArgumentPlace, CarriedValue, SymbolFact } from '@recurrsive/core';
+import { ANY_ITEM, ANY_NAME, addUnder, appendAll } from '#core';
+import type { ArgumentPlace, CarriedValue, SymbolFact } from '#core';
 import { LOOKS_UP, MOST_CALLS, NONE, anyOf, asText, changedAt, cut, distinctValues, inOne, inside, isFree, limitedAt, made, moved, pieces, propertyOf, put, together, without, writtenInOrder } from './carried-values.js';
 import type { Piece } from './carried-values.js';
 import { Said } from './conditions.js';

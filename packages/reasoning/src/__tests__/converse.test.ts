@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ReasoningError } from '@recurrsive/core';
+import { ReasoningError } from '#core';
 import { answer, type AnswerEvent, type AnsweringTool, type AnswerOptions } from '../converse.js';
 import type { Converser, Exchange, ExchangeOptions, ModelTurn } from '../llm/conversation.js';
 

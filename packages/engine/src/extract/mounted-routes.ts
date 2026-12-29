@@ -7,8 +7,8 @@
  * joins them, one way for every language.
  */
 
-import type { AddressTextFact, EndpointFact, RouterFact, RouterMountFact } from '@recurrsive/core';
-import { addUnder, appendAll } from '@recurrsive/core';
+import type { AddressTextFact, EndpointFact, RouterFact, RouterMountFact } from '#core';
+import { addUnder, appendAll } from '#core';
 import { Declared, type GivenNames } from './given-names.js';
 
 /** What is joined. */

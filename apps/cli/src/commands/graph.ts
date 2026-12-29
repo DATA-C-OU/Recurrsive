@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/cli/commands/graph
+ * @module cli/commands/graph
  *
- * `recurrsive graph`: explore the knowledge graph, or take it away.
+ * `graph`: explore the knowledge graph, or take it away.
  *
  * The parts the project is made of and what they import of each other, which
  * is what it shows when asked for nothing else; statistics, entities of a
@@ -15,8 +15,8 @@
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, resolve } from 'node:path';
 import type { Command } from 'commander';
-import { plural, type Entity, type EntityType, counted } from '@recurrsive/core';
-import { circleWords, CONNECTIONS_SHOWN, graphExportFormatOf, GRAPH_EXPORT_FORMATS, mapWords, type ExtendedGraphClient, type GraphStats } from '@recurrsive/graph';
+import { PRODUCT, plural, type Entity, type EntityType, counted } from '#core';
+import { circleWords, CONNECTIONS_SHOWN, graphExportFormatOf, GRAPH_EXPORT_FORMATS, mapWords, type ExtendedGraphClient, type GraphStats } from '#graph';
 import { loadConfig } from '../config/loader.js';
 import { openProjectGraph, outputDirOf } from '../local/analysis-output.js';
 import {
@@ -104,7 +104,7 @@ export function registerGraphCommand(program: Command): void {
         const opened = await getGraphClient();
         client = opened.client;
         if (!client) {
-          error('No knowledge graph found. Run `recurrsive analyze` first.');
+          error(`No knowledge graph found. Run \`${PRODUCT.command} analyze\` first.`);
           process.exitCode = 1;
           return;
         }
@@ -172,7 +172,7 @@ async function showMap(client: ExtendedGraphClient, folder: string | undefined):
     for (const line of circleWords(map)) console.log(`    ${line}`);
   }
   if (map.unread > 0) console.log(dim(`\n  ${plural(map.unread, 'source file')} in languages whose imports are not read: not on the map.`));
-  if (within === null) console.log(dim(`\n  Open one: recurrsive graph --map <folder>`));
+  if (within === null) console.log(dim(`\n  Open one: ${PRODUCT.command} graph --map <folder>`));
   console.log('');
 }
 
@@ -221,7 +221,7 @@ async function listByType(client: ExtendedGraphClient, entityType: EntityType): 
   console.log('');
 }
 
-/** The graph's own search, as `recurrsive search` and every other surface. */
+/** The graph's own search, as `search` and every other surface. */
 async function searchGraph(client: ExtendedGraphClient, pattern: string): Promise<void> {
   header(`Search: "${pattern}"`);
   // One more than is shown, to say when there are more
@@ -233,7 +233,7 @@ async function searchGraph(client: ExtendedGraphClient, pattern: string): Promis
   const more = found.length > SEARCH_SHOWN;
   console.log(more ? `  The closest ${bold(String(SEARCH_SHOWN))} of more matches:\n` : `  Found ${bold(plural(found.length, 'match', 'matches'))}:\n`);
   console.log(table(['Name', 'Type', 'Qualified Name', 'ID'], found.slice(0, SEARCH_SHOWN).map((m) => [m.name, m.type, cut(m.qualified_name, 50), m.id.slice(0, 8)])));
-  if (more) console.log(dim(`\n  More entities match. Narrow the search, or list more: recurrsive search "${pattern}" --limit <n>`));
+  if (more) console.log(dim(`\n  More entities match. Narrow the search, or list more: ${PRODUCT.command} search "${pattern}" --limit <n>`));
   console.log('');
 }
 

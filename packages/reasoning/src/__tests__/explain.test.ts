@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { Opportunity } from '@recurrsive/core';
+import type { Opportunity } from '#core';
 import type { LLMAdapter, LLMMessage, LLMOptions, LLMResponse } from '../llm/adapter.js';
 import { explainOpportunities, explainEntity, excerptedFiles, explanationInput, ungroundedFigures, withoutStaleExplanations } from '../explain.js';
 

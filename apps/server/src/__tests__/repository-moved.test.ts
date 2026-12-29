@@ -18,6 +18,7 @@ import { createServer } from '../index.js';
 import { addToLedger } from '../run-history.js';
 import { signIn } from './helpers/sign-in.js';
 import { eventually } from './helpers/eventually.js';
+import { PRODUCT } from '#core';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 
@@ -64,12 +65,12 @@ async function recorded(slug: string): Promise<{ findings: number; open: number;
 const moveTo = (id: string, repository: string, headers = admin) => app.inject({ method: 'PUT', url: `/api/v1/projects/${id}`, headers, payload: { repository } });
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'recurrsive-moved-'));
+  root = await mkdtemp(join(tmpdir(), 'moved-'));
   await cp(FIXTURE, join(root, 'first'), { recursive: true });
   git(join(root, 'first'), 'init', '-q', '-b', 'main');
   git(join(root, 'first'), 'add', '-A');
   git(join(root, 'first'), 'commit', '-q', '-m', 'The application');
-  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
   app = await createServer({ logger: false, rateLimitMax: 0 });
 }, 60_000);
 

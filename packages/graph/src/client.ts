@@ -9,7 +9,7 @@
  * @packageDocumentation
  */
 
-import { GraphError } from '@recurrsive/core';
+import { GraphError } from '#core';
 import type { ExtendedGraphClient } from './providers/types.js';
 import { createSqliteClient } from './providers/sqlite.js';
 import { createThreadedClient } from './providers/threaded.js';
@@ -28,7 +28,7 @@ export interface GraphConfig {
    * Required when `provider` is `'sqlite'`.
    * Use `':memory:'` for an ephemeral in-memory database.
    *
-   * @example `'./data/recurrsive.db'`
+   * @example `'./data/server.db'`
    */
   sqlitePath?: string;
 
@@ -64,11 +64,11 @@ export interface GraphConfig {
  *
  * @example
  * ```ts
- * import { createGraphClient } from '@recurrsive/graph';
+ * import { createGraphClient } from '#graph';
  *
  * const client = await createGraphClient({
  *   provider: 'sqlite',
- *   sqlitePath: './data/recurrsive.db',
+ *   sqlitePath: './data/server.db',
  * });
  * ```
  */

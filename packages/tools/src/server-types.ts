@@ -1,12 +1,12 @@
 /**
- * The Recurrsive server's response shapes that the tools read (the `data` of
+ * The server's response shapes that the tools read (the `data` of
  * each envelope). They mirror apps/server/src (the route named on each type)
  * and are exercised against the real server by the tests of apps/mcp.
  */
 
-import type { GateVerdict, Opportunity, RuleExample } from '@recurrsive/core';
-import type { CoverageReport, FoundByRule, ProductionSignals, ProjectInbox, ProjectStanding } from '@recurrsive/engine';
-import type { OpportunityCases } from '@recurrsive/opportunities';
+import type { GateVerdict, Opportunity, RuleExample } from '#core';
+import type { CoverageReport, FoundByRule, ProductionSignals, ProjectInbox, ProjectStanding } from '#engine';
+import type { OpportunityCases } from '#opportunities';
 
 /** GET /api/v1/projects, /projects/:id (apps/server/src/project-records.ts). */
 export interface ProjectRecord {

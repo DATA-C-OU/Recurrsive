@@ -2,9 +2,9 @@
 /** The picture a link to a page is shown with, drawn as the build draws it. */
 import { describe, expect, it } from 'vitest';
 import { GET } from '@/app/preview/[...path]/route';
-import { SITE_URL } from '@/lib/site';
+import { PRODUCT } from '@/lib/product';
 
-const drawn = (...path: string[]) => GET(new Request(SITE_URL), { params: Promise.resolve({ path }) });
+const drawn = (...path: string[]) => GET(new Request(PRODUCT.site), { params: Promise.resolve({ path }) });
 
 describe('the picture of a link', () => {
   it('is a PNG at the size every service shows, for a page and for a rule', async () => {

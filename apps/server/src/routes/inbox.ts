@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/inbox
+ * @module server/routes/inbox
  *
  * `GET /api/v1/inbox`: what to do now in a project. Its opportunities, each
  * once, in the first section it fits (came back, fails the gate, needs a
@@ -7,13 +7,13 @@
  * what to do about it; what the latest analysis closed; and the one thing to
  * do next. Read from the opportunities as they are, so a decision moves an
  * opportunity at once. The CLI and MCP give the same answer
- * (`projectInbox` in `@recurrsive/engine`).
+ * (`projectInbox` in `engine`).
  *
  * @packageDocumentation
  */
 
 import type { FastifyInstance } from 'fastify';
-import { projectInbox, storedCoverage } from '@recurrsive/engine';
+import { projectInbox, storedCoverage } from '#engine';
 import { sendNoAnalysis } from './errors.js';
 import { projectState } from '../project-states.js';
 import { authMiddleware } from '../middleware/auth.js';

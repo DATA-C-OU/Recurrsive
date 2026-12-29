@@ -1,18 +1,18 @@
 /**
- * End-to-end tests of the commands that read `recurrsive analyze` output:
+ * End-to-end tests of the commands that read `analyze` output:
  * the engine fixture is copied to a temp dir, analyzed twice (with a file
  * removed in between), and each local command runs on the real files.
  */
 
-import { FINDINGS_FILTERS, findingsWhere, scoreFindings } from '@recurrsive/engine';
+import { FINDINGS_FILTERS, findingsWhere, scoreFindings } from '#engine';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { cp, mkdtemp, readFile, readdir, rm, mkdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { hoursSaid } from '@recurrsive/core';
-import type { Finding, Opportunity } from '@recurrsive/core';
+import { PRODUCT, hoursSaid } from '#core';
+import type { Finding, Opportunity } from '#core';
 import { createProgram } from '../../index.js';
 import { runCli as run } from '../helpers/run-cli.js';
 
@@ -27,14 +27,14 @@ async function readJson<T>(path: string): Promise<T> {
 }
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'recurrsive-local-'));
+  root = await mkdtemp(join(tmpdir(), 'local-'));
   dir = join(root, 'sample-app');
   await cp(FIXTURE, dir, { recursive: true });
   const gitEnv = {
     ...process.env,
-    GIT_AUTHOR_NAME: 'Recurrsive Fixture',
+    GIT_AUTHOR_NAME: `${PRODUCT.name} Fixture`,
     GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
-    GIT_COMMITTER_NAME: 'Recurrsive Fixture',
+    GIT_COMMITTER_NAME: `${PRODUCT.name} Fixture`,
     GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
     GIT_AUTHOR_DATE: '2026-12-08T00:00:00.000Z',
     GIT_COMMITTER_DATE: '2026-12-08T00:00:00.000Z',
@@ -58,7 +58,7 @@ afterAll(async () => {
 
 describe('commands on real analyze output', () => {
   it('health reports measured counts from findings.json and the documented health index', async () => {
-    const findings = await readJson<Finding[]>(join(dir, '.recurrsive', 'findings.json'));
+    const findings = await readJson<Finding[]>(join(dir, PRODUCT.folder, 'findings.json'));
     const { output, exitCode } = await run(dir, 'health', '--json');
     expect(exitCode).toBe(0);
     const data = JSON.parse(output);
@@ -77,7 +77,7 @@ describe('commands on real analyze output', () => {
   });
 
   it('findings lists what the rules found by the one filter every surface has: by rule, and where', async () => {
-    const findings = await readJson<Finding[]>(join(dir, '.recurrsive', 'findings.json'));
+    const findings = await readJson<Finding[]>(join(dir, PRODUCT.folder, 'findings.json'));
     const listed = async (...args: string[]): Promise<{ total: number; findings: Finding[] }> => {
       const { output, exitCode } = await run(dir, 'findings', '--json', '--limit', '1000', ...args);
       expect(exitCode, args.join(' ')).toBe(0);
@@ -100,7 +100,7 @@ describe('commands on real analyze output', () => {
     const text = (await run(dir, 'findings', '--rule', asked.rule)).output;
     expect(text.split(one.title).length - 1).toBe(findingsWhere(findings, { rule: asked.rule }).some((f) => f.severity !== one.severity) ? 2 : 1);
     expect(text).toContain(asked.rule);
-    expect(text).toMatch(/its opportunity: recurrsive opportunities [0-9a-f]{8}/);
+    expect(text).toMatch(new RegExp(`its opportunity: ${PRODUCT.id} opportunities [0-9a-f]{8}`));
     expect((await run(dir, 'findings', '--path', 'no/such/place')).output).toContain('matches.');
 
     // A value outside a filter's vocabulary is refused in words, with a failing exit code
@@ -113,7 +113,7 @@ describe('commands on real analyze output', () => {
     const NOT_ASKED = '1 more rule was no part of this analysis (the lookup of known vulnerabilities was not asked for): dependency.known-vulnerability.';
     // The analysis: its count of rules never passes over the one the product has besides, and says how to ask for it
     expect(analysisSaid).toContain(`Not asked:      ${NOT_ASKED}`);
-    expect(analysisSaid).toContain('`recurrsive analyze --vulnerabilities` asks an advisory database (osv.dev)');
+    expect(analysisSaid).toContain(`\`${PRODUCT.command} analyze --vulnerabilities\` asks an advisory database (osv.dev)`);
 
     // Health: the rules that ran, the one that was not asked for, and both numbers explained
     const health = (await run(dir, 'health')).output;
@@ -149,11 +149,11 @@ describe('commands on real analyze output', () => {
     await mkdir(empty, { recursive: true });
     const { output, exitCode } = await run(empty, 'health');
     expect(exitCode).toBe(1);
-    expect(output).toContain('recurrsive analyze');
+    expect(output).toContain(`${PRODUCT.command} analyze`);
   });
 
   it('timeline lists both runs from history.jsonl with the finding delta', async () => {
-    const history = (await readFile(join(dir, '.recurrsive', 'history.jsonl'), 'utf-8')).trim().split('\n').map((l) => JSON.parse(l));
+    const history = (await readFile(join(dir, PRODUCT.folder, 'history.jsonl'), 'utf-8')).trim().split('\n').map((l) => JSON.parse(l));
     expect(history).toHaveLength(2);
     expect(history[1].findings).toBeLessThan(history[0].findings);
 
@@ -171,30 +171,30 @@ describe('commands on real analyze output', () => {
   });
 
   it('report prints the one report, the same text as the file analyze wrote, and nothing else', async () => {
-    const opps = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
+    const opps = await readJson<Opportunity[]>(join(dir, PRODUCT.folder, 'opportunities.json'));
     const open = opps.filter((o) => !['validated', 'rejected', 'archived'].includes(o.status));
-    const written = await readFile(join(dir, '.recurrsive', 'reports', 'analysis-report.md'), 'utf-8');
+    const written = await readFile(join(dir, PRODUCT.folder, 'reports', 'analysis-report.md'), 'utf-8');
     const printed = await run(dir, 'report');
     expect(printed.exitCode).toBe(0);
     // Standard output holds the report alone: no banner, no summary, no next steps
     expect(printed.output.trim()).toBe(written.trim());
-    expect(written).toMatch(/^# Recurrsive report: sample-app\n/);
+    expect(written).toMatch(new RegExp(`^# ${PRODUCT.name} report: sample-app\\n`));
     expect(written).toContain(`## Open opportunities (${open.length})`);
     expect(written).toMatch(/\*\*Health index \d+\/100\.\*\* All \d+ rules ran\./);
 
     // Every format, to a file
     const page = join(root, 'report.html');
     expect((await run(dir, 'report', '--format', 'html', '--output', page)).exitCode).toBe(0);
-    expect(await readFile(page, 'utf-8')).toContain('<h1>Recurrsive report: sample-app</h1>');
+    expect(await readFile(page, 'utf-8')).toContain(`<h1>${PRODUCT.name} report: sample-app</h1>`);
     const sarif = JSON.parse((await run(dir, 'report', '--format', 'sarif')).output) as { runs: Array<{ results: Array<{ properties: { opportunityId: string } }> }> };
     expect(new Set(sarif.runs[0]!.results.map((r) => r.properties.opportunityId)).size).toBe(open.length);
     const json = JSON.parse((await run(dir, 'report', '--format', 'json')).output) as { report: string; opportunities: { open: unknown[] } };
-    expect(json.report).toBe('recurrsive-analysis');
+    expect(json.report).toBe('analysis');
     expect(json.opportunities.open).toHaveLength(open.length);
   });
 
   it('opportunities --json gives the stored opportunities with their rank, and honours the filters', async () => {
-    const opps = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
+    const opps = await readJson<Opportunity[]>(join(dir, PRODUCT.folder, 'opportunities.json'));
     const all = await run(dir, 'opportunities', '--json');
     expect(all.exitCode).toBe(0);
     const data = JSON.parse(all.output) as { total: number; opportunities: Array<Opportunity & { ranking: { rank: number } | null }> };
@@ -229,7 +229,7 @@ describe('commands on real analyze output', () => {
     await mkdir(empty, { recursive: true });
     const none = await run(empty, 'opportunities', '--json');
     expect(none.exitCode).toBe(1);
-    expect(none.output).toContain('recurrsive analyze');
+    expect(none.output).toContain(`${PRODUCT.command} analyze`);
   });
 
   it('every failure a command reports comes with a failing exit code', async () => {
@@ -247,23 +247,23 @@ describe('commands on real analyze output', () => {
   });
 
   it('an opportunity is shown by its id alone, and an id beside a decision decides on nothing', async () => {
-    const [first, second] = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
+    const [first, second] = await readJson<Opportunity[]>(join(dir, PRODUCT.folder, 'opportunities.json'));
     const byId = await run(dir, 'opportunities', first!.id.slice(0, 8));
     expect(byId.exitCode, byId.output).toBe(0);
     expect(byId.output).toBe((await run(dir, 'opportunities', '--detail', first!.id.slice(0, 8))).output);
     expect(byId.output).toContain(first!.title);
     // The list points at it
-    expect((await run(dir, 'opportunities')).output).toContain('recurrsive opportunities <id>');
+    expect((await run(dir, 'opportunities')).output).toContain(`${PRODUCT.command} opportunities <id>`);
     // An id after the reason was meant as one more to accept: nothing is decided, and the command to write is said
     const [a, b] = [first!.id.slice(0, 8), second!.id.slice(0, 8)];
     const mixed = await run(dir, 'opportunities', '--accept', a, '--reason', 'this sprint', b);
     expect(mixed.exitCode).toBe(1);
-    expect(mixed.output).toContain(`To accept several, name them after the option: recurrsive opportunities --accept ${a} ${b}`);
-    expect((await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'))).find((o) => o.id === first!.id)!.status).toBe(first!.status);
+    expect(mixed.output).toContain(`To accept several, name them after the option: ${PRODUCT.command} opportunities --accept ${a} ${b}`);
+    expect((await readJson<Opportunity[]>(join(dir, PRODUCT.folder, 'opportunities.json'))).find((o) => o.id === first!.id)!.status).toBe(first!.status);
   });
 
   it('opportunity detail shows the impact, effort and confidence basis', async () => {
-    const opps = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
+    const opps = await readJson<Opportunity[]>(join(dir, PRODUCT.folder, 'opportunities.json'));
     const opp = opps.find((o) => o.expected_impact.quantification?.status === 'not_quantified')!;
     const { output } = await run(dir, 'opportunities', '--detail', opp.id.slice(0, 8));
     // what would quantify it, or that nothing would
@@ -275,7 +275,7 @@ describe('commands on real analyze output', () => {
   });
 
   it('opportunity detail reads as its page does: what is wrong, how to fix it, the decision, what it rests on', async () => {
-    const [opp] = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
+    const [opp] = await readJson<Opportunity[]>(join(dir, PRODUCT.folder, 'opportunities.json'));
     const { output } = await run(dir, 'opportunities', '--detail', opp!.id.slice(0, 8));
     const at = [opp!.expected_impact.summary, 'What Is Wrong, and Where', 'How to Fix It', `--accept ${opp!.id.slice(0, 8)}`, 'What It Rests On', 'How a Fix Is Verified'].map((part) => output.indexOf(part));
     expect(at.every((i) => i >= 0), output).toBe(true);
@@ -283,7 +283,7 @@ describe('commands on real analyze output', () => {
   });
 
   it('--prompt prints what hands an opportunity to a coding agent and nothing else, and refuses for a closed one', async () => {
-    const opps = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
+    const opps = await readJson<Opportunity[]>(join(dir, PRODUCT.folder, 'opportunities.json'));
     const opp = opps.find((o) => o.locations.length > 1)!;
     const { output, exitCode } = await run(dir, 'opportunities', '--prompt', opp.id.slice(0, 8));
     expect(exitCode).toBe(0);
@@ -297,7 +297,7 @@ describe('commands on real analyze output', () => {
     await run(dir, 'opportunities', '--reject', other, '--reason', 'here for the test');
     const closed = await run(dir, 'opportunities', '--prompt', other);
     expect(closed.exitCode).toBe(1);
-    expect(closed.output).toContain(`It is rejected: there is nothing to fix. Reopen it first: recurrsive opportunities --reopen ${other}`);
+    expect(closed.output).toContain(`It is rejected: there is nothing to fix. Reopen it first: ${PRODUCT.command} opportunities --reopen ${other}`);
     await run(dir, 'opportunities', '--reopen', other);
   });
 
@@ -306,7 +306,7 @@ describe('commands on real analyze output', () => {
     const whole = join(root, 'whole');
     await cp(FIXTURE, whole, { recursive: true });
     expect((await run(whole, 'analyze', whole)).exitCode).toBe(0);
-    const opps = await readJson<Opportunity[]>(join(whole, '.recurrsive', 'opportunities.json'));
+    const opps = await readJson<Opportunity[]>(join(whole, PRODUCT.folder, 'opportunities.json'));
     const several = opps.find((o) => o.problem.includes('\n'))!;
     const statements = several.problem.split('\n');
     expect(statements.length).toBeGreaterThan(1);
@@ -327,7 +327,7 @@ describe('commands on real analyze output', () => {
     expect(steps.indexOf(`     2. ${call!.says}`)).toBeLessThan(steps.indexOf(`     ${place!.file}:${place!.start_line}\n`));
 
     // A project that keeps no code says so, and its places are still named
-    await writeFile(join(whole, '.recurrsive', 'config.json'), JSON.stringify({ output: { code: false } }));
+    await writeFile(join(whole, PRODUCT.folder, 'config.json'), JSON.stringify({ output: { code: false } }));
     expect((await run(whole, 'analyze', whole)).exitCode).toBe(0);
     const without = (await run(whole, 'opportunities', '--detail', several.id.slice(0, 8))).output;
     expect(without).toContain('No code is kept: the repository’s configuration says so');
@@ -336,21 +336,21 @@ describe('commands on real analyze output', () => {
   }, 90_000);
 
   it('accepts an opportunity by the 8-character ID shown in the list', async () => {
-    const opps = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
+    const opps = await readJson<Opportunity[]>(join(dir, PRODUCT.folder, 'opportunities.json'));
     const target = opps.filter((o) => o.status === 'proposed').at(-1)!;
     const { exitCode } = await run(dir, 'opportunities', '--accept', target.id.slice(0, 8), '--reason', 'test');
     expect(exitCode).toBe(0);
-    const after = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
+    const after = await readJson<Opportunity[]>(join(dir, PRODUCT.folder, 'opportunities.json'));
     expect(after.find((o) => o.id === target.id)!.status).toBe('accepted');
   });
 
   it('rejects as a false positive, which only a rejection can say', async () => {
-    const opps = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
+    const opps = await readJson<Opportunity[]>(join(dir, PRODUCT.folder, 'opportunities.json'));
     const target = opps.find((o) => o.status === 'proposed')!;
     expect((await run(dir, 'opportunities', '--accept', target.id.slice(0, 8), '--false-positive')).exitCode).toBe(1);
     const { exitCode } = await run(dir, 'opportunities', '--reject', target.id.slice(0, 8), '--false-positive', '--reason', 'fixture');
     expect(exitCode).toBe(0);
-    const after = await readJson<Opportunity[]>(join(dir, '.recurrsive', 'opportunities.json'));
+    const after = await readJson<Opportunity[]>(join(dir, PRODUCT.folder, 'opportunities.json'));
     expect(after.find((o) => o.id === target.id)).toMatchObject({ status: 'rejected', false_positive: true, decision_reason: 'fixture' });
   });
 

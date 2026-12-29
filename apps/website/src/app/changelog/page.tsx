@@ -4,6 +4,7 @@ import { Inline } from '@/components/Result';
 import { CHANGES } from '@/data/changes';
 import { dated } from '@/lib/results';
 import { pageAt, pageMetadata, partAddress } from '@/lib/pages';
+import { PRODUCT } from '@/lib/product';
 
 export const metadata = pageMetadata('/changelog');
 
@@ -15,7 +16,7 @@ export default function ChangelogPage() {
         <h1>Changelog</h1>
         <p>
           What changed for whoever uses it, newest first. No version has been released yet: you build the command line from source, and everything below is in it.
-          The repository&apos;s <a href="https://github.com/DATA-C-OU/Recurrsive/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">CHANGELOG.md</a> is the full record.
+          The repository&apos;s <a href={`${PRODUCT.source}/blob/main/CHANGELOG.md`} target="_blank" rel="noopener noreferrer">CHANGELOG.md</a> is the full record.
         </p>
       </header>
       {CHANGES.map(({ on, changes }) => (

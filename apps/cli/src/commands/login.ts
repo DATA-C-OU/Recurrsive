@@ -1,12 +1,12 @@
 /**
- * @module @recurrsive/cli/commands/login
+ * @module cli/commands/login
  *
- * `recurrsive login` / `logout` / `whoami` — server authentication.
+ * `login` / `logout` / `whoami` — server authentication.
  *
  * - `login` opens the dashboard, where the person signs in the way they
  *   always do (single sign-on too) and says yes; or takes a name and a
  *   password, where there is no browser. What it gets is saved with the server
- *   in `~/.recurrsive/config` (mode 0600), and lasts as long as it is used.
+ *   in `~/<folder>/config` (mode 0600), and lasts as long as it is used.
  * - `logout` ends that on the server and only then deletes what was saved.
  * - `whoami` shows the identity the server sees (`GET /api/v1/auth/me`).
  *
@@ -15,10 +15,11 @@
 
 import { createInterface } from 'node:readline';
 import type { Command } from 'commander';
-import { apiGet, ApiError, keepLogin, resolveAuth, resolveServerUrl, savedLogin, userConfigPath, type Login } from '../config.js';
+import { apiGet, ApiError, keepLogin, resolveAuth, resolveServerUrl, savedLogin, sourceSaid, userConfigPath, type Login } from '../config.js';
 import { reportApiError } from '../api-errors.js';
 import { openInBrowser, SignInError, signInThroughBrowser, signInWithPassword, signOut } from '../sign-in.js';
 import { header, success, error, info, warning, bold, cyan, dim } from '../output/terminal.js';
+import { PRODUCT } from '#core';
 
 // ---------------------------------------------------------------------------
 // Input helpers
@@ -124,8 +125,8 @@ export function registerLoginCommand(program: Command): void {
   // ── login ────────────────────────────────────────────────────────────
   program
     .command('login')
-    .description('Sign in to a Recurrsive server: in the browser, or with a name and a password')
-    .argument('[address]', 'The address of your dashboard (default: RECURRSIVE_API_URL, the server of the last sign-in, or http://localhost:3000)')
+    .description(`Sign in to your ${PRODUCT.name} server: in the browser, or with a name and a password`)
+    .argument('[address]', `The address of your dashboard (default: ${PRODUCT.setting('API_URL')}, the server of the last sign-in, or http://localhost:3000)`)
     .option('-u, --username <username>', 'Sign in with a password instead of the browser, as this account')
     .option('--password-stdin', 'Read the password from stdin (for scripts)')
     .option('--no-browser', 'Show the address to open, and open nothing')
@@ -148,8 +149,8 @@ export function registerLoginCommand(program: Command): void {
         }
         return;
       }
-      if (process.env['RECURRSIVE_API_KEY']) {
-        warning('RECURRSIVE_API_KEY is set and is used instead.');
+      if (process.env[PRODUCT.setting('API_KEY')]) {
+        warning(`${PRODUCT.setting('API_KEY')} is set and is used instead.`);
       }
     });
 
@@ -173,7 +174,7 @@ export function registerLoginCommand(program: Command): void {
         if (err instanceof ApiError && err.status === 401) {
           info('The server had ended it already.');
         } else if (!opts.force) {
-          reportApiError('Not ended on the server, so it is kept (try again, or forget it here with `recurrsive logout --force`)', err);
+          reportApiError(`Not ended on the server, so it is kept (try again, or forget it here with \`${PRODUCT.command} logout --force\`)`, err);
           return;
         } else {
           warning('The server could not be told: it goes on there until it runs out, or is ended in the dashboard under Agents.');
@@ -193,7 +194,7 @@ export function registerLoginCommand(program: Command): void {
       const server = resolveServerUrl(opts.server);
       const auth = resolveAuth(server);
       if (auth.source === 'none') {
-        error(`Not signed in to ${server}. Run \`recurrsive login\` or set RECURRSIVE_API_KEY.`);
+        error(`Not signed in to ${server}. Run \`${PRODUCT.command} login\` or set ${PRODUCT.setting('API_KEY')}.`);
         process.exitCode = 1;
         return;
       }
@@ -205,7 +206,7 @@ export function registerLoginCommand(program: Command): void {
         return;
       }
       if (opts.json) {
-        console.log(JSON.stringify({ ...me, server, credentials: auth.source }, null, 2));
+        console.log(JSON.stringify({ ...me, server, credentials: sourceSaid(auth.source) }, null, 2));
         return;
       }
       header('Current User');
@@ -215,6 +216,6 @@ export function registerLoginCommand(program: Command): void {
       if (me.email) info(`Email:       ${me.email}`);
       if (me.authMethod) info(`Auth method: ${me.authMethod}`);
       info(`Server:      ${server}`);
-      info(`Credentials: ${auth.source === 'login' ? `recurrsive login (${userConfigPath()})` : auth.source}`);
+      info(`Credentials: ${auth.source === 'login' ? `${PRODUCT.command} login (${userConfigPath()})` : sourceSaid(auth.source)}`);
     });
 }

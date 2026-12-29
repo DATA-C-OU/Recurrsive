@@ -8,7 +8,7 @@
 
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import type { Connection } from '@recurrsive/tools';
+import type { Connection } from '#tools';
 import type { AuthUser } from './middleware/auth.js';
 import { FROM_WITHIN } from './within.js';
 
@@ -24,7 +24,7 @@ const METHOD = z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 /**
  * The person a request is made by.
  *
- * @param client - What acts for them, by the name the audit trail shows (`recurrsive-assistant/0.5.7`).
+ * @param client - What acts for them, by the name the audit trail shows (`assistant/0.5.7`).
  * @param address - This server's address as a message names it.
  */
 export function personOf(app: FastifyInstance, request: FastifyRequest, client: string, address = 'here'): Person {

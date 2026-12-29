@@ -19,6 +19,7 @@ import { createRequire } from 'node:module';
 import { posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { PRODUCT } from '../../core/src/product.ts';
 
 const { join, relative } = posix; // as TypeScript names files, on every system
 const PACKAGES = resolve(fileURLToPath(new URL('../..', import.meta.url))).replaceAll('\\', '/');
@@ -41,7 +42,7 @@ function packagesOf(name = 'engine', found = new Set()) {
   found.add(name);
   const { dependencies = {} } = JSON.parse(readFileSync(join(PACKAGES, name, 'package.json'), 'utf8'));
   for (const dependency of Object.keys(dependencies)) {
-    const [, own] = /^@recurrsive\/(.+)$/.exec(dependency) ?? [];
+    const [, own] = new RegExp(`^${PRODUCT.scope}/(.+)$`).exec(dependency) ?? [];
     if (own && existsSync(join(PACKAGES, own, 'src'))) packagesOf(own, found);
   }
   return found;
@@ -55,7 +56,7 @@ function programOf(names) {
   });
   return ts.createProgram(roots, {
     target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext, resolveJsonModule: true, skipLibCheck: true, noEmit: true,
-    baseUrl: PACKAGES, paths: Object.fromEntries(names.map((name) => [`@recurrsive/${name}`, [`${name}/src/index.ts`]])),
+    baseUrl: PACKAGES, paths: Object.fromEntries(names.map((name) => [`#${name}`, [`${name}/src/index.ts`]])),
   });
 }
 
@@ -79,7 +80,7 @@ function reachedFrom(entry, program) {
     for (const exported of checker.getExportsOfModule(module)) declared(exported, specifier.getSourceFile().fileName);
   };
   /** Whether a module is one of the packages': what is imported from another is not followed. */
-  const follows = (specifier) => /^(\.|@recurrsive\/)/.test(specifier.text);
+  const follows = (specifier) => /^[.#]/.test(specifier.text);
   reach(join(PACKAGES, entry));
   while (left.length > 0) {
     const source = program.getSourceFile(left.pop());

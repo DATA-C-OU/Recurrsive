@@ -20,8 +20,8 @@
  * project with itself over time (did it improve?).
  */
 
-import type { Finding, MaturityDimension } from '@recurrsive/core';
-import { plural } from '@recurrsive/core';
+import type { Finding, MaturityDimension } from '#core';
+import { plural } from '#core';
 
 /** Points per finding by severity. */
 export const SEVERITY_WEIGHT: Readonly<Record<string, number>> = { critical: 10, high: 5, medium: 2, low: 0.5, info: 0 };

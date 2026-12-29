@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/reference
+ * @module server/reference
  *
  * The API as it is described to people and to programs: each area with its
  * operations, what each does, the role it needs, what it takes and what it
@@ -13,7 +13,7 @@
  * @packageDocumentation
  */
 
-import { schemaFields, schemaWords, type SchemaField } from '@recurrsive/core';
+import { schemaFields, schemaWords, type SchemaField } from '#core';
 import { routeCatalog, type Access, type CatalogRoute } from './middleware/access.js';
 import { ANSWERS, SHAPES } from './routes/answers.js';
 import { AREAS } from './routes/operations.js';

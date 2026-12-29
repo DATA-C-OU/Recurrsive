@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import yaml from 'js-yaml';
-import { RecurrsiveConfigSchema } from '@recurrsive/core';
+import { PRODUCT, ProjectConfigSchema } from '#core';
 import { selectAnalyzers } from '../commands/analyze.js';
 
 const DIR = resolve(__dirname, '../../../../examples');
@@ -18,7 +18,7 @@ describe('example configurations', () => {
 
   it.each(files)('%s is valid and only sets what the analysis reads', (file) => {
     const raw = yaml.load(readFileSync(join(DIR, file), 'utf8'), { schema: yaml.CORE_SCHEMA }) as Record<string, unknown>;
-    const config = RecurrsiveConfigSchema.parse(raw);
+    const config = ProjectConfigSchema.parse(raw);
     expect(Object.keys(raw).filter((k) => !READ.has(k))).toEqual([]);
     expect(Object.keys(raw['analyzers'] as object).filter((k) => k !== 'enabled' && k !== 'disabled')).toEqual([]);
     expect(Object.keys(raw['project'] as object)).toEqual(['name']);
@@ -28,7 +28,7 @@ describe('example configurations', () => {
 
   it('the CI example uses the action, not hand-built steps', () => {
     const ci = readFileSync(join(DIR, 'ci-pipeline.yaml'), 'utf8');
-    expect(ci).toContain('uses: DATA-C-OU/Recurrsive@');
-    expect(ci).toContain('sarif_file: recurrsive.sarif');
+    expect(ci).toContain(`uses: ${PRODUCT.repository}@`);
+    expect(ci).toContain(`sarif_file: ${PRODUCT.id}.sarif`);
   });
 });

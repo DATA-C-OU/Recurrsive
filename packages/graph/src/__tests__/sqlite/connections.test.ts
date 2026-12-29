@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import type { Entity, EntityType, Relationship, RelationType } from '@recurrsive/core';
+import type { Entity, EntityType, Relationship, RelationType } from '#core';
 import { createSqliteClient, type SqliteGraphClient } from '../../providers/sqlite.js';
 import { DEPENDENCE } from '../../providers/types.js';
 

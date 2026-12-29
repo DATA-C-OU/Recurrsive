@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * The dashboard reads what the server answers: every function of the
- * dashboard's API client (src/lib/api) is called against the real Recurrsive
+ * dashboard's API client (src/lib/api) is called against the real the product
  * server, in this process, after it analyzed a sample app twice and the
  * workspace was set up as a team uses it, and each answer is checked against
  * the type the function says it returns, read by the TypeScript compiler
@@ -22,23 +22,24 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { createServer } from '@recurrsive/server';
-import { issueSessionToken } from '@recurrsive/server/dist/middleware/auth.js';
-import { generateApiKey } from '@recurrsive/server/dist/middleware/api-keys.js';
-import { createUser as createAccount } from '@recurrsive/server/dist/middleware/users.js';
-import { store } from '@recurrsive/server/dist/store.js';
+import { createServer } from '#server';
+import { issueSessionToken } from '#server/dist/middleware/auth.js';
+import { generateApiKey } from '#server/dist/middleware/api-keys.js';
+import { createUser as createAccount } from '#server/dist/middleware/users.js';
+import { store } from '#server/dist/store.js';
 import * as api from '@/lib/api';
 import { setProjectScope } from '@/lib/project-selection';
 import { scriptedModel } from '../../../../server/src/__tests__/helpers/scripted-model';
 import { networkFetch } from '../network';
 import { dashboardProgram, mismatches, resolvedTypes, type Mismatch } from './shape';
 import type ts from 'typescript';
+import { PRODUCT } from '@/lib/product';
 
 const ROOT = resolve(__dirname, '../../..');
 const ENTRY = join(ROOT, 'src/lib/api/index.ts');
 const FIXTURE = resolve(ROOT, '../../packages/engine/src/__tests__/fixtures/sample-app');
 const PASSWORD = 'A-long-enough-passw0rd!';
-const ENV = ['JWT_SECRET', 'RECURRSIVE_ALLOWED_PATHS', 'OUTBOUND_ALLOWED_HOSTS', 'OUTBOUND_ALLOW_PRIVATE', 'BACKUP_DIR', 'PUBLIC_URL', 'DASHBOARD_URL'];
+const ENV = ['JWT_SECRET', PRODUCT.setting('ALLOWED_PATHS'), 'OUTBOUND_ALLOWED_HOSTS', 'OUTBOUND_ALLOW_PRIVATE', 'BACKUP_DIR', 'PUBLIC_URL', 'DASHBOARD_URL'];
 
 /** Functions of the client that are not a call to the server, or that this scenario cannot make, and why. */
 const NOT_CALLED: Record<string, string> = {
@@ -88,7 +89,7 @@ async function analysisDone(): Promise<void> {
 
 /** A self-signed certificate, as an identity provider's signing certificate. */
 async function certificate(): Promise<string> {
-  const holder = await mkdtemp(join(tmpdir(), 'recurrsive-idp-'));
+  const holder = await mkdtemp(join(tmpdir(), 'idp-'));
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=idp.example.test',
     '-keyout', join(holder, 'key.pem'), '-out', join(holder, 'cert.pem')], { stdio: 'pipe' });
   const pem = await readFile(join(holder, 'cert.pem'), 'utf8');
@@ -100,13 +101,13 @@ beforeAll(async () => {
   saved = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
   process.env['JWT_SECRET'] = randomBytes(32).toString('hex');
 
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-contract-'));
+  dir = await mkdtemp(join(tmpdir(), 'contract-'));
   await cp(FIXTURE, dir, { recursive: true });
   const gitEnv = { ...process.env, GIT_AUTHOR_NAME: 'Fixture', GIT_AUTHOR_EMAIL: 'fixture@example.invalid', GIT_COMMITTER_NAME: 'Fixture', GIT_COMMITTER_EMAIL: 'fixture@example.invalid' };
   execFileSync('git', ['init', '--quiet', '--initial-branch=main'], { cwd: dir });
   execFileSync('git', ['add', '--all'], { cwd: dir });
   execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'seed'], { cwd: dir, env: gitEnv });
-  process.env['RECURRSIVE_ALLOWED_PATHS'] = dir;
+  process.env[PRODUCT.setting('ALLOWED_PATHS')] = dir;
   process.env['BACKUP_DIR'] = join(dir, 'backups'); // not beside the store: a test leaves nothing in the repository
 
   // What the server calls out to: webhooks, a Prometheus endpoint
@@ -364,7 +365,7 @@ describe('the dashboard\'s API client against the real server', () => {
     expect((await api.getOpportunity(sql.id)).fixes?.asked[0]).toMatchObject({ finding_id: fault.finding_id, state: 'written', fix: { proven: true } });
     // Opened before, it is what the button's request answers; opening one is the server's own test (fix-pull-request.test.ts)
     const [[fixKey, kept]] = await store.entries<object>('fixes') as [[string, object]];
-    await store.set('fixes', fixKey, { ...kept, pullRequest: { number: 7, url: 'https://github.com/org/app/pull/7', branch: 'recurrsive/x', into: 'main', opened_by: 'ana', opened_at: new Date().toISOString() } });
+    await store.set('fixes', fixKey, { ...kept, pullRequest: { number: 7, url: 'https://github.com/org/app/pull/7', branch: `${PRODUCT.id}/x`, into: 'main', opened_by: 'ana', opened_at: new Date().toISOString() } });
     expect((await call('openPullRequest', sql.id, fault.finding_id)).pull_request).toMatchObject({ number: 7, into: 'main' });
     setProjectScope(null);
 

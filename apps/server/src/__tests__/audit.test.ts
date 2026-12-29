@@ -19,14 +19,14 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import Fastify from 'fastify';
 
 // ---------------------------------------------------------------------------
-// Mock @recurrsive/core BEFORE any app imports
+// Mock core BEFORE any app imports
 // ---------------------------------------------------------------------------
 
 let idCounter = 0;
 
 // The real module, with the logger silenced (and the clock and IDs fixed where the test pins them)
-vi.mock('@recurrsive/core', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@recurrsive/core')>()),
+vi.mock('#core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#core')>()),
   createLogger: vi.fn().mockReturnValue({
     info: vi.fn(),
     warn: vi.fn(),

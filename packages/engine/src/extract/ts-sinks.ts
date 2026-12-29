@@ -6,7 +6,7 @@
  */
 
 import ts from 'typescript';
-import type { OutboundCallFact } from '@recurrsive/core';
+import type { OutboundCallFact } from '#core';
 import { objectProps } from './ts-options.js';
 import { chainText, declarationOf, hasModifier, isAssignment, isWrittenText, moduleOf, stringValue, unwrap } from './ts-syntax.js';
 

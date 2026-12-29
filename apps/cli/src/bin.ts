@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * @module @recurrsive/cli/bin
+ * @module cli/bin
  *
- * Entry point for the `recurrsive` CLI executable.
+ * Entry point for the CLI executable.
  *
  * This shebang-prefixed module imports the Commander program from
  * `./index.js`, wires up top-level error handling, and invokes

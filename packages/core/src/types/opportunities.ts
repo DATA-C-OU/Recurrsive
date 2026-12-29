@@ -356,7 +356,7 @@ export type SourceLocation = z.infer<typeof SourceLocationSchema>;
 // ---------------------------------------------------------------------------
 
 /**
- * An Opportunity is the primary output artifact of the Recurrsive
+ * An Opportunity is the primary output artifact of the product
  * runtime.  It represents a concrete, evidence-backed suggestion for
  * improving the target software system — whether that is a proactive
  * improvement, an identified risk, or existing technical debt.
@@ -579,7 +579,7 @@ export const OpportunitySchema = z.object({
    * with no change to the code it was found in and without having been
    * accepted, or its rule changed between the two analyses)
    * or `suppressed` (every location is suppressed in the repository with a
-   * `recurrsive-ignore` comment or `.recurrsiveignore`). Absent when a person
+   * ignore comment or the ignore file). Absent when a person
    * closed it.
    */
   resolution: z.enum(['verified', 'no_longer_detected', 'suppressed']).optional(),

@@ -13,7 +13,7 @@
  * file's time is bounded by its size.
  */
 
-import type { FileFact } from '@recurrsive/core';
+import type { FileFact } from '#core';
 import ts from 'typescript';
 
 /** A component's code, at its place in the file. */

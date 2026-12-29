@@ -7,8 +7,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { codeAt, placesWithCode, whyNoCode, type CodeExcerpt } from '@recurrsive/core';
-import { casesOf } from '@recurrsive/opportunities';
+import { PRODUCT, codeAt, placesWithCode, whyNoCode, type CodeExcerpt } from '#core';
+import { casesOf } from '#opportunities';
 import { analyzeProject, readStoredCode, writeStoredCode, type AnalysisRun } from '../index.js';
 
 let root = '';
@@ -23,7 +23,7 @@ async function write(files: Record<string, string>): Promise<void> {
 }
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'recurrsive-kept-code-'));
+  root = await mkdtemp(join(tmpdir(), 'kept-code-'));
   await write({
     'package.json': JSON.stringify({ name: 'shop', dependencies: { express: '4.18.2', pg: '8.11.0' } }),
     'src/server.js': [
@@ -81,7 +81,7 @@ describe('the code an analysis keeps', () => {
   it('is the same every time, and survives being stored', async () => {
     const again = await analyzeProject(root, { gitHistory: false });
     expect(again.code).toEqual(run.code);
-    const out = join(root, '.recurrsive');
+    const out = join(root, PRODUCT.folder);
     await mkdir(out, { recursive: true });
     await writeStoredCode(out, run.code);
     expect(await readStoredCode(out)).toEqual(run.code);
@@ -95,12 +95,12 @@ describe('the code an analysis keeps', () => {
     const place = { file: 'src/server.js', start_line: 8 };
     const workspace = await analyzeProject(root, { gitHistory: false, keepCode: false });
     expect(workspace.code).toMatchObject({ files: {}, off: 'workspace' });
-    await write({ '.recurrsive/config.json': JSON.stringify({ output: { code: false } }) });
+    await write({ [`${PRODUCT.folder}/config.json`]: JSON.stringify({ output: { code: false } }) });
     // Either no is enough: a workspace that keeps code does not keep this project's
     const repository = await analyzeProject(root, { gitHistory: false, keepCode: true });
     expect(repository.code).toMatchObject({ files: {}, off: 'repository' });
     expect(codeAt(repository.code, place)).toBeNull();
     expect(cases('security.sql-built-from-input', repository).code_note).toMatch(/configuration says so/);
-    await rm(join(root, '.recurrsive'), { recursive: true });
+    await rm(join(root, PRODUCT.folder), { recursive: true });
   });
 });

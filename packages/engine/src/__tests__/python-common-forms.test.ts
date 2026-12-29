@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { Finding } from '@recurrsive/core';
+import type { Finding } from '#core';
 import { analyzeProject } from '../index.js';
 
 /** A form: what it is, the module it is written in, and whether the rule is to report it. */
@@ -94,7 +94,7 @@ const forms = { sql: SQL, host: HOST, shell: SHELL, time: TIME };
 const pathOf = (kind: string, i: number): string => `app/${kind}_${i}.py`;
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'recurrsive-forms-'));
+  root = await mkdtemp(join(tmpdir(), 'forms-'));
   const files: Record<string, string> = { 'requirements.txt': 'fastapi\nflask\nhttpx\nrequests\naiohttp\nsqlalchemy\n', 'app/__init__.py': '', 'app/store.py': `${STORE.join('\n')}\n`, 'app/net.py': `${NET.join('\n')}\n` };
   for (const [kind, of] of Object.entries(forms)) for (const [i, [, , ...lines]] of of.entries()) files[pathOf(kind, i)] = `${lines.join('\n')}\n`;
   for (const [path, content] of Object.entries(files)) {

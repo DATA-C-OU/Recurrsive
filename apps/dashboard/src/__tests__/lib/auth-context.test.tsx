@@ -8,6 +8,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
 import { AuthProvider, useAuth, type AuthContextValue, type LogoutResult } from '../../lib/auth-context';
 import { fetchMock, jsonResponse } from '../fixtures';
+import { PRODUCT } from '@/lib/product';
 
 let api: AuthContextValue | null = null;
 const capture = (a: AuthContextValue) => {
@@ -77,7 +78,7 @@ describe('AuthProvider', () => {
     expect(url).toBe('/api/auth/login');
     expect(JSON.parse(init.body)).toEqual({ username: 'ana', password: 'correct horse battery' });
     expect(localStorage.length).toBe(0);
-    expect(document.cookie).not.toContain('recurrsive_token');
+    expect(document.cookie).not.toContain(`${PRODUCT.id}_token`);
   });
 
   it("shows the server's message for a rejected login", async () => {

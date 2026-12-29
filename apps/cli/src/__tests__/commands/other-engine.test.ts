@@ -8,18 +8,19 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { engineVersion } from '@recurrsive/engine';
+import { engineVersion } from '#engine';
 import { OTHER_ENGINE_NOTE } from '../../local/analysis-output.js';
 import { runCli as run } from '../helpers/run-cli.js';
+import { PRODUCT } from '#core';
 
 const FIXTURE = resolve(__dirname, '../../../../../packages/engine/src/__tests__/fixtures/sample-app');
 const SHOWING = ['health', 'gate', 'opportunities'] as const;
 let root: string;
 let dir: string;
-const summaryFile = () => join(dir, '.recurrsive', 'analysis.json');
+const summaryFile = () => join(dir, PRODUCT.folder, 'analysis.json');
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'recurrsive-earlier-rules-'));
+  root = await mkdtemp(join(tmpdir(), 'earlier-rules-'));
   dir = join(root, 'sample-app');
   await cp(FIXTURE, dir, { recursive: true });
   expect((await run(dir, 'analyze', dir)).exitCode).toBe(0);
@@ -32,7 +33,7 @@ afterAll(async () => {
 describe('a saved analysis and the rules that made it', () => {
   it('records them, and says nothing while they are the rules installed', async () => {
     expect(JSON.parse(await readFile(summaryFile(), 'utf-8'))).toMatchObject({ engine_version: engineVersion() });
-    for (const command of SHOWING) expect((await run(dir, command)).output, command).not.toContain('a different version of Recurrsive');
+    for (const command of SHOWING) expect((await run(dir, command)).output, command).not.toContain(`a different version of ${PRODUCT.name}`);
   });
 
   it('says so before showing what another version found, and not in output a program reads', async () => {

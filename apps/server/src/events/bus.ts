@@ -5,7 +5,7 @@
  * subscribed (webhooks, ../deliveries/dispatch.ts).
  */
 
-import { createLogger } from '@recurrsive/core';
+import { createLogger } from '#core';
 
 const logger = createLogger({ context: { component: 'server:events' } });
 

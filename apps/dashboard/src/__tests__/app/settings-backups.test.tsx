@@ -19,7 +19,7 @@ const role = vi.hoisted(() => ({ current: 'admin' }));
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', username: 'ada', role: role.current }, loading: false }) }));
 
 const backup = (name: string, graphs: number, store: Backup['store'] = 'sqlite'): Backup => {
-  const files = [...(store === 'sqlite' ? [{ file: 'recurrsive.db', bytes: 14_000_000 }] : []), ...Array.from({ length: graphs }, (_, i) => ({ file: `graphs/g${i}.db`, bytes: 20_000_000 }))];
+  const files = [...(store === 'sqlite' ? [{ file: 'server.db', bytes: 14_000_000 }] : []), ...Array.from({ length: graphs }, (_, i) => ({ file: `graphs/g${i}.db`, bytes: 20_000_000 }))];
   return { name, taken_at: `${name.slice(0, 4)}-${name.slice(4, 6)}-${name.slice(6, 11)}:${name.slice(11, 13)}:${name.slice(13, 15)}Z`, store, files, bytes: files.reduce((n, f) => n + f.bytes, 0) };
 };
 

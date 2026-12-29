@@ -16,8 +16,8 @@
  * knows the code to say: most copies are, some differ on purpose.
  */
 
-import { batchProcess, inTextOrder, isProgrammingLanguage } from '@recurrsive/core';
-import type { FactLocation, FileFact, FileRole, MissedRepairFact } from '@recurrsive/core';
+import { batchProcess, inTextOrder, isProgrammingLanguage } from '#core';
+import type { FactLocation, FileFact, FileRole, MissedRepairFact } from '#core';
 import { git } from './git.js';
 import { languageOf, roleOf } from './inventory.js';
 

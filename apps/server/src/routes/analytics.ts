@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/analytics
+ * @module server/routes/analytics
  *
  * Analytics routes for querying analysis trends over time and
  * top finding categories.
@@ -10,7 +10,7 @@
  * @packageDocumentation
  */
 
-import { isClosed } from '@recurrsive/opportunities';
+import { isClosed } from '#opportunities';
 import type { FastifyInstance } from 'fastify';
 import { sendNoAnalysis } from './errors.js';
 import { projectState } from '../project-states.js';

@@ -25,6 +25,7 @@ import { eventually, waitWhile } from './helpers/eventually.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { scriptedModel } from './helpers/scripted-model.js';
 import { signIn } from './helpers/sign-in.js';
+import { PRODUCT } from '#core';
 
 const PASSWORD = 'Vq8-rT2xLm9pZ4w';
 const FILES = {
@@ -75,9 +76,9 @@ async function analyze(what: object): Promise<{ project: string; id: string }> {
 }
 
 beforeAll(async () => {
-  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
   // Its own, so that what is left in it is what this server left
-  clones = process.env['RECURRSIVE_CLONE_DIR'] = await mkdtemp(join(tmpdir(), 'recurrsive-fix-clones-'));
+  clones = process.env[PRODUCT.setting('CLONE_DIR')] = await mkdtemp(join(tmpdir(), 'fix-clones-'));
   model = await scriptedModel();
   git = await startGitServer(FILES);
   app = await createServer({ logger: false, rateLimitMax: 0 });
@@ -89,7 +90,7 @@ afterAll(async () => {
   await app.close();
   await git.close();
   await model.close();
-  delete process.env['RECURRSIVE_CLONE_DIR'];
+  delete process.env[PRODUCT.setting('CLONE_DIR')];
   await rm(clones, { recursive: true, force: true });
 });
 
@@ -142,7 +143,7 @@ describe('a fix asked for on the server', () => {
     await ask();
     const its = await ended();
     expect(its).toMatchObject({ outdated: false, fix: { proven: true, applies: true } });
-    const dir = await mkdtemp(join(tmpdir(), 'recurrsive-apply-'));
+    const dir = await mkdtemp(join(tmpdir(), 'apply-'));
     try {
       await cloneTo(dir);
       execFileSync('git', ['apply', '--check'], { cwd: dir, input: its.fix.diff });
@@ -210,20 +211,20 @@ describe('no fix is written', () => {
   });
 
   it('without a model, which its page says', async () => {
-    const key = process.env['RECURRSIVE_LLM_API_KEY'];
-    delete process.env['RECURRSIVE_LLM_API_KEY'];
+    const key = process.env[PRODUCT.setting('LLM_API_KEY')];
+    delete process.env[PRODUCT.setting('LLM_API_KEY')];
     try {
       expect((await ask()).json()).toMatchObject({ code: 'NO_MODEL' });
       expect((await page()).fixes.refused).toMatch(/^No model is configured/);
     } finally {
-      process.env['RECURRSIVE_LLM_API_KEY'] = key;
+      process.env[PRODUCT.setting('LLM_API_KEY')] = key;
     }
   });
 });
 
 describe('a project in a directory of this machine', () => {
   it('has its fixes written beside it: nothing of the directory changes, and they go with the project', async () => {
-    const top = await mkdtemp(join(tmpdir(), 'recurrsive-local-'));
+    const top = await mkdtemp(join(tmpdir(), 'local-'));
     try {
       await cloneTo(join(top, 'repo'));
       const repo = join(top, 'repo');

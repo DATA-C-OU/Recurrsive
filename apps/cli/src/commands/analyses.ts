@@ -1,13 +1,13 @@
 /**
- * @module @recurrsive/cli/commands/analyses
+ * @module cli/commands/analyses
  *
- * `recurrsive analyses`: every analysis of a project the server has on
+ * `analyses`: every analysis of a project the server has on
  * record, once: its health, findings and open opportunities, how long it
  * took, and why where it failed; and the latest beside an earlier one. What
  * the dashboard lists under History, Analyses.
  */
 
-import { counted, formatRunTime, plural } from '@recurrsive/core';
+import { counted, formatRunTime, plural } from '#core';
 import type { Command } from 'commander';
 import { apiGet } from '../config.js';
 import { wholeNumber } from '../options.js';

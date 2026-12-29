@@ -12,8 +12,8 @@
  * - Deleting the project deletes its source and reads.
  */
 
-import { describeSource, readProductionMetrics, type ProductionSignals } from '@recurrsive/engine';
-import { createLogger, nowISO } from '@recurrsive/core';
+import { describeSource, readProductionMetrics, type ProductionSignals } from '#engine';
+import { createLogger, nowISO } from '#core';
 import { store } from './store.js';
 import { decryptSecret, encryptSecret } from './secret-box.js';
 import { assertPublicUrl, safeFetch } from './security/outbound.js';

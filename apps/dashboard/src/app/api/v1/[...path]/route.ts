@@ -2,10 +2,10 @@
  * @module API Proxy Route
  *
  * Catch-all route that forwards `/api/v1/*` from the browser to the
- * Recurrsive API server at runtime (INTERNAL_API_URL, then
+ * API server at runtime (INTERNAL_API_URL, then
  * NEXT_PUBLIC_API_URL, then http://localhost:3000).
  *
- * Authentication: the session JWT lives in the HttpOnly `recurrsive_token`
+ * Authentication: the session JWT lives in the HttpOnly session
  * cookie, which browser code cannot read. This route attaches it upstream as
  * `Authorization: Bearer <token>` (unless the caller sent its own
  * Authorization header, e.g. an API key) and never forwards the browser's

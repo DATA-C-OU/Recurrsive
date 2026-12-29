@@ -26,10 +26,10 @@ import type {
   PackageFact,
   ProjectFacts,
   Severity,
-} from '@recurrsive/core';
-import { addUnder, ecosystemOf, knownName, HISTORY_DEFAULTS, PROGRAMMING_LANGUAGES, listed, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles, isProgrammingLanguage, isUnknownKind, languageName, parsedLanguageNames, frameworksWithUnreadRoutes, frameworksWithRoutesRead, namedFrameworks, inTextOrder } from '@recurrsive/core';
-import type { FixStep, Judged, PlaceBeside, RuleFeedback, WayStep } from '@recurrsive/core';
-import { SeveritySchema } from '@recurrsive/core';
+} from '#core';
+import { PRODUCT, addUnder, ecosystemOf, knownName, HISTORY_DEFAULTS, PROGRAMMING_LANGUAGES, listed, stableId, nowISO, calibratedPrecision, plural, repairsItsFiles, isProgrammingLanguage, isUnknownKind, languageName, parsedLanguageNames, frameworksWithUnreadRoutes, frameworksWithRoutesRead, namedFrameworks, inTextOrder } from '#core';
+import type { FixStep, Judged, PlaceBeside, RuleFeedback, WayStep } from '#core';
+import { SeveritySchema } from '#core';
 import { CallGraph } from './call-graph.js';
 import { RequestData } from './request-data.js';
 import { ExportUse } from './export-use.js';
@@ -149,7 +149,7 @@ interface RuleEvidence {
  * The evidence a rule needs: what it declares, and for every rule that does
  * not say it reads the repository alone, code that was read. A rule that
  * reads code finds nothing in a project whose code is in a language
- * Recurrsive does not parse, which is not a clean result.
+ * the product does not parse, which is not a clean result.
  */
 export function needsOf(rule: RuleEvidence): EvidenceNeedId[] {
   return [...(rule.reads === 'repository' ? [] : ['code' as const]), ...(rule.needs ?? [])];
@@ -163,10 +163,10 @@ export interface CodeRead {
   read: number;
   /** The lines of those that were read: the size findings in code are judged against. */
   lines: number;
-  /** Those that were not, by language: one Recurrsive does not parse, or a file it could not (too large, a syntax error). */
+  /** Those that were not, by language: one does not parse, or a file it could not (too large, a syntax error). */
   unread: Record<string, number>;
   /**
-   * The text files of a kind Recurrsive does not know, by extension, where
+   * The text files of a kind the product does not know, by extension, where
    * the project has no file it knows to be code: they may be all its code,
    * in a language younger than any table. Absent where there is code: what a
    * file of notes or data beside it is called says nothing.
@@ -217,7 +217,7 @@ export function codeRead(facts: Pick<ProjectFacts, 'files'>): CodeRead {
 /** The extension of a file, lower case, with the dot; nothing for one without. */
 const extensionOf = (path: string): string => /[^/](\.[^./]+)$/.exec(path)?.[1]?.toLowerCase() ?? '';
 
-/** "3 files are of kinds it does not know (.rt 2, .antt 1)": where a project has no code Recurrsive knows, what it has instead; nothing otherwise. */
+/** "3 files are of kinds it does not know (.rt 2, .antt 1)": where a project has no code the product knows, what it has instead; nothing otherwise. */
 export function unknownKinds(code: Pick<CodeRead, 'unknown'> | undefined): string | undefined {
   const counts = Object.entries(code?.unknown ?? {});
   if (counts.length === 0) return undefined;
@@ -949,8 +949,8 @@ function evidenceFor(need: EvidenceNeedId, facts: ProjectFacts, rule: RuleEviden
     return {
       id: need, state: 'unavailable',
       reason: code.files > 0
-        ? `none of the ${plural(code.files, 'source file')} was read (${unreadByLanguage(code.unread)}; Recurrsive reads ${parsedLanguageNames()})`
-        : `no code in a language Recurrsive reads was found (it reads ${parsedLanguageNames()}${unknownKinds(code) ? `; ${unknownKinds(code)}` : ''})`,
+        ? `none of the ${plural(code.files, 'source file')} was read (${unreadByLanguage(code.unread)}; ${PRODUCT.name} reads ${parsedLanguageNames()})`
+        : `no code in a language ${PRODUCT.name} reads was found (it reads ${parsedLanguageNames()}${unknownKinds(code) ? `; ${unknownKinds(code)}` : ''})`,
     };
   }
   if (need === 'vulnerabilities.lookup') {
@@ -965,7 +965,7 @@ function evidenceFor(need: EvidenceNeedId, facts: ProjectFacts, rule: RuleEviden
     const unread = frameworksWithUnreadRoutes(facts.frameworks);
     return unread.length === 0 || facts.endpoints.length > 0
       ? { id: need, state: 'available' }
-      : { id: need, state: 'unavailable', reason: `the project answers requests with ${namedFrameworks(unread)}, whose routes Recurrsive does not read (it reads those of ${frameworksWithRoutesRead()})` };
+      : { id: need, state: 'unavailable', reason: `the project answers requests with ${namedFrameworks(unread)}, whose routes ${PRODUCT.name} does not read (it reads those of ${frameworksWithRoutesRead()})` };
   }
   const importersOf = IMPORTERS_NEEDED[need];
   if (importersOf !== undefined) {
@@ -996,7 +996,7 @@ export class RuleAnalyzer implements Analyzer {
 
   async analyze(ctx: AnalysisContext): Promise<Finding[]> {
     if (!ctx.facts) {
-      throw new Error(`${this.id} analyzer requires extracted project facts (run the @recurrsive/engine pipeline first)`);
+      throw new Error(`${this.id} analyzer requires extracted project facts (run the ${PRODUCT.scope}/engine pipeline first)`);
     }
     const views = viewsOf(ctx.facts);
     const at = nowISO();

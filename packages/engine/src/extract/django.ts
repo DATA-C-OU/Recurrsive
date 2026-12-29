@@ -13,8 +13,8 @@
  * the router makes of its actions.
  */
 
-import { addUnder, stableId, inTextOrder, counted } from '@recurrsive/core';
-import type { EndpointFact, FactLocation, ImportFact, Presence } from '@recurrsive/core';
+import { addUnder, stableId, inTextOrder, counted } from '#core';
+import type { EndpointFact, FactLocation, ImportFact, Presence } from '#core';
 import { MAX_ROUTES } from '../reading.js';
 import { withoutSlashes } from './patterns.js';
 import { PythonModules, sharedDirectories } from './python-modules.js';

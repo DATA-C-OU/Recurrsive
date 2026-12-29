@@ -4,7 +4,7 @@ import { afterAll } from 'vitest';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { ProjectFacts } from '@recurrsive/core';
+import type { ProjectFacts } from '#core';
 import { extractFacts } from '../index.js';
 
 const roots: string[] = [];
@@ -12,7 +12,7 @@ afterAll(async () => { await Promise.all(roots.map((root) => rm(root, { recursiv
 
 /** The directory of a project of these files, a module `example.com/shop` when none says otherwise. */
 export async function project(files: Record<string, string>): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'recurrsive-go-'));
+  const root = await mkdtemp(join(tmpdir(), 'go-'));
   roots.push(root);
   for (const [path, content] of Object.entries({ 'go.mod': 'module example.com/shop\n\ngo 1.23\n\nrequire github.com/go-chi/chi/v5 v5.1.0\n', ...files })) {
     await mkdir(dirname(join(root, path)), { recursive: true });

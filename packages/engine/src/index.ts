@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/engine
+ * @module engine
  *
  * The single analysis pipeline: inventory → AST fact extraction → typed
  * {@link ProjectFacts}. Shared by the CLI, MCP server and API server.

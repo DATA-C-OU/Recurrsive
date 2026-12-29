@@ -11,6 +11,7 @@ import { WrittenFix } from '../../components/written-fix';
 import type { FixAsked, OpportunityFixes } from '../../lib/api';
 import type { Role } from '../../lib/auth-context';
 import { fetchMock, jsonResponse } from '../fixtures';
+import { PRODUCT } from '@/lib/product';
 
 const auth: { role: Role } = { role: 'analyst' };
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', username: 'ana', role: auth.role }, loading: false }) }));
@@ -85,7 +86,7 @@ describe('a fix of a case', () => {
     });
 
     it('is linked once it is, and says what tells whether it landed', () => {
-      show([{ ...written(), pull_request: { number: 12, url: 'https://github.com/org/app/pull/12', branch: 'recurrsive/x', into: 'main', opened_by: 'ana', opened_at: '2026-12-29T01:00:00.000Z' } }], { pull_requests: here });
+      show([{ ...written(), pull_request: { number: 12, url: 'https://github.com/org/app/pull/12', branch: `${PRODUCT.id}/x`, into: 'main', opened_by: 'ana', opened_at: '2026-12-29T01:00:00.000Z' } }], { pull_requests: here });
       expect(screen.getByRole('link', { name: 'Pull request #12' })).toHaveAttribute('href', 'https://github.com/org/app/pull/12');
       expect(screen.getByTestId('fix-opened')).toHaveTextContent(/on org\/app, into main, by ana .+ Once it is merged, the next analysis says whether the fix landed\./);
       expect(screen.queryByRole('button', { name: 'Open a pull request' })).toBeNull();

@@ -6,6 +6,7 @@ import { Table } from '@/components/DocPage';
 import { Entries } from '@/components/Entries';
 import { ALTERNATIVES, CHOOSE_THIS, QUESTIONS } from '@/lib/alternatives';
 import { pageAt, pageMetadata } from '@/lib/pages';
+import { PRODUCT } from '@/lib/product';
 
 export const metadata = pageMetadata('/compare');
 
@@ -22,7 +23,7 @@ export default function ComparePage() {
         <header className="band-head page-head">
           <h1>When to choose another tool, and when this one</h1>
           <p style={{ fontSize: '1.125rem' }}>
-            Recurrsive reads four languages with a few dozen rules, puts what it finds in one order and checks that each fix landed. Others read more languages,
+            {PRODUCT.name} reads four languages with a few dozen rules, puts what it finds in one order and checks that each fix landed. Others read more languages,
             find more kinds of problem, or know more about your team. Where one of them fits you better, this page says so.
           </p>
         </header>
@@ -30,8 +31,8 @@ export default function ComparePage() {
           <Entries
             title="h2"
             of={[
-              ...ALTERNATIVES.map((t) => ({ title: t.name, says: when(t.choose), href: `/compare/${t.id}`, does: `Recurrsive vs ${t.name}` })),
-              { title: 'Recurrsive', says: when(CHOOSE_THIS), href: '/docs/getting-started', does: 'Get started' },
+              ...ALTERNATIVES.map((t) => ({ title: t.name, says: when(t.choose), href: `/compare/${t.id}`, does: `${PRODUCT.name} vs ${t.name}` })),
+              { title: PRODUCT.name, says: when(CHOOSE_THIS), href: '/docs/getting-started', does: 'Get started' },
             ]}
           />
         </div>
@@ -39,10 +40,10 @@ export default function ComparePage() {
 
       <Band title="At a glance" says="Each tool’s page has ten questions, the whole answers and where each was read." isQuiet>
         <Table
-          label="Recurrsive and the alternatives"
+          label={`${PRODUCT.name} and the alternatives`}
           head={['Tool', ...GLANCE.map((q) => q.glance ?? '')]}
           rows={[
-            [<strong key="us">Recurrsive</strong>, ...GLANCE.map((q) => q.short ?? '')],
+            [<strong key="us">{PRODUCT.name}</strong>, ...GLANCE.map((q) => q.short ?? '')],
             ...ALTERNATIVES.map((t) => [<Link key={t.id} href={`/compare/${t.id}`}>{t.name}</Link>, ...GLANCE.map((q) => t.answers[q.id].short ?? '')]),
           ]}
         />

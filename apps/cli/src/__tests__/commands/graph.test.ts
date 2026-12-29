@@ -1,5 +1,5 @@
 /**
- * Unit tests for the `recurrsive graph` command.
+ * Unit tests for the `graph` command.
  *
  * Tests cover:
  * - `graph --stats` shows entity/relationship counts
@@ -39,7 +39,7 @@ vi.mock('../../config/loader.js', () => ({
 }));
 
 // the graph client is replaced; what the package computes without one (the export's formats) is the real thing
-vi.mock('@recurrsive/graph', async (importOriginal) => ({
+vi.mock('#graph', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   createGraphClient: vi.fn().mockResolvedValue({
     getStats: mockGetStats,
@@ -56,10 +56,10 @@ vi.mock('@recurrsive/graph', async (importOriginal) => ({
 // (the real helper first checks that the SQLite file exists).
 vi.mock('../../local/analysis-output.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../local/analysis-output.js')>();
-  const graph = await import('@recurrsive/graph');
+  const graph = await import('#graph');
   return {
     ...actual,
-    openProjectGraph: vi.fn(() => graph.createGraphClient({ provider: 'sqlite', sqlitePath: '/project/.recurrsive/graph.db' })),
+    openProjectGraph: vi.fn(() => graph.createGraphClient({ provider: 'sqlite', sqlitePath: `/project/${PRODUCT.folder}/graph.db` })),
   };
 });
 
@@ -75,7 +75,7 @@ vi.mock('../../output/terminal.js', () => ({
 }));
 
 import { loadConfig } from '../../config/loader.js';
-import { createGraphClient } from '@recurrsive/graph';
+import { createGraphClient } from '#graph';
 import { registerGraphCommand } from '../../commands/graph.js';
 import {
   header,
@@ -83,6 +83,7 @@ import {
   info,
   table,
 } from '../../output/terminal.js';
+import { PRODUCT } from '#core';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -91,10 +92,10 @@ import {
 /** Default loadConfig mock return value. */
 const defaultConfigResult = {
   config: {
-    output: { directory: '.recurrsive' },
+    output: { directory: PRODUCT.folder },
     graph: { provider: 'sqlite' as const },
   },
-  configPath: '/project/.recurrsive/config.json',
+  configPath: `/project/${PRODUCT.folder}/config.json`,
   projectRoot: '/project',
 };
 
@@ -365,7 +366,7 @@ describe('registerGraphCommand', () => {
       const rows = (table as Mock).mock.calls.at(-1)![1] as string[][];
       expect(rows).toHaveLength(50);
       expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('The closest 50 of more matches'));
-      expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('recurrsive search "Service" --limit <n>'));
+      expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining(`${PRODUCT.command} search "Service" --limit <n>`));
     });
   });
 
@@ -394,7 +395,7 @@ describe('registerGraphCommand', () => {
       const { runAction } = createFakeProgram();
       await runAction({ stats: true });
 
-      expect(termError).toHaveBeenCalledWith(expect.stringContaining('recurrsive analyze'));
+      expect(termError).toHaveBeenCalledWith(expect.stringContaining(`${PRODUCT.command} analyze`));
       expect(process.exitCode).toBe(1);
       process.exitCode = 0;
     });

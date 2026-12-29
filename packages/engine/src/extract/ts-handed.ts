@@ -9,7 +9,7 @@
  */
 
 import ts from 'typescript';
-import { addUnder } from '@recurrsive/core';
+import { addUnder } from '#core';
 import { chainText, declarationOf, hasModifier, isCallback, moduleOf, unwrap } from './ts-syntax.js';
 
 /** What a framework hands a function: in which files, exported under which names, as which parameter, and at which paths of it stands what the caller wrote ('' for all of it). */

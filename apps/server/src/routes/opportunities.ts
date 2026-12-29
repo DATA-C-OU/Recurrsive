@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/opportunities
+ * @module server/routes/opportunities
  *
  * Routes for opportunities: list, detail and decisions.
  *
@@ -7,13 +7,13 @@
  */
 
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { exampleFor } from '@recurrsive/analyzers';
-import { casesOf, InvalidTransitionError, OpportunityNotFoundError, rankingOf, ruleOf } from '@recurrsive/opportunities';
-import type { OpportunityCases, OpportunityManager, Ranking } from '@recurrsive/opportunities';
+import { exampleFor } from '#analyzers';
+import { casesOf, InvalidTransitionError, OpportunityNotFoundError, rankingOf, ruleOf } from '#opportunities';
+import type { OpportunityCases, OpportunityManager, Ranking } from '#opportunities';
 import type { Changed, ServerState } from '../state.js';
-import { gitHubSlug, type Opportunity, type RuleExample } from '@recurrsive/core';
-import { fixPrompt } from '@recurrsive/presentation';
-import type { OpportunityCategory, OpportunityStatus, Severity } from '@recurrsive/core';
+import { gitHubSlug, type Opportunity, type RuleExample } from '#core';
+import { fixPrompt } from '#presentation';
+import type { OpportunityCategory, OpportunityStatus, Severity } from '#core';
 import { projectState } from '../project-states.js';
 import { sendNoAnalysis } from './errors.js';
 import * as Q from './query.js';

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Hosting Recurrsive as its documentation says, and using it as the person
+ * Hosting the product as its documentation says, and using it as the person
  * who does: the commands of docs/DEPLOYMENT.md ("Docker Compose"), run as
  * they are written there, then the first admin made with the token they
  * print, a first repository analyzed, the live updates its dashboard opens in
@@ -20,6 +20,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { PRODUCT } from './lib/product.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const [SERVER, DASHBOARD, WEBSITE] = [3000, 3100, 3200].map((port) => `http://localhost:${port}`);
@@ -79,7 +80,7 @@ export async function firstUse({ server = SERVER, dashboard = DASHBOARD, website
 
   step('Live updates open where the dashboard sends the browser');
   const { ticket, url } = (await answer('a ticket', `${dashboard}/api/auth/ws-ticket`, { method: 'POST', headers: asThem })).json().data;
-  if (!url) throw new Error('the dashboard does not know where the browser finds the event stream (RECURRSIVE_WS_URL)');
+  if (!url) throw new Error(`the dashboard does not know where the browser finds the event stream (${PRODUCT.setting('WS_URL')})`);
   await opened(`${url}?ticket=${encodeURIComponent(ticket)}`);
 
   step(`A first repository is analyzed: ${repository}`);

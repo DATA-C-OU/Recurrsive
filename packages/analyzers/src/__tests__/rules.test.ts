@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import type { AnalysisContext, Finding, ProjectFacts } from '@recurrsive/core';
-import { FindingSchema, HISTORY_DEFAULTS, judgedPrecision, knownName } from '@recurrsive/core';
+import type { AnalysisContext, Finding, ProjectFacts } from '#core';
+import { FindingSchema, HISTORY_DEFAULTS, judgedPrecision, knownName } from '#core';
 import {
   createDefaultAnalyzers,
   allRules,

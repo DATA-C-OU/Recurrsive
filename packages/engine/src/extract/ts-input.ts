@@ -8,7 +8,7 @@
  */
 
 import ts from 'typescript';
-import type { HttpFramework, SymbolFact } from '@recurrsive/core';
+import type { HttpFramework, SymbolFact } from '#core';
 import { calleeRef } from './ts-calls.js';
 import { REQUEST, isBodyRead, readsRequestBody } from './ts-routes.js';
 import { FORMATS_READ, isFormatReaderPackage, isRuntimeModule, packageNameOf } from './frameworks.js';

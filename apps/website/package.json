@@ -17,6 +17,9 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
+  "imports": {
+    "#analyzers": "@recurrsive/analyzers"
+  },
   "dependencies": {
     "lucide-react": "^0.525.0",
     "minisearch": "^7.3.0",

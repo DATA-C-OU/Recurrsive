@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/presentation/cases
+ * @module presentation/cases
  *
  * An opportunity's cases as Markdown: what is wrong, where, and the code
  * there. The reports and the MCP tools write them with this; the dashboard
@@ -8,8 +8,8 @@
  * @packageDocumentation
  */
 
-import { evidenceLines, inCode, placeCount, placeShown, plural, renderExcerpt, type PlaceWithCode, counted } from '@recurrsive/core';
-import { stepIsFor, type OpportunityCase, type OpportunityCases } from '@recurrsive/opportunities';
+import { evidenceLines, inCode, placeCount, placeShown, plural, renderExcerpt, type PlaceWithCode, counted } from '#core';
+import { stepIsFor, type OpportunityCase, type OpportunityCases } from '#opportunities';
 
 /** Text between fences longer than any run of backticks in it: whatever a repository's code holds, the block ends where it ends. */
 export function fenced(text: string): string[] {

@@ -12,13 +12,14 @@
  * Usage:
  *   node scripts/check-api-contract.mjs --src src [--src other] [--spec <url|file>] [--json]
  *
- * `--spec` defaults to $RECURRSIVE_API_URL/api/v1/openapi.json
+ * `--spec` defaults to $API_URL/api/v1/openapi.json
  * (or http://localhost:3000/api/v1/openapi.json). Exit code 1 when a call is
  * missing from the spec or cannot be verified.
  */
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { PRODUCT } from '../../../packages/core/src/product.ts';
 
 const METHOD_OF = {
   apiGet: 'get', apiGetEnvelope: 'get', apiGetText: 'get',
@@ -33,7 +34,7 @@ function parseArgs(argv) {
     else if (argv[i] === '--json') args.json = true;
   }
   if (args.src.length === 0) args.src.push('src');
-  args.spec ??= `${(process.env.RECURRSIVE_API_URL ?? 'http://localhost:3000').replace(/\/+$/, '')}/api/v1/openapi.json`;
+  args.spec ??= `${(process.env[PRODUCT.setting('API_URL')] ?? 'http://localhost:3000').replace(/\/+$/, '')}/api/v1/openapi.json`;
   return args;
 }
 

@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/tools/mcp
+ * @module tools/mcp
  *
- * A Recurrsive server over the Model Context Protocol: its tools and its
+ * A server over the Model Context Protocol: its tools and its
  * resources, as any MCP server offers them. The one on a person's machine
  * (apps/mcp) adds them to its own; the server offers them itself, at an
  * address, to whoever a key is of.
@@ -10,7 +10,7 @@
  */
 
 import { McpServer } from '@modelcontextprotocol/server';
-import { VERSION } from '@recurrsive/core';
+import { PRODUCT, VERSION } from '#core';
 import { registerServerTools } from '../index.js';
 import type { ToolRole } from '../tools/define.js';
 import { registerPrompts, WHICH_PROJECT } from './prompts.js';
@@ -33,7 +33,7 @@ export function registerServerResources(server: McpServer, may: (role: ToolRole)
 }
 
 /** What an agent is told of a server it connects to, before it asks anything. */
-export const INSTRUCTIONS = `Recurrsive analyzes code repositories: rules find problems with evidence, the findings of a rule are one opportunity, opportunities are ranked, people decide on them, and the next analysis verifies the fix.
+export const INSTRUCTIONS = `${PRODUCT.name} analyzes code repositories: rules find problems with evidence, the findings of a rule are one opportunity, opportunities are ranked, people decide on them, and the next analysis verifies the fix.
 
 To fix something: what_next says what to do next in a project and why; get_opportunity gives it case by case with the code at each place. Read the file before you change it: the excerpt is of the analyzed commit. Once the fix is pushed, start_analysis asks for the project again, get_analysis_status says when it is over, and the opportunity is then verified, or says what is left.
 Before you change code you do not know: list_findings with its \`path\`, trace_entity for what depends on it, map_system for how the project is made.
@@ -43,10 +43,10 @@ A server can hold several projects, and \`project\` names one in a call: ${WHICH
 /** What there is here does not change while somebody is connected, and nothing is said unasked. */
 export const CAPABILITIES = { tools: { listChanged: false }, resources: { listChanged: false }, prompts: { listChanged: false } };
 
-/** An MCP server that offers what somebody with these rights may ask of a Recurrsive server. */
+/** An MCP server that offers what somebody with these rights may ask of a server. */
 export function createRemoteServer(may: (role: ToolRole) => boolean): McpServer {
   const server = new McpServer(
-    { name: 'recurrsive', version: VERSION, description: 'A Recurrsive server: what to fix first in the repositories it analyzes, with the evidence, and the check that a fix landed.' },
+    { name: PRODUCT.id, version: VERSION, description: `The ${PRODUCT.name} server of a team: what to fix first in the repositories it analyzes, with the evidence, and the check that a fix landed.` },
     { instructions: INSTRUCTIONS, capabilities: CAPABILITIES },
   );
   registerServerTools(toolboxOf(server), may);

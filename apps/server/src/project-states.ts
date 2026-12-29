@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/project-states
+ * @module server/project-states
  *
  * Every analyzed project keeps its own state (results, decisions, history,
  * knowledge graph), and every surface reads the project it names:
@@ -18,7 +18,7 @@
 
 import * as path from 'node:path';
 import type { FastifyRequest } from 'fastify';
-import { createLogger, generateId, nowISO, plural } from '@recurrsive/core';
+import { PRODUCT, createLogger, generateId, nowISO, plural } from '#core';
 import { forgetConversationsAbout } from './ask/conversations.js';
 import { store } from './store.js';
 import { rename, rm } from 'node:fs/promises';
@@ -281,7 +281,7 @@ export class ProjectStates {
 
   /**
    * Refuse to queue another analysis when as many wait as the server queues
-   * (RECURRSIVE_MAX_QUEUED_ANALYSES, default 20): each waiting analysis is
+   * (MAX_QUEUED_ANALYSES, default 20): each waiting analysis is
    * held in memory until its turn, and a full queue would take hours to
    * drain. Checked by every way an analysis is queued, before it is.
    *
@@ -292,7 +292,7 @@ export class ProjectStates {
     if (this.line.length >= max) {
       throw new HttpError(
         429,
-        `The analysis queue is full: ${plural(this.line.length, 'analysis waits', 'analyses wait')} for a turn, the most this server queues (RECURRSIVE_MAX_QUEUED_ANALYSES=${max}). Try again when some have run.`,
+        `The analysis queue is full: ${plural(this.line.length, 'analysis waits', 'analyses wait')} for a turn, the most this server queues (${PRODUCT.setting('MAX_QUEUED_ANALYSES')}=${max}). Try again when some have run.`,
         'QUEUE_FULL',
       );
     }
@@ -368,7 +368,7 @@ export class ProjectStates {
 
   /**
    * Start an analysis and wait for its turn: what a schedule and a
-   * push do, up to RECURRSIVE_MAX_QUEUED_ANALYSES waiting (429 beyond). A
+   * push do, up to MAX_QUEUED_ANALYSES waiting (429 beyond). A
    * person's request goes through `ask`, which answers before the turn.
    *
    * @throws {HttpError} 400 (no repository), 403 (path not allowed), 422 (clone failed), 429 (queue full), 503 (the server is stopping).

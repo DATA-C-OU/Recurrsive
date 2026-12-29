@@ -11,8 +11,8 @@
  */
 
 import { setImmediate as nextTurn } from 'node:timers/promises';
-import { addUnder, createLogger, inTextOrder, plural } from '@recurrsive/core';
-import { foundByRule, projectInbox, standingOf, standingVersion, storedCoverage, type ProjectStanding, type FoundByRule } from '@recurrsive/engine';
+import { addUnder, createLogger, inTextOrder, plural } from '#core';
+import { foundByRule, projectInbox, standingOf, standingVersion, storedCoverage, type ProjectStanding, type FoundByRule } from '#engine';
 import { analysedPathOfProject, type ProjectRecord } from './project-records.js';
 import type { AnalysisCache } from './state.js';
 import { store } from './store.js';

@@ -8,14 +8,15 @@ import { Art, Shot } from '@/components/Picture';
 import { Code, Table } from '@/components/DocPage';
 import { ANALYZERS, counted, dated, EXAMPLE, JUDGED, MADE, PROJECTS, REVIEWED, RULES } from '@/lib/results';
 import { pageAt, pageMetadata } from '@/lib/pages';
-import { INSTALL, PROMISE, REPOSITORY } from '@/lib/site';
+import { INSTALL, PROMISE } from '@/lib/site';
+import { PRODUCT } from '@/lib/product';
 
 const DESCRIPTION =
-  'Recurrsive reads a TypeScript, JavaScript, Python or Go repository and answers with a short ranked list. ' +
+  `${PRODUCT.name} reads a TypeScript, JavaScript, Python or Go repository and answers with a short ranked list. ` +
   'Each entry shows the code, says why it comes first and how to fix it, and the next analysis says whether the rule still finds it.';
 
 export const metadata = pageMetadata('/', {
-  title: { absolute: `Recurrsive: ${PROMISE[0]!.toLowerCase()}${PROMISE.slice(1)}` },
+  title: { absolute: `${PRODUCT.name}: ${PROMISE[0]!.toLowerCase()}${PROMISE.slice(1)}` },
   description: DESCRIPTION,
 });
 
@@ -34,7 +35,7 @@ const GLANCE = [
 
 /** Every way in, by a line of its own; each has the same analysis behind it. */
 const WAYS = [
-  { line: 'recurrsive analyze', title: 'Command line and CI', says: `Seconds on your machine (${SECONDS[0]} to ${SECONDS.at(-1)} on the projects above). As a GitHub Action it judges what a pull request does, and code scanning shows the results.` },
+  { line: `${PRODUCT.command} analyze`, title: 'Command line and CI', says: `Seconds on your machine (${SECONDS[0]} to ${SECONDS.at(-1)} on the projects above). As a GitHub Action it judges what a pull request does, and code scanning shows the results.` },
   { line: '/projects', title: 'Dashboard', says: 'What to do now for each project, decisions the whole team shares, by keyboard and several at once, and what became of every fix.' },
   { line: 'what_next', title: 'Your coding agent', says: 'Over MCP an assistant reads the same list, records decisions and checks each edit before it is done.' },
   { line: 'GET /api/v1/opportunities', title: 'API', says: 'Everything the dashboard does, described by OpenAPI, with roles, SAML sign-in, API keys and an audit trail.' },
@@ -71,7 +72,7 @@ export default function HomePage() {
         </div>
         <div className="hero-show">
           <Art name="deep" isFirst />
-          <article className="opportunity framed" aria-label="An opportunity as Recurrsive shows it">
+          <article className="opportunity framed" aria-label={`An opportunity as ${PRODUCT.name} shows it`}>
             <h2>{FIRST.title}</h2>
             <Facts o={FIRST} of={OPEN} />
             <p><Inline text={FIRST.cases[0]!.statement} /></p>
@@ -106,7 +107,7 @@ export default function HomePage() {
               <h3>Ask what to do now</h3>
               <p>One thing, with its code, why it comes first and how to decide it. The rank is a formula with its numbers in it: the severity of what a fix removes, times how sure the rule is, for each hour of work.</p>
             </div>
-            <Printed command="recurrsive next">{EXAMPLE.next}</Printed>
+            <Printed command={`${PRODUCT.command} next`}>{EXAMPLE.next}</Printed>
           </li>
           <li>
             <div>
@@ -120,7 +121,7 @@ export default function HomePage() {
               <h3>Check the change before it lands</h3>
               <p>What a change introduces, fixes and suppresses, against its base: before a push, on a pull request with the GitHub Action, or between an agent&apos;s edits. The next analysis then records the fix as verified, and reopens it if it comes back.</p>
             </div>
-            <Printed command="recurrsive change">{EXAMPLE.fixed.says}</Printed>
+            <Printed command={`${PRODUCT.command} change`}>{EXAMPLE.fixed.says}</Printed>
           </li>
         </ol>
       </Band>
@@ -139,7 +140,7 @@ export default function HomePage() {
           ])}
         />
         <p className="small" style={{ marginTop: 'var(--rc-space-4)' }}>
-          Public training projects, made with flaws in them on purpose, and Recurrsive itself. Analyzed on {dated(MADE.on)} with one command on a machine with {MADE.cores} cores.
+          Public training projects, made with flaws in them on purpose, and {PRODUCT.name} itself. Analyzed on {dated(MADE.on)} with one command on a machine with {MADE.cores} cores.
         </p>
       </Band>
 
@@ -206,10 +207,10 @@ export default function HomePage() {
         art="yours"
         says={<>With Node.js 22, git and pnpm. Your code stays on your machine: <Link href="/docs/your-data" style={{ textDecoration: 'underline' }}>every request it can make, and what turns each on</Link>.</>}
       >
-        <Code label="Build it, then analyze a repository">{`${INSTALL}\nrecurrsive analyze /path/to/your/repo`}</Code>
+        <Code label="Build it, then analyze a repository">{`${INSTALL}\n${PRODUCT.command} analyze /path/to/your/repo`}</Code>
         <div className="actions" style={{ marginTop: 'var(--rc-space-6)' }}>
           <Link href="/docs/getting-started" className="btn btn-primary">Get started <ArrowRight size={18} aria-hidden="true" /></Link>
-          <a href={REPOSITORY} className="btn btn-secondary" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
+          <a href={PRODUCT.source} className="btn btn-secondary" target="_blank" rel="noopener noreferrer">Source on GitHub</a>
         </div>
       </Band>
     </>

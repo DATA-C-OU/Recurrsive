@@ -22,8 +22,8 @@
  */
 
 import { readFile } from 'node:fs/promises';
-import { HISTORY_DEFAULTS, redactSecrets, repairsItsFiles, inTextOrder } from '@recurrsive/core';
-import type { ChangeCoupling, CommitFact, FileHistory, HistoryFact } from '@recurrsive/core';
+import { HISTORY_DEFAULTS, redactSecrets, repairsItsFiles, inTextOrder } from '#core';
+import type { ChangeCoupling, CommitFact, FileHistory, HistoryFact } from '#core';
 import { git } from './git.js';
 import { canMiss, missedRepairs, versionsLacking, type RepairedFile } from './repairs.js';
 

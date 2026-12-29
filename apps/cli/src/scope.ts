@@ -1,8 +1,8 @@
 /**
- * @module @recurrsive/cli/scope
+ * @module cli/scope
  *
- * What a command is for and where it works: on what `recurrsive analyze`
- * wrote in the project's directory (`local`), or against a Recurrsive server
+ * What a command is for and where it works: on what `analyze`
+ * wrote in the project's directory (`local`), or against a server
  * (`server`). Said once, where the command is registered, and read by
  * whatever lists the commands (the help, and the reference the website
  * publishes), so no list of names is kept beside the CLI.

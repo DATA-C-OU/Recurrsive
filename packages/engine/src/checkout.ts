@@ -12,7 +12,7 @@
 
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { excerptOf, isConfiguration, plural, redactSecretLines, renderExcerpt } from '@recurrsive/core';
+import { excerptOf, isConfiguration, plural, redactSecretLines, renderExcerpt } from '#core';
 
 function within(root: string, child: string): boolean {
   const rel = path.relative(root, child);

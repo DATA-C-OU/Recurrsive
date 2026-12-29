@@ -4,7 +4,7 @@
  * The graph store's schema, as an ordered list of migrations and the one
  * way they are applied: each once, in order, in a transaction of its own
  * (a migration is applied whole or not at all), recorded by name in
- * `recurrsive_migrations`. A graph file written by any earlier release is
+ * `schema_migrations`. A graph file written by any earlier release is
  * brought up to date when it is opened; a migration already recorded is
  * never run again.
  *
@@ -35,13 +35,28 @@ export interface Migration {
 /** Every migration, in the order they are applied. */
 export const MIGRATIONS: readonly Migration[] = [INITIAL_SCHEMA, ENTITY_SEARCH, DROP_WORD_INDEX, CONNECTIONS_BY_KIND, ENTITY_NAMES, DEPENDENTS, ENTITY_TEXT, CODE_OF_THE_PRODUCT, SEEN_BY_THE_LATEST];
 
-const TRACKING_TABLE = `
-CREATE TABLE IF NOT EXISTS recurrsive_migrations (
+const RECORD = 'schema_migrations';
+const RECORD_TABLE = `
+CREATE TABLE IF NOT EXISTS ${RECORD} (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL UNIQUE,
   applied_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 `.trim();
+
+/**
+ * The record of what was applied. Earlier releases kept it under a name
+ * that carried the product's: the same record, so it is given its name and
+ * nothing in it is applied again.
+ */
+function openRecord(db: Database.Database): void {
+  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%\\_migrations' ESCAPE '\\'");
+  db.transaction(() => {
+    const found = (tables.all() as Array<{ name: string }>).map((t) => t.name);
+    if (found[0] !== undefined && !found.includes(RECORD)) db.exec(`ALTER TABLE "${found[0]}" RENAME TO ${RECORD}`);
+    db.exec(RECORD_TABLE);
+  }).immediate();
+}
 
 /**
  * Bring a graph database up to date: apply the migrations it has not
@@ -53,9 +68,9 @@ CREATE TABLE IF NOT EXISTS recurrsive_migrations (
  * @throws If a statement fails: that migration is rolled back whole, the ones before it stay applied.
  */
 export function migrate(db: Database.Database, migrations: readonly Migration[] = MIGRATIONS): string[] {
-  db.exec(TRACKING_TABLE);
-  const recorded = db.prepare('SELECT 1 FROM recurrsive_migrations WHERE name = ?');
-  const record = db.prepare('INSERT INTO recurrsive_migrations (name) VALUES (?)');
+  openRecord(db);
+  const recorded = db.prepare(`SELECT 1 FROM ${RECORD} WHERE name = ?`);
+  const record = db.prepare(`INSERT INTO ${RECORD} (name) VALUES (?)`);
   const applied: string[] = [];
   for (const migration of migrations) {
     if (recorded.get(migration.name)) continue;

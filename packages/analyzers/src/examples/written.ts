@@ -4,7 +4,7 @@
  * rules themselves. Written by that script: change the examples, not this.
  */
 
-import type { RuleExample } from '@recurrsive/core';
+import type { RuleExample } from '#core';
 
 export const EXAMPLES: Readonly<Record<string, readonly RuleExample[]>> = {
   "ai.llm-call-unhandled": [

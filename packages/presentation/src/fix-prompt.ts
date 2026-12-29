@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/presentation/fix-prompt
+ * @module presentation/fix-prompt
  *
  * An opportunity handed to a person's coding agent: what is wrong and where,
  * how to fix it, how to work and how to check the fix, in one text the agent
@@ -13,8 +13,8 @@
  * @packageDocumentation
  */
 
-import { namesOf, placeCount, placeName, placeShown, plural, wayShown, type Opportunity } from '@recurrsive/core';
-import { isClosed, ruleOf, stepIsFor, type OpportunityCase, type OpportunityCases } from '@recurrsive/opportunities';
+import { PRODUCT, namesOf, placeCount, placeName, placeShown, plural, wayShown, type Opportunity } from '#core';
+import { isClosed, ruleOf, stepIsFor, type OpportunityCase, type OpportunityCases } from '#opportunities';
 import { problemStatements, verdictWords } from './reports/index.js';
 
 /** Characters a prompt has, at most, as text and as part of an address. */
@@ -28,7 +28,7 @@ const PLACES_NAMED = 24;
 export const FIX_CONDUCT = {
   wrong: 'If the finding is wrong here, say why and leave the code alone: it is then rejected as a false positive, with that reason.',
   smallest: 'Make the smallest change that removes the problem where it is, in the project\'s own style.',
-  suppression: 'Do not add a `recurrsive-ignore` comment to make a finding go away: a suppression is a decision, never a fix.',
+  suppression: `Do not add a \`${PRODUCT.ignoreMarker}\` comment to make a finding go away: a suppression is a decision, never a fix.`,
   tests: 'Run the tests the project has. A fix that breaks them is not done.',
 } as const;
 
@@ -75,7 +75,7 @@ export function fixPrompt(opportunity: Opportunity, { steps, cases, case_count: 
     '',
     `# ${o.title}`,
     ...(o.known_as ? [`Also called: ${namesOf(o.known_as)}.`] : []),
-    `Found by Recurrsive (rule ${ruleOf(o)}, severity ${o.severity}, ${Math.round(o.confidence * 100)}% confidence)${commit ? ` at commit ${commit.slice(0, 10)}` : ''}. Opportunity ${o.id}.`,
+    `Found by ${PRODUCT.name} (rule ${ruleOf(o)}, severity ${o.severity}, ${Math.round(o.confidence * 100)}% confidence)${commit ? ` at commit ${commit.slice(0, 10)}` : ''}. Opportunity ${o.id}.`,
     o.expected_impact.summary,
     '',
     '## Where',
@@ -92,7 +92,7 @@ export function fixPrompt(opportunity: Opportunity, { steps, cases, case_count: 
     `1. Read the code around each place first; it may have changed since. ${FIX_CONDUCT.wrong}`,
     `2. ${FIX_CONDUCT.smallest} ${FIX_CONDUCT.suppression}`,
     `3. ${FIX_CONDUCT.tests}`,
-    '4. Where Recurrsive is at hand (its MCP tool `check_change_here`, or `recurrsive change` in the repository), ask it what the change does: these findings have to be fixed, and nothing it introduces may fail the gate.',
+    `4. Where ${PRODUCT.name} is at hand (its MCP tool \`check_change_here\`, or \`${PRODUCT.command} change\` in the repository), ask it what the change does: these findings have to be fixed, and nothing it introduces may fail the gate.`,
     `5. Say what you changed, what you ran, and what is left. The next analysis verifies the fix.${o.validation.check_yourself ? ` Tell the person you work for what it cannot see: ${o.validation.check_yourself}` : ''}`,
   ].join('\n');
 

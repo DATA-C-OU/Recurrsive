@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/production
+ * @module server/routes/production
  *
  * A project's production metrics (runtime evidence), per `?project=`.
  *

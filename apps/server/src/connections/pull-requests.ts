@@ -13,8 +13,8 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { createLogger, nowISO } from '@recurrsive/core';
-import { git, gitLine } from '@recurrsive/engine';
+import { createLogger, nowISO } from '#core';
+import { git, gitLine } from '#engine';
 import type { ProjectRecord } from '../project-records.js';
 import { store } from '../store.js';
 import { callGitHub, GitHubError, lookAt, repositoryOfProject, told, type GitHubRepository } from './github.js';

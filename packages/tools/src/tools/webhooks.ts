@@ -1,5 +1,5 @@
 /**
- * Webhooks on the Recurrsive server; they are its admins'.
+ * Webhooks on the server; they are its admins'.
  *
  * - `list_webhooks` — registered webhooks with their delivery counts
  * - `add_webhook` — have the server post what happens to a channel or a system
@@ -11,6 +11,7 @@ import { apiDelete, apiGetList, apiPatch, apiPost, apiErrorResult } from '../api
 import { WEBHOOK_EVENTS, WEBHOOK_FORMATS, type Webhook } from '../server-types.js';
 import { jsonResult } from './result.js';
 import { defineTool, onServer, type Toolbox } from './define.js';
+import { PRODUCT } from '#core';
 
 /**
  * Put the webhook tools in a box.
@@ -22,7 +23,7 @@ export function registerWebhookTools(box: Toolbox): void {
     box,
     'list_webhooks',
     onServer('admin'),
-    'List the webhooks registered on the Recurrsive server: where each posts, what it is sent (in a sentence, and as ' +
+    `List the webhooks registered on the ${PRODUCT.name} server: where each posts, what it is sent (in a sentence, and as ` +
     'events, projects and severity), whether active, whether signed, deliveries, failures and how the latest went. Neither ' +
     'the secret nor the part of an address that would let anyone post there is returned.',
     {},
@@ -41,7 +42,7 @@ export function registerWebhookTools(box: Toolbox): void {
     box,
     'add_webhook',
     onServer('admin', 'writes', 'reaches out'),
-    'Have the Recurrsive server post what happens to an address: an incoming webhook of Slack, Microsoft Teams, Google ' +
+    `Have the ${PRODUCT.name} server post what happens to an address: an incoming webhook of Slack, Microsoft Teams, Google ` +
     'Chat or Discord, which gets messages about what somebody has something to do about, or a URL of your own, which gets ' +
     'every event as JSON. The address alone is enough. It is sent a test at once, and last_delivery says how that went. ' +
     'It must resolve to a public address.',
@@ -67,7 +68,7 @@ export function registerWebhookTools(box: Toolbox): void {
     box,
     'manage_webhook',
     onServer('admin', 'removes', 'reaches out'),
-    'Act on a webhook registered on the Recurrsive server: "test" sends it a test event now and reports the ' +
+    `Act on a webhook registered on the ${PRODUCT.name} server: "test" sends it a test event now and reports the ` +
     'delivery; "enable" and "disable" switch it on or off; "delete" removes it.',
     {
       webhook_id: z.string().min(1).describe('Webhook ID from list_webhooks, e.g. wh_000001'),

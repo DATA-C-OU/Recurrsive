@@ -5,9 +5,9 @@
  * nothing in them calls somebody or closes an issue.
  */
 
-import { CHECK_YOURSELF, placeName, sourceUrl, type Opportunity } from '@recurrsive/core';
-import { ruleOf, type OpportunityCase } from '@recurrsive/opportunities';
-import type { WrittenFix } from '@recurrsive/reasoning';
+import { PRODUCT, CHECK_YOURSELF, placeName, sourceUrl, type Opportunity } from '#core';
+import { ruleOf, type OpportunityCase } from '#opportunities';
+import type { WrittenFix } from '#reasoning';
 import type { GitHubRepository } from './connections/github.js';
 import type { IssueLink } from './connections/issues.js';
 import { asText, type ToOpen } from './connections/pull-requests.js';
@@ -38,7 +38,7 @@ export function pullRequestOf({ project, repository, opportunity, title, case: i
   const left = [...fix.leaves.map(asText), ...(check ? [`${CHECK_YOURSELF}: ${check}`] : [])];
   return {
     title: called,
-    branch: `recurrsive/${rule.split('.').at(-1)}-${its.finding_id.slice(0, 8)}`,
+    branch: `${PRODUCT.id}/${rule.split('.').at(-1)}-${its.finding_id.slice(0, 8)}`,
     message: `${called}\n\n${says}\n`,
     body: [
       says,
@@ -50,7 +50,7 @@ export function pullRequestOf({ project, repository, opportunity, title, case: i
       ...(issue ? ['', `Part of #${issue.number}.`] : []),
       '',
       '---',
-      `_Written by a language model (${fix.model}), proven by Recurrsive's rules and opened because a person pressed for it. ${link ? `[The opportunity in Recurrsive](${link}). ` : ''}Once it is merged, the next analysis says whether the fix landed._`,
+      `_Written by a language model (${fix.model}), proven by ${PRODUCT.name}'s rules and opened because a person pressed for it. ${link ? `[The opportunity in ${PRODUCT.name}](${link}). ` : ''}Once it is merged, the next analysis says whether the fix landed._`,
     ].join('\n'),
   };
 }

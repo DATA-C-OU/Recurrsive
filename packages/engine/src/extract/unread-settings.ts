@@ -16,7 +16,7 @@
 
 import { posix } from 'node:path';
 import { load } from 'js-yaml';
-import type { LockedPackageFact, PackageFact, UnreadSettingFact } from '@recurrsive/core';
+import type { LockedPackageFact, PackageFact, UnreadSettingFact } from '#core';
 import type { InventoryEntry } from '../inventory.js';
 import { isEnvExample } from './project.js';
 

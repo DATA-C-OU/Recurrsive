@@ -22,8 +22,8 @@ import type {
   RiskAssessment,
   Severity,
   ValidationPlan,
-} from '@recurrsive/core';
-import { addUnder, counted, estimated, FixStepSchema, stableId, nowISO, plural, type KnownName } from '@recurrsive/core';
+} from '#core';
+import { addUnder, counted, estimated, FixStepSchema, stableId, nowISO, plural, type KnownName } from '#core';
 import { SEVERITY_WEIGHT } from './ranking.js';
 
 const SEVERITY_ORDER: Severity[] = ['critical', 'high', 'medium', 'low', 'info'];

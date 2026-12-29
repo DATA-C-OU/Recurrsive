@@ -11,7 +11,7 @@
 
 import { useCallback, useSyncExternalStore } from 'react';
 
-const CHANGED = 'recurrsive-kept-changed';
+const CHANGED = 'kept-changed';
 
 function subscribe(listener: () => void): () => void {
   addEventListener(CHANGED, listener);
@@ -35,7 +35,7 @@ function read(key: string): string | null {
 
 /** One of `choices`, the first until the person chooses another. */
 export function useKept<T extends string>(name: string, choices: readonly [T, ...T[]]): [T, (choice: T) => void] {
-  const key = `recurrsive-${name}`;
+  const key = `kept-${name}`;
   const kept = useSyncExternalStore(subscribe, () => read(key), () => null);
   const choose = useCallback(
     (choice: T) => {

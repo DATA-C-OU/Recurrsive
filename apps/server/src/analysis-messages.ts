@@ -3,8 +3,8 @@
  * `analysis-job.ts`): the one contract both sides are typed by.
  */
 
-import type { AdvisoryFact, Entity, LockedPackageFact, ProjectFacts, Relationship, RuleFeedback } from '@recurrsive/core';
-import type { AnalysisRun, PipelineStage, ProductionSignals } from '@recurrsive/engine';
+import type { AdvisoryFact, Entity, LockedPackageFact, ProjectFacts, Relationship, RuleFeedback } from '#core';
+import type { AnalysisRun, PipelineStage, ProductionSignals } from '#engine';
 
 /** What an analysis is asked to do: only data, as a worker receives it. */
 export interface AnalysisRequest {

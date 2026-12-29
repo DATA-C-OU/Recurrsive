@@ -1,18 +1,19 @@
 /**
- * @module @recurrsive/cli/config
+ * @module cli/config
  *
- * How the command line asks the server: `@recurrsive/client`, under the name
+ * How the command line asks the server: `client`, under the name
  * its requests carry, and what a refusal means to somebody at a terminal.
  *
  * @packageDocumentation
  */
 
-import { ApiConnectionError, ApiError, apiOver, connectionFrom, plainRequest as plain, projectHere as here, streamFrom, type Asker } from '@recurrsive/client';
+import { ApiConnectionError, ApiError, apiOver, connectionFrom, plainRequest as plain, projectHere as here, streamFrom, type Asker } from '#client';
 import { dim } from './output/terminal.js';
+import { PRODUCT } from '#core';
 
-export { ApiConnectionError, ApiError, keepLogin, namedProject, resolveAuth, resolveServerUrl, savedLogin, userConfigPath, type Login } from '@recurrsive/client';
+export { ApiConnectionError, ApiError, keepLogin, namedProject, resolveAuth, resolveServerUrl, savedLogin, sourceSaid, userConfigPath, type Login } from '#client';
 
-const PROGRAM = 'recurrsive-cli';
+const PROGRAM = `${PRODUCT.id}-cli`;
 
 /** What a question may say for itself: another server, a token (null for none), another wait. */
 export type ApiOptions = Pick<Asker, 'server' | 'token' | 'timeoutMs'>;
@@ -42,16 +43,16 @@ export const plainRequest = <T>(address: string, body?: URLSearchParams | object
 export function describeApiError(err: unknown): string {
   if (err instanceof ApiConnectionError) {
     if (err.slow) return `${err.message}. It is reachable but slow, or busy; try again.`;
-    return `${err.message}. Is the server running? Set RECURRSIVE_API_URL, or sign in with \`recurrsive login <address>\`.`;
+    return `${err.message}. Is the server running? Set ${PRODUCT.setting('API_URL')}, or sign in with \`${PRODUCT.command} login <address>\`.`;
   }
   if (err instanceof ApiError) {
     const msg = (err.serverMessage || err.serverError || 'no details').replace(/\.+$/, '');
     if (err.serverCode === 'PROJECT_REQUIRED') {
-      return `${msg}. Name it with --project <slug> or RECURRSIVE_PROJECT (\`recurrsive projects list\` lists them).`;
+      return `${msg}. Name it with --project <slug> or ${PRODUCT.setting('PROJECT')} (\`${PRODUCT.command} projects list\` lists them).`;
     }
     switch (err.status) {
       case 401:
-        return `Not authenticated (HTTP 401): ${msg}. Run \`recurrsive login\` or set RECURRSIVE_API_KEY.`;
+        return `Not authenticated (HTTP 401): ${msg}. Run \`${PRODUCT.command} login\` or set ${PRODUCT.setting('API_KEY')}.`;
       case 403:
         return `Permission denied (HTTP 403): ${msg}.`;
       case 404:

@@ -15,6 +15,7 @@ const ctx = vi.hoisted(() => ({ dir: '' }));
 import { createServer } from '../index.js';
 import { signIn } from './helpers/sign-in.js';
 import { eventually } from './helpers/eventually.js';
+import { PRODUCT } from '#core';
 
 let app: FastifyInstance;
 const auth = { authorization: `Bearer ${(await signIn('admin', 'loop-admin')).token}` };
@@ -37,9 +38,9 @@ async function opportunities(): Promise<Array<{ id: string; status: string; tags
 }
 
 beforeAll(async () => {
-  ctx.dir = await mkdtemp(join(tmpdir(), 'recurrsive-loop-'));
+  ctx.dir = await mkdtemp(join(tmpdir(), 'loop-'));
   await cp(FIXTURE, ctx.dir, { recursive: true });
-  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
 });

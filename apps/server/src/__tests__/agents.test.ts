@@ -16,6 +16,7 @@ import { generateApiKey } from '../middleware/api-keys.js';
 import { updateUser } from '../middleware/users.js';
 import { store } from '../store.js';
 import { signIn } from './helpers/sign-in.js';
+import { PRODUCT } from '#core';
 
 const outbound = vi.hoisted(() => ({ answers: new Map<string, () => unknown>() }));
 vi.mock('../security/outbound.js', async (real) => ({
@@ -256,7 +257,7 @@ describe('what an agent gets in with', () => {
     const { access_token } = await access();
     const headers = { authorization: `Bearer ${access_token}` };
     expect((await app.inject({ method: 'GET', url: '/api/v1/projects', headers })).statusCode).toBe(401);
-    expect((await app.inject({ method: 'GET', url: '/api/v1/projects', headers: { ...headers, 'x-recurrsive-within': 'a guess' } })).statusCode).toBe(401);
+    expect((await app.inject({ method: 'GET', url: '/api/v1/projects', headers: { ...headers, [`x-${PRODUCT.id}-within`]: 'a guess' } })).statusCode).toBe(401);
     expect((await app.inject({ method: 'POST', url: '/api/v1/api-keys', headers, payload: { name: 'mine now' } })).statusCode).toBe(401);
     expect((await app.inject({ method: 'POST', url: '/mcp', headers, payload: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })).statusCode).toBe(200);
   });

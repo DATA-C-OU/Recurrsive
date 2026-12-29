@@ -15,6 +15,7 @@ const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fi
 import { createServer } from '../index.js';
 import { signIn } from './helpers/sign-in.js';
 import { eventually } from './helpers/eventually.js';
+import { PRODUCT } from '#core';
 
 let app: FastifyInstance;
 let root = '';
@@ -37,9 +38,9 @@ const runsOf = async (project: string): Promise<number> =>
   ((await app.inject({ method: 'GET', url: `/api/v1/analysis/history?project=${project}`, headers: auth })).json().data as unknown[]).length;
 
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'recurrsive-named-'));
+  root = await mkdtemp(join(tmpdir(), 'named-'));
   for (const name of ['first', 'second']) await cp(FIXTURE, join(root, name), { recursive: true });
-  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
 });

@@ -1,6 +1,6 @@
 /**
  * Fixes of a project's findings, written by the model and proven by the rules
- * (`writeFix` in @recurrsive/reasoning): asked for by a person, one case of an
+ * (`writeFix` in reasoning): asked for by a person, one case of an
  * opportunity at a time, and made after the answer. The project's files are
  * fetched as they were at the commit analyzed, in a directory of this fix's
  * own; the model is shown the case's files and writes; and the rules are
@@ -14,11 +14,11 @@
 
 import { copyFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { exampleFor } from '@recurrsive/analyzers';
-import { createLogger, generateId, nowISO, type Opportunity } from '@recurrsive/core';
-import { Checkout, whereTheyMeet, type Proof } from '@recurrsive/engine';
-import { isClosed, ruleOf, type OpportunityCase, type OpportunityCases } from '@recurrsive/opportunities';
-import { llmFromEnvironment, TokenBudgetSpentError, whyNoFix, whyNoFixOf, withTokenBudget, writeFix, type FixStage, type LLMAdapter, type Looked, type WrittenFix } from '@recurrsive/reasoning';
+import { exampleFor } from '#analyzers';
+import { PRODUCT, createLogger, generateId, nowISO, type Opportunity } from '#core';
+import { Checkout, whereTheyMeet, type Proof } from '#engine';
+import { isClosed, ruleOf, type OpportunityCase, type OpportunityCases } from '#opportunities';
+import { llmFromEnvironment, TokenBudgetSpentError, whyNoFix, whyNoFixOf, withTokenBudget, writeFix, type FixStage, type LLMAdapter, type Looked, type WrittenFix } from '#reasoning';
 import { inBackground } from './background.js';
 import { filesAt, removeClone } from './checkout.js';
 import { disclosedPrivately, gitHubRepositoryOf, lookAt } from './connections/github.js';
@@ -149,7 +149,7 @@ function refusalOf(project: ProjectRecord | null, commit: string | null | undefi
   if (its) return { why: its, code: 'NOT_WRITTEN' };
   if (!project || !commit) return { why: 'The project was analyzed without a commit, and a fix is proven on the files of one.', code: 'NOT_WRITTEN' };
   if (project.modelReads === false) return { why: `No model may read ${project.name}: its settings say so.`, code: 'NOT_FOR_MODELS' };
-  if (!hasModel) return { why: 'No model is configured on this server (RECURRSIVE_LLM_API_KEY).', code: 'NO_MODEL' };
+  if (!hasModel) return { why: `No model is configured on this server (${PRODUCT.setting('LLM_API_KEY')}).`, code: 'NO_MODEL' };
   return null;
 }
 
@@ -296,7 +296,7 @@ export async function openFix({ project, state, opportunity, its, finding, perso
   if (kept.pullRequest) return { asked: asRead(kept, commit), isNew: false };
   const { fix } = kept;
   if (!fix?.proven) throw new HttpError(409, 'Only a fix the rules proved is opened as a pull request.', 'NOT_PROVEN');
-  if (!fix.applies) throw new HttpError(409, 'A credential stands in the lines it changes, and what is kept of them is redacted: make this change by hand, or with `recurrsive fix` in your clone.', 'REDACTED');
+  if (!fix.applies) throw new HttpError(409, `A credential stands in the lines it changes, and what is kept of them is redacted: make this change by hand, or with \`${PRODUCT.command} fix\` in your clone.`, 'REDACTED');
   const here = await pullRequestsHere(project, opportunity);
   const repository = gitHubRepositoryOf(project.repository);
   if (!here || !repository) throw new HttpError(409, `${project.name} is not a repository on a GitHub host.`, 'NOT_ON_GITHUB');

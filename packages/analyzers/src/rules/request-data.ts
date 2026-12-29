@@ -14,8 +14,8 @@
  * data gets there and nothing is guessed; no report says nothing.
  */
 
-import { addUnder, holdsTypes, isItem, leftAfterReading, plural, routeName, stepAt } from '@recurrsive/core';
-import type { ArgumentPlace, CarriedValue, DangerousCallFact, EndpointFact, FactLocation, HandedOnFact, OutboundCallFact, ProjectFacts, Severity, WayStep } from '@recurrsive/core';
+import { addUnder, holdsTypes, isItem, leftAfterReading, plural, routeName, stepAt } from '#core';
+import type { ArgumentPlace, CarriedValue, DangerousCallFact, EndpointFact, FactLocation, HandedOnFact, OutboundCallFact, ProjectFacts, Severity, WayStep } from '#core';
 import { ClassFields } from './class-fields.js';
 import type { OfClass } from './class-fields.js';
 import type { FactIndex } from './framework.js';

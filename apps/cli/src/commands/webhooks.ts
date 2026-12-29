@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/cli/commands/webhooks
+ * @module cli/commands/webhooks
  *
- * `recurrsive webhooks`: where the server sends what happens, a channel in
+ * `webhooks`: where the server sends what happens, a channel in
  * Slack, Microsoft Teams, Google Chat or Discord, or a system of your own.
  *
  * Server endpoints (all of them an admin's):
@@ -17,7 +17,7 @@
  * @packageDocumentation
  */
 
-import { plural } from '@recurrsive/core';
+import { PRODUCT, plural } from '#core';
 import type { Command } from 'commander';
 import { apiGet, apiPost, apiPatch, apiDelete } from '../config.js';
 import { reportApiError } from '../api-errors.js';
@@ -125,7 +125,7 @@ export function registerWebhooksCommand(program: Command): void {
       }
       header('Webhooks');
       if (list.length === 0) {
-        info('None yet. `recurrsive webhooks add <address>` adds one: the address is enough.');
+        info(`None yet. \`${PRODUCT.command} webhooks add <address>\` adds one: the address is enough.`);
         return;
       }
       for (const hook of list) {

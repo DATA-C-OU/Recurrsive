@@ -36,6 +36,8 @@ COPY apps/website/ ./apps/website/
 # the app's imports)
 COPY packages/brand/ ./packages/brand/
 COPY packages/pages/ ./packages/pages/
+# What the product is called: one file, which imports nothing
+COPY packages/core/src/product.ts ./packages/core/src/product.ts
 
 WORKDIR /app/apps/website
 

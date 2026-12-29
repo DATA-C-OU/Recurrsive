@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/core/types/facts
+ * @module core/types/facts
  *
  * The fact contract: everything the extraction stage knows about a project,
  * in typed form. Analyzers read facts, never untyped entity properties, so a
@@ -41,7 +41,7 @@ export type FileRole =
   | 'asset';
 
 /**
- * What a file is written in: a programming language Recurrsive has an id for,
+ * What a file is written in: a programming language the product has an id for,
  * or another kind of text. Code in any other language is told by that
  * language's name (`OCaml`), or by the extension several share (`.m`).
  */
@@ -66,7 +66,7 @@ export interface FileFact {
   /** SHA-256 of the content (hex), for incremental analysis. */
   hash: string;
   /**
-   * Its code was read: it is the project's own, in a language Recurrsive
+   * Its code was read: it is the project's own, in a language the product
    * parses and within the size a file is parsed at, so the facts the rules
    * that read code check were extracted from it. Absent on every other file:
    * what such a rule does not report there, it did not look for.
@@ -283,6 +283,8 @@ export type ImportKind = 'relative' | 'package' | 'builtin' | 'workspace';
 export interface ImportFact {
   file: string;
   specifier: string;
+  /** What the specifier stands for, where the project gives a package a name of its own (a manifest's `imports`: `#db` for `@shop/database`): the package, with the path in it. */
+  leadsTo?: string;
   kind: ImportKind;
   /** npm/PyPI package name for `package`/`workspace` imports (e.g. `@scope/pkg`). */
   packageName?: string;
@@ -1107,9 +1109,9 @@ export interface ProjectStats {
 
 /**
  * A finding the team accepted on purpose, written in the repository: an
- * inline `recurrsive-ignore <rule-id> -- <reason>` comment (it covers its own
+ * inline the ignore marker <rule-id> -- <reason>` comment (it covers its own
  * line when code precedes it, else the next line of code) or a line of
- * `.recurrsiveignore` (`<rule-id> <path pattern> -- <reason>`, patterns in
+ * the ignore file (`<rule-id> <path pattern> -- <reason>`, patterns in
  * gitignore syntax). A reason is required.
  */
 export interface SuppressionFact {
@@ -1310,7 +1312,7 @@ export interface ProjectFacts {
    * name a bundler's plugin gives to what a package holds.
    */
   packagesNamed?: PackageNamedFact[];
-  /** Findings accepted on purpose in the repository (comments and `.recurrsiveignore`). */
+  /** Findings accepted on purpose in the repository (comments and the ignore file). */
   suppressions: SuppressionFact[];
   invalidSuppressions: InvalidSuppressionFact[];
   languages: Record<string, number>;

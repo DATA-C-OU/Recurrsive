@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { fullCoverage } from '@recurrsive/engine';
-import type { Outcome } from '@recurrsive/opportunities';
+import { fullCoverage } from '#engine';
+import type { Outcome } from '#opportunities';
 import { buildTimeline } from '../timeline.js';
 import type { FailedRun, SuccessfulRun } from '../state.js';
 

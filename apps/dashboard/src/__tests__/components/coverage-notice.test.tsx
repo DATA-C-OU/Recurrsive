@@ -8,6 +8,7 @@ import { render, screen } from '@testing-library/react';
 import { CoverageNotice, DimensionScore } from '../../components/coverage-notice';
 import { goTo } from '../navigation';
 import type { Coverage } from '@/lib/api';
+import { PRODUCT } from '@/lib/product';
 
 const base: Coverage = { recorded: true, complete: true, conclusive: true, rules: { run: 40, total: 40 }, failed: [], not_run: [], disabled_rules: [], evidence_skipped: [], asked: [], summary: 'All 40 rules ran.' };
 
@@ -62,7 +63,7 @@ describe('CoverageNotice', () => {
   });
 
   it('says a reason many rules share once, naming a few of them and counting the rest', () => {
-    const reason = 'none of the 2 source files was read (Go 1, Java 1; Recurrsive reads TypeScript, JavaScript, Python and Go, and the script of Vue, Svelte and Astro components)';
+    const reason = `none of the 2 source files was read (Go 1, Java 1; ${PRODUCT.name} reads TypeScript, JavaScript, Python and Go, and the script of Vue, Svelte and Astro components)`;
     const rules = Array.from({ length: 37 }, (_, i) => `security.rule-${String(i).padStart(2, '0')}`);
     render(<CoverageNotice coverage={{
       ...base, complete: false, conclusive: false, rules: { run: 14, total: 51 },
@@ -76,7 +77,7 @@ describe('CoverageNotice', () => {
   });
 
   it('says the numbers are of the source that was read when every rule ran over part of it', () => {
-    const summary = 'All 51 rules ran; 3 of 5 source files were not read by the rules that read code (Java 1, Rust 1, Vue 1; Recurrsive reads TypeScript, JavaScript, Python and Go, and the script of Vue, Svelte and Astro components).';
+    const summary = `All 51 rules ran; 3 of 5 source files were not read by the rules that read code (Java 1, Rust 1, Vue 1; ${PRODUCT.name} reads TypeScript, JavaScript, Python and Go, and the script of Vue, Svelte and Astro components).`;
     render(<CoverageNotice coverage={{ ...base, complete: false, rules: { run: 51, total: 51 }, code: { files: 5, read: 2, unread: { go: 1, java: 1, vue: 1 } }, summary }} />);
     expect(screen.getByRole('status')).toHaveTextContent(`3 of 5 source files were not read: the numbers here are of the others.What this leaves out${summary}`);
   });

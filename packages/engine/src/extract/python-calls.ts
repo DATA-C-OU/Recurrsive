@@ -4,8 +4,8 @@
  * are resolved.
  */
 
-import { COMMON_METHODS_PYTHON } from '@recurrsive/core';
-import type { CallFact, CarriedValue, FactLocation, HandedOnFact, ImportFact, SymbolFact } from '@recurrsive/core';
+import { COMMON_METHODS_PYTHON } from '#core';
+import type { CallFact, CarriedValue, FactLocation, HandedOnFact, ImportFact, SymbolFact } from '#core';
 import { callsWorthResolving } from './ts-calls.js';
 import { runsOnce } from './python-blocking.js';
 import { argumentsOf, chainOf, unwrapped } from './python-syntax.js';

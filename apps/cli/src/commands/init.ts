@@ -1,11 +1,11 @@
 /**
- * @module @recurrsive/cli/commands/init
+ * @module cli/commands/init
  *
- * `recurrsive init` — Initialize Recurrsive in a project directory.
+ * `init` — Initialize the product in a project directory.
  *
  * Reads the directory with the same inventory an analysis takes and says
  * what it will check (the code per language, and when there is none),
- * creates the `.recurrsive/` data directory and `config.json`, and prints
+ * creates the results folder data directory and `config.json`, and prints
  * the next steps.
  *
  * @packageDocumentation
@@ -15,9 +15,9 @@ import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { Command } from 'commander';
-import { languageName, parsedLanguageNames, plural, RecurrsiveConfigSchema, type Language, type RecurrsiveConfig, inTextOrder } from '@recurrsive/core';
-import { codeRead, unknownKinds, unreadByLanguage, type CodeRead } from '@recurrsive/analyzers';
-import { inventory, isCheckedCode } from '@recurrsive/engine';
+import { PRODUCT, languageName, parsedLanguageNames, plural, ProjectConfigSchema, type Language, type ProjectConfig, inTextOrder } from '#core';
+import { codeRead, unknownKinds, unreadByLanguage, type CodeRead } from '#analyzers';
+import { inventory, isCheckedCode } from '#engine';
 import { projectNameAt } from '../config/loader.js';
 import { keepResultsOutOfGit } from '../local/analysis-output.js';
 import { projectDirProblem } from '../local/project-dir.js';
@@ -38,7 +38,7 @@ import {
 // What an analysis will read here
 // ---------------------------------------------------------------------------
 
-/** What `recurrsive analyze` will read in a directory, from the same inventory the analysis takes. */
+/** What `analyze` will read in a directory, from the same inventory the analysis takes. */
 export interface ProjectSurvey {
   name: string;
   files: number;
@@ -70,27 +70,27 @@ function printSurvey(survey: ProjectSurvey): void {
   }
   console.log('');
   if (survey.checked.length === 0) {
-    warning(`No code that Recurrsive reads was found here (it reads ${parsedLanguageNames()}): the rules that read code will not run, and an analysis will say so. ` +
+    warning(`No code that ${PRODUCT.name} reads was found here (it reads ${parsedLanguageNames()}): the rules that read code will not run, and an analysis will say so. ` +
       'Manifests, lockfiles, CI, containers, docs, the git history and credentials written in any file are still read.');
   }
   const notRead = survey.code.files - survey.code.read;
   if (notRead > 0) {
-    info(`${plural(notRead, 'source file')} will not be read by the rules that read code (${unreadByLanguage(survey.code.unread)}): Recurrsive reads ${parsedLanguageNames()}.`);
+    info(`${plural(notRead, 'source file')} will not be read by the rules that read code (${unreadByLanguage(survey.code.unread)}): ${PRODUCT.name} reads ${parsedLanguageNames()}.`);
   }
   const unknown = unknownKinds(survey.code);
-  if (unknown) info(`Of what Recurrsive finds here, ${unknown}: if they are code, none of it will be judged.`);
+  if (unknown) info(`Of what ${PRODUCT.name} finds here, ${unknown}: if they are code, none of it will be judged.`);
 }
 
 /**
  * The configuration `init` writes: the project's name and every analyzer
  * enabled; everything else is the defaults the loader fills in.
  */
-function buildConfig(name: string): RecurrsiveConfig {
-  return RecurrsiveConfigSchema.parse({
+function buildConfig(name: string): ProjectConfig {
+  return ProjectConfigSchema.parse({
     version: '1',
     project: { name },
     analyzers: { enabled: ['*'], disabled: [] },
-    output: { format: 'markdown', directory: '.recurrsive' },
+    output: { format: 'markdown', directory: PRODUCT.folder },
   });
 }
 
@@ -106,13 +106,13 @@ function buildConfig(name: string): RecurrsiveConfig {
 export function registerInitCommand(program: Command): void {
   program
     .command('init')
-    .description('Initialize Recurrsive in a project')
+    .description(`Initialize ${PRODUCT.name} in a project`)
     .argument('[path]', 'Path to the project root', '.')
     .option('-f, --force', 'Overwrite existing configuration')
     .action(async (pathArg: string, opts: { force?: boolean }) => {
       const projectDir = resolve(pathArg);
-      const recurrsiveDir = join(projectDir, '.recurrsive');
-      const configPath = join(recurrsiveDir, 'config.json');
+      const folder = join(projectDir, PRODUCT.folder);
+      const configPath = join(folder, 'config.json');
 
       banner();
       const pathProblem = projectDirProblem(projectDir);
@@ -125,7 +125,7 @@ export function registerInitCommand(program: Command): void {
       // Check for existing config
       if (existsSync(configPath) && !opts.force) {
         warning(
-          `Recurrsive is already initialized in ${cyan(projectDir)}`,
+          `${PRODUCT.name} is already initialized in ${cyan(projectDir)}`,
         );
         info(`Use ${bold('--force')} to reinitialize.`);
         return;
@@ -135,39 +135,39 @@ export function registerInitCommand(program: Command): void {
       const survey = await surveyProject(projectDir);
       printSurvey(survey);
 
-      // Create .recurrsive directory
-      await mkdir(recurrsiveDir, { recursive: true });
-      await mkdir(join(recurrsiveDir, 'reports'), { recursive: true });
+      // Create <folder> directory
+      await mkdir(folder, { recursive: true });
+      await mkdir(join(folder, 'reports'), { recursive: true });
 
       // Generate and write config
       const config = buildConfig(survey.name);
       await writeFile(configPath, JSON.stringify(config, null, 2) + '\n', 'utf-8');
       success(`Created ${dim(configPath)}`);
 
-      const gitignorePath = await keepResultsOutOfGit(recurrsiveDir);
+      const gitignorePath = await keepResultsOutOfGit(folder);
       if (gitignorePath) success(`Created ${dim(gitignorePath)}`);
 
       // Print next steps
       header('Next Steps');
 
       console.log(`  ${green('1.')} Run your first analysis:`);
-      console.log(`     ${bold(cyan('recurrsive analyze'))}`);
+      console.log(`     ${bold(cyan(`${PRODUCT.command} analyze`))}`);
       console.log('');
       console.log(`  ${green('2.')} View discovered opportunities:`);
-      console.log(`     ${bold(cyan('recurrsive opportunities'))}`);
+      console.log(`     ${bold(cyan(`${PRODUCT.command} opportunities`))}`);
       console.log('');
       console.log(`  ${green('3.')} Check project health:`);
-      console.log(`     ${bold(cyan('recurrsive health'))}`);
+      console.log(`     ${bold(cyan(`${PRODUCT.command} health`))}`);
       console.log('');
       console.log(`  ${green('4.')} Explore the knowledge graph:`);
-      console.log(`     ${bold(cyan('recurrsive graph --stats'))}`);
+      console.log(`     ${bold(cyan(`${PRODUCT.command} graph --stats`))}`);
       console.log('');
       console.log(
-        dim('  Edit .recurrsive/config.json to choose the analyzers, the output directory and the gate\'s thresholds (gate). ') +
+        dim(`  Edit ${PRODUCT.folder}/config.json to choose the analyzers, the output directory and the gate's thresholds (gate). `) +
           dim('Commit it: the project\'s gate is read from the repository wherever it is analyzed.'),
       );
       console.log('');
 
-      success('Recurrsive initialized successfully! 🚀');
+      success(`${PRODUCT.name} initialized successfully! 🚀`);
     });
 }

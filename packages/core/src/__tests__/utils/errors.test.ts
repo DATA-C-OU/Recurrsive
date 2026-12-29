@@ -1,64 +1,64 @@
 import { describe, it, expect } from 'vitest';
 import {
-  RecurrsiveError,
+  ProductError,
   ReasoningError,
   GraphError,
   ConfigError,
 } from '../../utils/errors.js';
 
 // ---------------------------------------------------------------------------
-// RecurrsiveError (base class)
+// ProductError (base class)
 // ---------------------------------------------------------------------------
-describe('RecurrsiveError', () => {
+describe('ProductError', () => {
   it('constructs with message and code', () => {
-    const err = new RecurrsiveError('Something failed', 'UNKNOWN');
+    const err = new ProductError('Something failed', 'UNKNOWN');
     expect(err.message).toBe('Something failed');
     expect(err.code).toBe('UNKNOWN');
   });
 
   it('is an instance of Error', () => {
-    const err = new RecurrsiveError('fail', 'ERR');
+    const err = new ProductError('fail', 'ERR');
     expect(err).toBeInstanceOf(Error);
   });
 
-  it('is an instance of RecurrsiveError', () => {
-    const err = new RecurrsiveError('fail', 'ERR');
-    expect(err).toBeInstanceOf(RecurrsiveError);
+  it('is an instance of ProductError', () => {
+    const err = new ProductError('fail', 'ERR');
+    expect(err).toBeInstanceOf(ProductError);
   });
 
-  it('has name set to "RecurrsiveError"', () => {
-    const err = new RecurrsiveError('fail', 'ERR');
-    expect(err.name).toBe('RecurrsiveError');
+  it('has name set to "ProductError"', () => {
+    const err = new ProductError('fail', 'ERR');
+    expect(err.name).toBe('ProductError');
   });
 
   it('has a stack trace', () => {
-    const err = new RecurrsiveError('fail', 'ERR');
+    const err = new ProductError('fail', 'ERR');
     expect(err.stack).toBeDefined();
     expect(typeof err.stack).toBe('string');
   });
 
   it('supports cause chaining with an Error', () => {
     const cause = new Error('root cause');
-    const err = new RecurrsiveError('wrapper', 'WRAP', cause);
+    const err = new ProductError('wrapper', 'WRAP', cause);
     expect(err.cause).toBe(cause);
   });
 
   it('supports cause chaining with a non-Error value', () => {
-    const err = new RecurrsiveError('wrapper', 'WRAP', 'string cause');
+    const err = new ProductError('wrapper', 'WRAP', 'string cause');
     expect(err.cause).toBe('string cause');
   });
 
   it('has undefined cause when not provided', () => {
-    const err = new RecurrsiveError('no cause', 'NC');
+    const err = new ProductError('no cause', 'NC');
     expect(err.cause).toBeUndefined();
   });
 
   describe('toJSON', () => {
     it('serializes to a plain object with expected keys', () => {
-      const err = new RecurrsiveError('fail', 'CODE');
+      const err = new ProductError('fail', 'CODE');
       const json = err.toJSON();
 
-      expect(json).toHaveProperty('name', 'RecurrsiveError');
+      expect(json).toHaveProperty('name', 'ProductError');
       expect(json).toHaveProperty('code', 'CODE');
       expect(json).toHaveProperty('message', 'fail');
       expect(json).toHaveProperty('stack');
@@ -66,7 +66,7 @@ describe('RecurrsiveError', () => {
 
     it('serializes Error cause with name, message, stack', () => {
       const cause = new TypeError('type fail');
-      const err = new RecurrsiveError('wrap', 'W', cause);
+      const err = new ProductError('wrap', 'W', cause);
       const json = err.toJSON();
 
       expect(json['cause']).toEqual(
@@ -79,13 +79,13 @@ describe('RecurrsiveError', () => {
     });
 
     it('serializes non-Error cause as-is', () => {
-      const err = new RecurrsiveError('wrap', 'W', { detail: 42 });
+      const err = new ProductError('wrap', 'W', { detail: 42 });
       const json = err.toJSON();
       expect(json['cause']).toEqual({ detail: 42 });
     });
 
     it('has undefined cause in JSON when no cause', () => {
-      const err = new RecurrsiveError('no cause', 'NC');
+      const err = new ProductError('no cause', 'NC');
       expect(err.toJSON()['cause']).toBeUndefined();
     });
   });
@@ -106,10 +106,10 @@ describe('ReasoningError', () => {
     expect(err.name).toBe('ReasoningError');
   });
 
-  it('is instanceof ReasoningError, RecurrsiveError, and Error', () => {
+  it('is instanceof ReasoningError, ProductError, and Error', () => {
     const err = new ReasoningError('fail', 'ERR');
     expect(err).toBeInstanceOf(ReasoningError);
-    expect(err).toBeInstanceOf(RecurrsiveError);
+    expect(err).toBeInstanceOf(ProductError);
     expect(err).toBeInstanceOf(Error);
   });
 
@@ -142,10 +142,10 @@ describe('GraphError', () => {
     expect(err.name).toBe('GraphError');
   });
 
-  it('is instanceof GraphError, RecurrsiveError, and Error', () => {
+  it('is instanceof GraphError, ProductError, and Error', () => {
     const err = new GraphError('fail', 'ERR');
     expect(err).toBeInstanceOf(GraphError);
-    expect(err).toBeInstanceOf(RecurrsiveError);
+    expect(err).toBeInstanceOf(ProductError);
     expect(err).toBeInstanceOf(Error);
   });
 
@@ -178,10 +178,10 @@ describe('ConfigError', () => {
     expect(err.name).toBe('ConfigError');
   });
 
-  it('is instanceof ConfigError, RecurrsiveError, and Error', () => {
+  it('is instanceof ConfigError, ProductError, and Error', () => {
     const err = new ConfigError('fail', 'ERR');
     expect(err).toBeInstanceOf(ConfigError);
-    expect(err).toBeInstanceOf(RecurrsiveError);
+    expect(err).toBeInstanceOf(ProductError);
     expect(err).toBeInstanceOf(Error);
   });
 
@@ -203,7 +203,7 @@ describe('ConfigError', () => {
 // Cross-cutting: hierarchy checks
 // ---------------------------------------------------------------------------
 describe('Error hierarchy cross-checks', () => {
-  it('all subclasses are instances of RecurrsiveError', () => {
+  it('all subclasses are instances of ProductError', () => {
     const errors = [
       new ReasoningError('m', 'c'),
       new GraphError('m', 'c'),
@@ -211,7 +211,7 @@ describe('Error hierarchy cross-checks', () => {
     ];
 
     for (const err of errors) {
-      expect(err).toBeInstanceOf(RecurrsiveError);
+      expect(err).toBeInstanceOf(ProductError);
       expect(err).toBeInstanceOf(Error);
     }
   });
@@ -221,12 +221,12 @@ describe('Error hierarchy cross-checks', () => {
     expect(err).not.toBeInstanceOf(GraphError);
   });
 
-  it('can be caught by catching RecurrsiveError', () => {
+  it('can be caught by catching ProductError', () => {
     let caught = false;
     try {
       throw new GraphError('test', 'TEST');
     } catch (e) {
-      if (e instanceof RecurrsiveError) {
+      if (e instanceof ProductError) {
         caught = true;
       }
     }

@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/cli/commands/change
+ * @module cli/commands/change
  *
- * `recurrsive change`: what the working tree's change does, before it lands.
+ * `change`: what the working tree's change does, before it lands.
  *
  * The base (a branch, tag or commit; by default where HEAD leaves the
  * default branch) and the working tree are analyzed by the same rules, and
@@ -18,9 +18,9 @@
 
 import { join, resolve } from 'node:path';
 import type { Command } from 'commander';
-import { CHECK_YOURSELF, namesOf, SeveritySchema, type Severity } from '@recurrsive/core';
-import { changeMarkdown } from '@recurrsive/presentation';
-import { analyzeChange, changeLine, headDescription, leadsNowhereLine, notJudgedLine, sidesKeptIn, toCheckYourself, userFactCacheFile, withFailOn, type ChangeReport, type FindingChange } from '@recurrsive/engine';
+import { CHECK_YOURSELF, namesOf, SeveritySchema, type Severity } from '#core';
+import { changeMarkdown } from '#presentation';
+import { analyzeChange, changeLine, headDescription, leadsNowhereLine, notJudgedLine, sidesKeptIn, toCheckYourself, userFactCacheFile, withFailOn, type ChangeReport, type FindingChange } from '#engine';
 import { gateOf, loadConfig } from '../config/loader.js';
 import { outputDirOf } from '../local/analysis-output.js';
 import { projectDirProblem } from '../local/project-dir.js';

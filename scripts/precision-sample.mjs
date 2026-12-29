@@ -14,7 +14,7 @@
  * scripts/precision.mjs then reports them as they were when labeled, which
  * later corrections to the rules do not change.
  *
- * Needs git and the network to fetch; run `pnpm --filter @recurrsive/engine build` first.
+ * Needs git and the network to fetch; run `pnpm --filter engine build` first.
  */
 
 import { writeFileSync } from 'node:fs';
@@ -36,7 +36,7 @@ if (!Number.isInteger(perRule) || perRule < 1) {
   console.error('--per-rule takes a whole number of at least 1.');
   process.exit(2);
 }
-const cache = resolve(flag('--cache') ?? join(tmpdir(), 'recurrsive-precision'));
+const cache = resolve(flag('--cache') ?? join(tmpdir(), 'precision'));
 const out = flag('--out');
 
 const { analyzeProject } = await import(join(ROOT, 'packages/engine/dist/index.js'));

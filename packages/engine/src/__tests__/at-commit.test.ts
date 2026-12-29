@@ -10,7 +10,7 @@ let repo: string;
 const git = (...args: string[]): string => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { encoding: 'utf8' }).trim();
 
 beforeAll(() => {
-  work = mkdtempSync(join(tmpdir(), 'recurrsive-at-commit-'));
+  work = mkdtempSync(join(tmpdir(), 'at-commit-'));
   repo = join(work, 'repo');
   mkdirSync(join(repo, 'app'), { recursive: true });
   git('init', '--quiet');

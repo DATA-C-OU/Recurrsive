@@ -8,8 +8,8 @@ import * as path from 'node:path';
 import { execFile } from 'node:child_process';
 import { access, lstat, mkdir, readdir, rm } from 'node:fs/promises';
 import { promisify } from 'node:util';
-import { createLogger, HISTORY_DEFAULTS, plural, counted } from '@recurrsive/core';
-import { FETCH_VERSIONS, git, gitLine, versionsToFetch } from '@recurrsive/engine';
+import { PRODUCT, createLogger, HISTORY_DEFAULTS, plural, counted } from '#core';
+import { FETCH_VERSIONS, git, gitLine, versionsToFetch } from '#engine';
 import { limit } from './config/limits.js';
 import { explainCloneFailure, gitAuthEnv } from './git-credentials.js';
 import { analysedPathOf, gitUrlProblem, isGitUrl } from './project-records.js';
@@ -133,7 +133,7 @@ export async function assertFetchable(gitUrl: string, branch: string | null): Pr
  * history needs, and fetches no file but the checkout's. The few older
  * versions the analysis compares are fetched after it ({@link fetchOlderVersions}).
  * Returns the local path where the repo was cloned. A checkout larger than
- * RECURRSIVE_MAX_REPOSITORY_FILES files or RECURRSIVE_MAX_REPOSITORY_MB
+ * MAX_REPOSITORY_FILES files or MAX_REPOSITORY_MB
  * megabytes (without .git) is removed and refused ({@link RepositoryTooLargeError}).
  */
 export async function cloneRepository(gitUrl: string, branch: string | null = null): Promise<string> {
@@ -190,8 +190,8 @@ async function refuseTooLarge(cloneDir: string, gitUrl: string): Promise<void> {
   if (size.files > maxFiles || size.bytes > maxMb * 1024 * 1024) {
     await rm(cloneDir, { recursive: true, force: true }).catch(() => undefined);
     const over = size.files > maxFiles
-      ? `more than ${plural(maxFiles, 'file')} (without .git), the most this server analyzes (RECURRSIVE_MAX_REPOSITORY_FILES)`
-      : `more than ${counted(maxMb)} MB of files (without .git), the most this server analyzes (RECURRSIVE_MAX_REPOSITORY_MB)`;
+      ? `more than ${plural(maxFiles, 'file')} (without .git), the most this server analyzes (${PRODUCT.setting('MAX_REPOSITORY_FILES')})`
+      : `more than ${counted(maxMb)} MB of files (without .git), the most this server analyzes (${PRODUCT.setting('MAX_REPOSITORY_MB')})`;
     logger.warn(`Clone of ${gitUrl} removed: ${over}`);
     throw new RepositoryTooLargeError(`The repository has ${over}. Its clone was removed; an operator can raise the limit.`);
   }
@@ -257,7 +257,7 @@ async function fetchOlderVersions(cloneDir: string, authEnv: Record<string, stri
   }
 }
 
-/** A clone larger than the server analyzes (RECURRSIVE_MAX_REPOSITORY_FILES, RECURRSIVE_MAX_REPOSITORY_MB). */
+/** A clone larger than the server analyzes (MAX_REPOSITORY_FILES, MAX_REPOSITORY_MB). */
 export class RepositoryTooLargeError extends Error {
   constructor(message: string) {
     super(message);

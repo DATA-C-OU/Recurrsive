@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/mcp/tools/governance
+ * @module mcp/tools/governance
  *
  * MCP tool definitions for the gate. Local: they work on the analysis run
  * in this process by `analyze_here`.
@@ -13,10 +13,11 @@
 
 import * as path from 'node:path';
 import { z } from 'zod';
-import { analyzeChange, describeGateRules, describeGateVerdict, userFactCacheFile, type SideAnalysis } from '@recurrsive/engine';
+import { analyzeChange, describeGateRules, describeGateVerdict, userFactCacheFile, type SideAnalysis } from '#engine';
 import { state } from '../state.js';
-import { defineTool, errorResult, jsonResult, onThisMachine, type Toolbox } from '@recurrsive/tools';
+import { defineTool, errorResult, jsonResult, onThisMachine, type Toolbox } from '#tools';
 import { fromAnalysis, notAnalyzed } from './result.js';
+import { PRODUCT } from '#core';
 
 // ---------------------------------------------------------------------------
 // Tool Registration
@@ -38,7 +39,7 @@ export function registerGovernanceTools(box: Toolbox): void {
     'and `sections` holds every opportunity that asks something, each once, in the first section it fits: came back after a verified fix, ' +
     'fails the gate, needs a decision, accepted, waiting for an analysis; then what is for information, what the latest analysis found fixed, and what is gone ' +
     'without anything showing a fix. Each item says why it stands there, what it asks for (`action`: decide, fix or analyze) and the first ' +
-    'place it was found in. Read the code of one with get_opportunity_here. The same answer as `recurrsive next` and the dashboard\'s Overview.',
+    `place it was found in. Read the code of one with get_opportunity_here. The same answer as \`${PRODUCT.command} next\` and the dashboard's Overview.`,
     {},
     fromAnalysis(() => jsonResult(state.inbox())),
   );
@@ -49,11 +50,11 @@ export function registerGovernanceTools(box: Toolbox): void {
     box,
     'check_gate_here',
     onThisMachine(),
-    'Whether the analyzed project passes its gate as it stands: the verdict `recurrsive analyze --gate` exits with. ' +
+    `Whether the analyzed project passes its gate as it stands: the verdict \`${PRODUCT.command} analyze --gate\` exits with. ` +
     'An open opportunity at or above the failing threshold fails it, one at or above the warning threshold warns; ' +
-    'the thresholds are the project\'s own (gate in its .recurrsive/config.json) or the defaults (fail on high, warn on medium). ' +
+    `the thresholds are the project's own (gate in its ${PRODUCT.folder}/config.json) or the defaults (fail on high, warn on medium). ` +
     'Lists what fails it and what warns, each with what judged it. A fix the next analysis checks clears it, or a suppression written in the repository with its reason; ' +
-    'a decision `recurrsive opportunities` recorded in the project\'s directory counts here as it does for `recurrsive gate`.',
+    `a decision \`${PRODUCT.command} opportunities\` recorded in the project's directory counts here as it does for \`${PRODUCT.command} gate\`.`,
     {},
     fromAnalysis(() => {
       const verdict = state.gateVerdict();
@@ -70,7 +71,7 @@ export function registerGovernanceTools(box: Toolbox): void {
     'check_change_here',
     onThisMachine(),
     'What the working tree\'s change does against its base, before it lands: the findings it introduces (a new one, more places of one, or a place made more severe, such as a new route into an old command; each judged by the project\'s gate: ' +
-    'fails or warns, with the code at the places the change wrote or leads a request to, and how to fix it), fixes and suppresses, as `recurrsive change` says it. Ask it after editing code to learn whether the edit fixed ' +
+    `fails or warns, with the code at the places the change wrote or leads a request to, and how to fix it), fixes and suppresses, as \`${PRODUCT.command} change\` says it. Ask it after editing code to learn whether the edit fixed ` +
     'what it meant to and introduced nothing the gate fails on; the verdict is "pass" or "fail". The base is a branch, tag or commit ' +
     '(default: where HEAD leaves the default branch); rules that read the git history are not judged on a change. A finding its rule ' +
     'could no longer judge is said apart, never counted as fixed.',

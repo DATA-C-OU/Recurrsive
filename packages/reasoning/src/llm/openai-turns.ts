@@ -5,7 +5,7 @@
  * @module
  */
 
-import { ReasoningError } from '@recurrsive/core';
+import { ReasoningError } from '#core';
 import type { Exchange, ModelTurn, ToolCall, Turn } from './conversation.js';
 
 /** Part of a tool call: its name and id come first, its arguments a piece at a time. */

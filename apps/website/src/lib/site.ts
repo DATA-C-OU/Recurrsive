@@ -1,25 +1,19 @@
 /**
- * Where this website lives. The one place its address is written: the
- * sitemap, the robots file, each page's canonical link and the social
- * preview all read it, and `www.` is sent here (next.config.ts).
+ * What this website says in more than one place. Its address and where the
+ * source is are the product's (packages/core/src/product.ts): the sitemap,
+ * the robots file, each page's canonical link and the social preview read
+ * them there, and `www.` is sent to the one address (next.config.ts).
  */
 
-/** The site's host. */
-export const SITE_HOST = 'recurrsive.com';
-
-/** The site's address, no trailing slash. */
-export const SITE_URL = `https://${SITE_HOST}`;
-
-/** Where its source is. */
-export const REPOSITORY = 'https://github.com/DATA-C-OU/Recurrsive';
+import { PRODUCT } from '@/lib/product';
 
 /** What the product promises, in one line; the README and the command line say the same (docs/BRAND.md). */
 export const PROMISE = 'What to fix first in your code, and a check that the fix landed';
 
 /** The commands that build the CLI from its source, wherever a page gives them. */
-export const INSTALL = `git clone ${REPOSITORY}.git
-cd Recurrsive
+export const INSTALL = `git clone ${PRODUCT.source}.git
+cd ${PRODUCT.checkout}
 corepack enable
 pnpm install --frozen-lockfile
 pnpm build
-alias recurrsive="node $PWD/apps/cli/dist/bin.js"`;
+alias ${PRODUCT.command}="node $PWD/apps/cli/dist/bin.js"`;

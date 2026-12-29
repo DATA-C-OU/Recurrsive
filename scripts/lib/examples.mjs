@@ -88,7 +88,7 @@ function commitsIn(text) {
 const whole = (code) => code.replace(/^(\s*(?:\/\/|#)) … ([\d,]+) lines more$/gm, (_, mark, n) => Array.from({ length: Number(n.replace(',', '')) }, (__, i) => `${mark} ${i + 1}`).join('\n'));
 
 function repository(example, files, later) {
-  const root = mkdtempSync(join(tmpdir(), 'recurrsive-example-'));
+  const root = mkdtempSync(join(tmpdir(), 'example-'));
   const git = (args, env = {}) => execFileSync('git', args, { cwd: root, stdio: 'pipe', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null', ...env } });
   const put = (path, code) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), `${whole(code)}\n`); };
   const commit = (who, daysAgo, subject) => {
@@ -198,7 +198,8 @@ export const writtenExamples = (byRule) => `/**
  * rules themselves. Written by that script: change the examples, not this.
  */
 
-import type { RuleExample } from '@recurrsive/core';
+import type { RuleExample } from '#core';
+import { PRODUCT } from './product.mjs';
 
 export const EXAMPLES: Readonly<Record<string, readonly RuleExample[]>> = ${JSON.stringify(byRule, null, 2)};
 `;

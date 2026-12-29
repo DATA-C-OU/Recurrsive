@@ -9,7 +9,7 @@
  */
 
 import ts from 'typescript';
-import type { EnvVarFact } from '@recurrsive/core';
+import type { EnvVarFact } from '#core';
 import { propName } from './ts-options.js';
 
 const NEXT_CONFIGURATION = /(^|\/)next\.config\.[cm]?[jt]s$/;

@@ -42,7 +42,7 @@ function repository(dir: string): string {
 }
 
 beforeEach(() => {
-  work = mkdtempSync(join(tmpdir(), 'recurrsive-git-'));
+  work = mkdtempSync(join(tmpdir(), 'git-'));
   // No test reads the settings of the person who runs it
   vi.stubEnv('GIT_CONFIG_GLOBAL', join(work, 'global'));
   vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1');

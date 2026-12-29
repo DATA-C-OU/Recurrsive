@@ -12,8 +12,8 @@
  * where that much memory can be given back when it is done.
  */
 
-import type { Lookup, RuleExample } from '@recurrsive/core';
-import { Checkout, inventory } from '@recurrsive/engine';
+import type { Lookup, RuleExample } from '#core';
+import { Checkout, inventory } from '#engine';
 import { codeContext, KEYWORDS, MIN_LOOKUP_CHARS, renderEvidence, ShownLines, type CodeContext, type Evidence, type LookupOrigin } from './context.js';
 
 /** Things looked up at once, at most: by rule, and when the model asks. */

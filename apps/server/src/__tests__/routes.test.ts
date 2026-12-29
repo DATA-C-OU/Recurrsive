@@ -15,7 +15,7 @@ import type { FastifyInstance } from 'fastify';
 
 // Mock all external dependencies before imports
 // the graph client is replaced; what the package computes without one (the export's formats) is the real thing
-vi.mock('@recurrsive/graph', async (importOriginal) => ({
+vi.mock('#graph', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   createGraphClient: vi.fn().mockResolvedValue({
     getStats: vi.fn().mockResolvedValue({
@@ -47,7 +47,7 @@ vi.mock('@recurrsive/graph', async (importOriginal) => ({
 }));
 
 // the ranking is the real one; only the manager's store is replaced
-vi.mock('@recurrsive/opportunities', async (importOriginal) => {
+vi.mock('#opportunities', async (importOriginal) => {
   const { opportunityOf } = await import('./helpers/opportunity.js');
   return {
     ...(await importOriginal<object>()),
@@ -67,18 +67,18 @@ vi.mock('@recurrsive/opportunities', async (importOriginal) => {
   };
 });
 
-vi.mock('@recurrsive/analyzers', async (importOriginal) => ({
+vi.mock('#analyzers', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   createDefaultAnalyzers: vi.fn().mockReturnValue([]),
 }));
 
-vi.mock('@recurrsive/reasoning', () => ({
+vi.mock('#reasoning', () => ({
   ReasoningEngine: vi.fn(function () { return {
     analyze: vi.fn().mockResolvedValue({ hypotheses: [], consensus: null }),
   }; }),
 }));
 
-vi.mock('@recurrsive/core', async (importOriginal) => ({
+vi.mock('#core', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   createLogger: vi.fn().mockReturnValue({
     info: vi.fn(),

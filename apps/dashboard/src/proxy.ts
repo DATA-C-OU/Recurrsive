@@ -25,15 +25,16 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { isPublicPage } from '@/lib/public-pages';
 import { isHttps, isTokenUsable, SESSION_COOKIE } from '@/lib/server/session';
+import { PRODUCT } from '@/lib/product';
 
 /**
  * Where the browser opens the event stream: the API server, another origin
  * than this dashboard. The same choice the page makes (`lib/live.tsx`):
- * `RECURRSIVE_WS_URL` at run time, else the API address built in, else the
+ * `WS_URL` at run time, else the API address built in, else the
  * development default. Null when that is not an address.
  */
 export function socketSource(env: Record<string, string | undefined> = process.env): string | null {
-  const address = env['RECURRSIVE_WS_URL'] || env['NEXT_PUBLIC_API_URL'] || 'http://localhost:3000';
+  const address = env[PRODUCT.setting('WS_URL')] || env['NEXT_PUBLIC_API_URL'] || 'http://localhost:3000';
   try {
     const url = new URL(address);
     if (!['ws:', 'wss:', 'http:', 'https:'].includes(url.protocol)) return null;
@@ -72,11 +73,11 @@ export function contentSecurityPolicy(nonce: string, options: { https: boolean; 
 }
 
 /** The header every page carries when the build recorded its commit: what a deploy is checked against. */
-export const BUILD_COMMIT_HEADER = 'x-recurrsive-commit';
+export const BUILD_COMMIT_HEADER = `x-${PRODUCT.id}-commit`;
 
-/** The commit this dashboard was built from (`RECURRSIVE_BUILD_COMMIT`, from the image's `GIT_SHA` build argument), or null. */
+/** The commit this dashboard was built from (`BUILD_COMMIT`, from the image's `GIT_SHA` build argument), or null. */
 export function buildCommit(env: Readonly<Record<string, string | undefined>> = process.env): string | null {
-  const commit = env['RECURRSIVE_BUILD_COMMIT']?.trim() ?? '';
+  const commit = env[PRODUCT.setting('BUILD_COMMIT')]?.trim() ?? '';
   return /^[0-9a-f]{7,40}$/.test(commit) ? commit : null;
 }
 

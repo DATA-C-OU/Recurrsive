@@ -14,6 +14,7 @@ import type { FastifyInstance } from 'fastify';
 import { createServer } from '../index.js';
 import { signIn } from './helpers/sign-in.js';
 import { eventually } from './helpers/eventually.js';
+import { PRODUCT } from '#core';
 
 const FIXTURE = resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app');
 
@@ -26,13 +27,13 @@ async function get(url: string) {
 }
 
 beforeAll(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'recurrsive-reports-'));
+  dir = await mkdtemp(join(tmpdir(), 'reports-'));
   await cp(FIXTURE, dir, { recursive: true });
   const gitEnv = {
     ...process.env,
-    GIT_AUTHOR_NAME: 'Recurrsive Fixture',
+    GIT_AUTHOR_NAME: `${PRODUCT.name} Fixture`,
     GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
-    GIT_COMMITTER_NAME: 'Recurrsive Fixture',
+    GIT_COMMITTER_NAME: `${PRODUCT.name} Fixture`,
     GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
     GIT_AUTHOR_DATE: '2026-12-08T00:00:00.000Z',
     GIT_COMMITTER_DATE: '2026-12-08T00:00:00.000Z',
@@ -41,7 +42,7 @@ beforeAll(async () => {
   execFileSync('git', ['init', '--quiet', '--initial-branch=main'], { cwd: dir });
   execFileSync('git', ['add', '--all'], { cwd: dir });
   execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'test: seed deterministic fixture'], { cwd: dir, env: gitEnv });
-  process.env['RECURRSIVE_ALLOWED_PATHS'] = tmpdir();
+  process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
   const res = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: auth, payload: { path: dir, include_reasoning: false } });
@@ -68,8 +69,8 @@ describe('the report of an analysis', () => {
     const markdown = await get('/api/v1/reports/markdown');
     expect(markdown.statusCode).toBe(200);
     expect(markdown.headers['content-type']).toContain('text/markdown');
-    expect(markdown.headers['content-disposition']).toMatch(/filename="recurrsive-.+\.md"/);
-    expect(markdown.body).toMatch(/^# Recurrsive report: /);
+    expect(markdown.headers['content-disposition']).toMatch(new RegExp(`filename="${PRODUCT.id}-.+\\.md"`));
+    expect(markdown.body).toMatch(new RegExp(`^# ${PRODUCT.name} report: `));
     expect(markdown.body).toContain('All ');
     expect(markdown.body).toContain('Closed, not listed: 1 rejected.');
 

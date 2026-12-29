@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/routes/sso
+ * @module server/routes/sso
  *
  * SAML 2.0 single sign-on, service-provider initiated.
  *
@@ -19,7 +19,7 @@
 
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { nowISO, inTextOrder } from '@recurrsive/core';
+import { PRODUCT, nowISO, inTextOrder } from '#core';
 import { issueSessionToken, authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
 import { AccountConflictError, accountMayAct, findOrCreateSSOUser, findUserById, listUsers } from '../middleware/users.js';
@@ -323,7 +323,7 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
       return fail('rejected', detail);
     }
 
-    // Only an active Recurrsive account signs in: never one disabled here, never an identity with no account,
+    // Only an active the product account signs in: never one disabled here, never an identity with no account,
     // never over an account that signs in another way
     let ssoUser: PublicUser | null;
     try {
@@ -372,7 +372,7 @@ export async function registerSSORoutes(app: FastifyInstance): Promise<void> {
     }
     const user = await findUserById(pending.userId);
     if (!user || !accountMayAct(user)) {
-      return reply.status(403).send({ error: 'Forbidden', message: 'This account is disabled in Recurrsive.' });
+      return reply.status(403).send({ error: 'Forbidden', message: `This account is disabled in ${PRODUCT.name}.` });
     }
     // A server-side session like any sign-in (revocable, listed, ended on logout); the token is never stored
     // As the account is now: its role is read here, not carried through the browser

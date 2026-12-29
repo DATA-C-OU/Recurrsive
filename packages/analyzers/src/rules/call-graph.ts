@@ -34,8 +34,8 @@
  * all it asks for.
  */
 
-import { addUnder, COMMON_METHODS, COMMON_METHODS_GO, COMMON_METHODS_PYTHON, packageIsDirectory } from '@recurrsive/core';
-import type { CallFact, FactLocation, PackageFact, ProjectFacts, SymbolFact } from '@recurrsive/core';
+import { addUnder, COMMON_METHODS, COMMON_METHODS_GO, COMMON_METHODS_PYTHON, packageIsDirectory } from '#core';
+import type { CallFact, FactLocation, PackageFact, ProjectFacts, SymbolFact } from '#core';
 import type { ExportUse } from './export-use.js';
 
 /** What a name is declared as, and where. */

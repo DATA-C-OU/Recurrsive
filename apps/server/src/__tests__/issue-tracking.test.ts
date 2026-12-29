@@ -23,6 +23,7 @@ import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { startGitHubApi, type GitHubApi, type Received } from './helpers/github-api.js';
 import { signIn } from './helpers/sign-in.js';
 import { waitWhile } from './helpers/eventually.js';
+import { PRODUCT } from '#core';
 
 const TOKEN = 'ghp_issue-tracking-test-token';
 
@@ -72,7 +73,7 @@ beforeAll(async () => {
   const firstCa = process.env['GIT_SSL_CAINFO']!;
   other = await startGitServer({ 'src/index.ts': 'export const token = Math.random().toString(36);\n', 'package.json': JSON.stringify({ name: 'other-app', private: true }) }, undefined, 'org/other.git');
   // Each git server trusts its own throwaway certificate: clone from both with both
-  certificates = await mkdtemp(join(tmpdir(), 'recurrsive-ca-'));
+  certificates = await mkdtemp(join(tmpdir(), 'ca-'));
   const bundle = join(certificates, 'ca.pem');
   await writeFile(bundle, (await readFile(firstCa, 'utf8')) + (await readFile(process.env['GIT_SSL_CAINFO']!, 'utf8')));
   process.env['GIT_SSL_CAINFO'] = bundle;
@@ -186,10 +187,10 @@ describe('opportunities tracked as issues', () => {
     api.received.length = 0;
     await app.inject({ method: 'PATCH', url: `/api/v1/opportunities/${opportunity.id}?project=${projectId}`, headers: admin, payload: { status: 'rejected', reason: 'generated in tests only' } });
     await flushEventDispatch();
-    expect(String(api.received.find((r) => r.path.endsWith('/comments'))?.body?.['body'])).toBe('Set aside in Recurrsive (rejected): generated in tests only.');
+    expect(String(api.received.find((r) => r.path.endsWith('/comments'))?.body?.['body'])).toBe(`Set aside in ${PRODUCT.name} (rejected): generated in tests only.`);
     expect(api.received.find((r) => r.method === 'PATCH')?.body).toEqual({ state: 'closed', state_reason: 'not_planned' });
 
-    // Reopened and taken on again while the tracker refuses: the decision stands in Recurrsive, and Settings says what went wrong
+    // Reopened and taken on again while the tracker refuses: the decision stands in the product, and Settings says what went wrong
     await app.inject({ method: 'PATCH', url: `/api/v1/opportunities/${opportunity.id}?project=${projectId}`, headers: admin, payload: { status: 'proposed' } });
     api.refuse.status = 401;
     await app.inject({ method: 'PATCH', url: `/api/v1/opportunities/${opportunity.id}?project=${projectId}`, headers: admin, payload: { status: 'accepted' } });
@@ -220,7 +221,7 @@ describe('opportunities tracked as issues', () => {
     };
     if (opportunity.status !== 'proposed') await act('', { status: 'proposed' });
     await act('', { status: 'accepted' });
-    expect(await act('/undo', {})).toEqual({ status: 'proposed', issue: { state: 'closed', state_reason: 'not_planned' }, said: 'The decision to take it on was undone in Recurrsive.' });
+    expect(await act('/undo', {})).toEqual({ status: 'proposed', issue: { state: 'closed', state_reason: 'not_planned' }, said: `The decision to take it on was undone in ${PRODUCT.name}.` });
     await act('', { status: 'accepted' });
     await act('', { status: 'rejected', false_positive: false });
     expect(await act('/undo', {})).toMatchObject({ status: 'accepted', issue: { state: 'open', state_reason: 'reopened' } });

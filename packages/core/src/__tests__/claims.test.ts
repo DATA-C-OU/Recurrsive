@@ -20,9 +20,10 @@ import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import ts from 'typescript';
+import { PRODUCT } from '../product.js';
 
 const ROOT = resolve(__dirname, '../../../..');
-const SKIPPED = new Set(['node_modules', 'dist', '.next', '.turbo', '.git', '.claude', '.recurrsive', 'coverage', '__tests__']);
+const SKIPPED = new Set(['node_modules', 'dist', '.next', '.turbo', '.git', '.claude', PRODUCT.folder, 'coverage', '__tests__']);
 
 /** Documents people read: Markdown anywhere, and the website's pages. */
 function documents(dir: string): string[] {
@@ -35,11 +36,11 @@ function documents(dir: string): string[] {
   });
 }
 
-/** A command that fetches a Recurrsive package from a registry: `pnpm add @recurrsive/core`, `npm i -g recurrsive`, `npx recurrsive`. */
-const REGISTRY_INSTALL = /\b(?:(?:pnpm|yarn|bun)\s+(?:add|dlx)|npm\s+(?:install|i|add|exec)|npx|pnpx|bunx)\s+(?:-\S+\s+)*@?recurrsive\b/;
+/** A command that fetches a package from a registry: `pnpm add core`, `npm i -g <product>`, `npx <product>`. */
+const REGISTRY_INSTALL = new RegExp(`\\b(?:(?:pnpm|yarn|bun)\\s+(?:add|dlx)|npm\\s+(?:install|i|add|exec)|npx|pnpx|bunx)\\s+(?:-\\S+\\s+)*@?${PRODUCT.id}\\b`);
 
-/** An image of Recurrsive's in the registry CI publishes to, on whichever line of a command it stands: `docker run … ghcr.io/<owner>/recurrsive`. */
-const REGISTRY_IMAGE = /\bghcr\.io\/[\w.-]+\/recurrsive/i;
+/** An image of the product's in the registry CI publishes to, on whichever line of a command it stands: `docker run … ghcr.io/<owner>/<product>`. */
+const REGISTRY_IMAGE = new RegExp(`\\bghcr\\.io/[\\w.-]+/${PRODUCT.id}`, 'i');
 
 describe('what the documents say about installing', () => {
   const files = documents(ROOT);
@@ -49,7 +50,7 @@ describe('what the documents say about installing', () => {
     expect(files.some((f) => relative(ROOT, f).startsWith(join('apps', 'website', 'src')))).toBe(true);
   });
 
-  it('none tells anyone to install a Recurrsive package or pull an image from a registry: none is published', () => {
+  it('none tells anyone to install a package or pull an image from a registry: none is published', () => {
     const offending: string[] = [];
     for (const file of files) {
       readFileSync(file, 'utf8').split('\n').forEach((line, i) => {
@@ -61,16 +62,16 @@ describe('what the documents say about installing', () => {
   });
 
   it('recognizes the commands it guards against', () => {
-    for (const line of ['pnpm add @recurrsive/core', 'npm install -g recurrsive', 'npm i @recurrsive/cli', 'npx recurrsive analyze .', 'yarn add @recurrsive/graph', 'npx -y @recurrsive/mcp']) {
+    for (const line of [`pnpm add ${PRODUCT.scope}/core`, `npm install -g ${PRODUCT.id}`, `npm i ${PRODUCT.scope}/cli`, `npx ${PRODUCT.command} analyze .`, `yarn add ${PRODUCT.scope}/graph`, `npx -y ${PRODUCT.scope}/mcp`]) {
       expect(REGISTRY_INSTALL.test(line), line).toBe(true);
     }
-    for (const line of ['pnpm install && pnpm build', 'node apps/cli/dist/bin.js analyze .', 'recurrsive analyze .', 'pnpm --filter @recurrsive/graph build', 'npx playwright test']) {
+    for (const line of ['pnpm install && pnpm build', 'node apps/cli/dist/bin.js analyze .', `${PRODUCT.command} analyze .`, `pnpm --filter ${PRODUCT.scope}/graph build`, 'npx playwright test']) {
       expect(REGISTRY_INSTALL.test(line), line).toBe(false);
     }
-    for (const line of ['docker pull ghcr.io/data-c-ou/recurrsive', '  ghcr.io/DATA-C-OU/recurrsive-mcp:latest', 'docker run --rm ghcr.io/data-c-ou/recurrsive analyze']) {
+    for (const line of [`docker pull ${PRODUCT.images}`, `  ${PRODUCT.images}-mcp:latest`, `docker run --rm ${PRODUCT.images} analyze`]) {
       expect(REGISTRY_IMAGE.test(line), line).toBe(true);
     }
-    for (const line of ['docker run --rm --volume "$PWD:/repo" recurrsive analyze', 'CI publishes the images to ghcr.io', 'docker pull ghcr.io/astral-sh/uv']) {
+    for (const line of [`docker run --rm --volume "$PWD:/repo" ${PRODUCT.command} analyze`, 'CI publishes the images to ghcr.io', 'docker pull ghcr.io/astral-sh/uv']) {
       expect(REGISTRY_IMAGE.test(line), line).toBe(false);
     }
   });

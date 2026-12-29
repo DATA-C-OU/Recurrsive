@@ -2,7 +2,7 @@
  * One list of settings, `.env.example`, held to the code both ways: a
  * setting on it is read by something, and one the code reads is on it. The
  * compose file gives the server all of it, and every document that shows how
- * to host Recurrsive shows the commands CI runs.
+ * to host the product shows the commands CI runs.
  *
  * Found on 2026-12-25: a second list, for Docker, offered some twenty
  * settings nothing read (Datadog, Sentry, New Relic and others) and one that
@@ -13,17 +13,18 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { PRODUCT } from '../product.js';
 
 const ROOT = resolve(__dirname, '../../../..');
 const read = (file: string): string => readFileSync(join(ROOT, file), 'utf8');
 
-/** Read from the environment, and nobody's to set for Recurrsive. */
+/** Read from the environment, and nobody's to set for the product. */
 const NOT_OURS: Record<string, string> = {
   FORCE_COLOR: 'what any terminal program heeds',
   NO_COLOR: 'what any terminal program heeds',
   XDG_CACHE_HOME: 'where a person’s system keeps caches',
   NEXT_RUNTIME: 'set by Next.js',
-  RECURRSIVE_BUILD_COMMIT: 'set by the images, from GIT_SHA',
+  [PRODUCT.setting('BUILD_COMMIT')]: 'set by the images, from GIT_SHA',
   NAME: 'an example in a comment about reading other projects',
 };
 /** On the list, and read elsewhere than in the code. */
@@ -44,6 +45,8 @@ const readByCode = (() => {
   const sources = ['apps', 'packages'].flatMap((top) => readdirSync(join(ROOT, top)).map((name) => `${top}/${name}/src`)).filter((src) => existsSync(join(ROOT, src))).flatMap(code);
   for (const file of sources) {
     for (const [, named, asked, given] of read(file).matchAll(/\benv(?:\.|\[\s*['"])([A-Z][A-Z0-9_]+)|\benv: '([A-Z][A-Z0-9_]+)'|\b(?:numberFrom|limitFromEnv|variable)\('([A-Z][A-Z0-9_]+)'/g)) found.add((named ?? asked ?? given)!);
+    // One that carries the product's name is written without it: `env[PRODUCT.setting('X')]`
+    for (const [, own] of read(file).matchAll(/(?:\benv\[|\benv: |\b(?:numberFrom|limitFromEnv|variable)\()PRODUCT\.setting\('([A-Z][A-Z0-9_]+)'\)/g)) found.add(PRODUCT.setting(own!));
   }
   return found;
 })();
@@ -71,7 +74,7 @@ describe('the list of settings', () => {
     const table = read('apps/website/src/app/docs/deployment/page.tsx');
     const named = [...table.matchAll(/^\s+\['([A-Z][A-Z0-9_]+)(?:', '| )/gm)].map((m) => m[1]!);
     expect(named.length).toBeGreaterThan(5);
-    const inDeployment = [...read('docs/DEPLOYMENT.md').matchAll(/`((?:RECURRSIVE|OUTBOUND|RATE_LIMIT|BACKUP|AUDIT|SESSION|TRUST|PUBLIC|DASHBOARD|DATABASE|GRAPH|CORS)_[A-Z0-9_]+)(?:=[^`]*)?`/g)].map((m) => m[1]!);
+    const inDeployment = [...read('docs/DEPLOYMENT.md').matchAll(new RegExp(`\`((?:${PRODUCT.settings.slice(0, -1)}|OUTBOUND|RATE_LIMIT|BACKUP|AUDIT|SESSION|TRUST|PUBLIC|DASHBOARD|DATABASE|GRAPH|CORS)_[A-Z0-9_]+)(?:=[^\`]*)?\``, 'g'))].map((m) => m[1]!);
     expect([...new Set([...named, ...inDeployment])].filter((name) => !listed.includes(name) && !NOT_OURS[name])).toEqual([]);
   });
 });

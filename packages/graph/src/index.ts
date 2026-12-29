@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/graph
+ * @module graph
  *
- * Knowledge Graph engine for Recurrsive — the digital twin storage
+ * Knowledge Graph engine for the product — the digital twin storage
  * layer.
  *
  * Storage is SQLite (a persistent file, or `:memory:`), walked one distance
@@ -10,7 +10,7 @@
  * ## Quick Start
  *
  * ```ts
- * import { createGraphClient } from '@recurrsive/graph';
+ * import { createGraphClient } from '#graph';
  *
  * const client = await createGraphClient({
  *   provider: 'sqlite',

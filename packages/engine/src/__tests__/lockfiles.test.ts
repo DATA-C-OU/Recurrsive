@@ -149,7 +149,7 @@ describe('what a lockfile installs', () => {
   });
 
   it('names a lockfile that does not parse among the files not read, and still reads the manifest beside it', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'recurrsive-locked-'));
+    const dir = await mkdtemp(join(tmpdir(), 'locked-'));
     try {
       await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'app', dependencies: { lodash: '^4.17.20' } }));
       await writeFile(join(dir, 'package-lock.json'), '<<<<<<< HEAD\n{}\n');
@@ -162,7 +162,7 @@ describe('what a lockfile installs', () => {
   });
 
   it('is in the facts of a project: each package once per lockfile, with where it is pinned', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'recurrsive-locked-'));
+    const dir = await mkdtemp(join(tmpdir(), 'locked-'));
     try {
       await mkdir(join(dir, 'api'), { recursive: true });
       await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'app', dependencies: { lodash: '^4.17.20' } }));

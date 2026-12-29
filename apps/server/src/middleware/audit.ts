@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/server/middleware/audit
+ * @module server/middleware/audit
  *
- * Audit logging middleware for the Recurrsive API server.
+ * Audit logging middleware for the API server.
  *
  * Registers a Fastify `onResponse` hook that captures request metadata,
  * authenticated user info, action classification, and timing for every
@@ -12,7 +12,7 @@
  */
 
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { createLogger, nowISO, generateId, inTextOrder } from '@recurrsive/core';
+import { createLogger, nowISO, generateId, inTextOrder } from '#core';
 import type { AuthUser } from './auth.js';
 import { routeAccess, type Access } from './access.js';
 import { store } from '../store.js';

@@ -5,8 +5,8 @@
  * to the source file its manifest exposes.
  */
 
-import type { ExportFact, ExportKind, ImportFact, PackageFact, ProjectFacts } from '@recurrsive/core';
-import { addUnder, appendAll } from '@recurrsive/core';
+import type { ExportFact, ExportKind, ImportFact, PackageFact, ProjectFacts } from '#core';
+import { addUnder, appendAll } from '#core';
 
 /** Who an export is used by. */
 export interface ExportUsers {
@@ -209,7 +209,7 @@ export class ExportUse {
     if (imp.kind !== 'workspace' || !imp.packageName) return undefined;
     const pkg = this.packages.get(imp.packageName);
     if (!pkg) return undefined;
-    const subpath = imp.specifier === imp.packageName ? '.' : `.${imp.specifier.slice(imp.packageName.length)}`;
+    const subpath = `.${(imp.leadsTo ?? imp.specifier).slice(imp.packageName.length)}`;
     const entry = pkg.entries?.[subpath];
     // A path into the package that its manifest does not explain: anything in it may be what is imported
     if (!entry) this.open.push(pkg.dir);

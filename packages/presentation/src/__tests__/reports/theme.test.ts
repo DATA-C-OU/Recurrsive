@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { analyzeProject } from '@recurrsive/engine';
+import { analyzeProject } from '#engine';
 import { generateReport } from '../../reports/index.js';
 import { REPORT_COLORS, REPORT_MARK } from '../../reports/theme.js';
 

@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/server/http-error
+ * @module server/http-error
  *
  * What the server refuses, or cannot do, said to whoever asked: an error
  * whose message was written to be read, with the status it is answered with.

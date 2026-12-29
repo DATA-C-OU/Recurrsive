@@ -1,7 +1,7 @@
 /**
- * @module @recurrsive/server/middleware/api-keys
+ * @module server/middleware/api-keys
  *
- * In-memory API key management for the Recurrsive API server.
+ * In-memory API key management for the API server.
  *
  * Keys are generated with `crypto.randomBytes` and stored hashed
  * (SHA-256) in a `Map`. The raw key is returned only at creation time;
@@ -11,7 +11,7 @@
  */
 
 import { randomBytes, createHash } from 'node:crypto';
-import { createLogger, generateId, nowISO } from '@recurrsive/core';
+import { createLogger, generateId, nowISO } from '#core';
 import type { Role } from './rbac.js';
 import { store } from '../store.js';
 

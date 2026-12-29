@@ -18,6 +18,10 @@
     "typecheck": "tsc --noEmit",
     "check:api": "node scripts/check-api-contract.mjs"
   },
+  "imports": {
+    "#server": "@recurrsive/server",
+    "#server/*": "@recurrsive/server/*"
+  },
   "dependencies": {
     "clsx": "^2.1.1",
     "highlight.js": "^11.11.0",

@@ -4,7 +4,7 @@
  * of it done, and the files the case is in, by line. It answers with whole
  * lines to replace. Whether that is a fix is not the model's to say: the
  * change is made to a copy, the copy is analyzed, and the rule that made the
- * finding is asked again (`proveFix` in @recurrsive/engine). What does not
+ * finding is asked again (`proveFix` in engine). What does not
  * hold is told to the model, which tries again; what still does not is given
  * back as what it is, unproven, with why.
  *
@@ -17,9 +17,9 @@
  */
 
 import { z } from 'zod';
-import { addUnder, changedLines, LookupSchema, nowISO, plural, type Opportunity, type RuleExample } from '@recurrsive/core';
-import { atCommit, Checkout, isAskedOfAChange, isFoundAt, proveFix, type AtCommit, type LineEdit, type Proof } from '@recurrsive/engine';
-import { ruleOf, type OpportunityCase, type OpportunityStep } from '@recurrsive/opportunities';
+import { PRODUCT, addUnder, changedLines, LookupSchema, nowISO, plural, type Opportunity, type RuleExample } from '#core';
+import { atCommit, Checkout, isAskedOfAChange, isFoundAt, proveFix, type AtCommit, type LineEdit, type Proof } from '#engine';
+import { ruleOf, type OpportunityCase, type OpportunityStep } from '#opportunities';
 import type { LLMAdapter } from './llm/adapter.js';
 import { ask, AsksToSee, readAnswer, RejectedAnswer } from './ask.js';
 import { MIN_LOOKUP_CHARS } from './context.js';
@@ -218,7 +218,7 @@ export interface FixToMake {
 export async function writeFix({ opportunity: o, case: c, example, checkout, commit }: FixInput, adapter: LLMAdapter, project: Project, { onStage, ...options }: FixOptions = {}): Promise<FixToMake> {
   let answers = 0;
   onStage?.({ is: 'reading', answer: 0 });
-  if (!(await project.found())) throw new NotThere(`The rule does not find this in commit ${commit.slice(0, 10)}, so no change to it can be shown to settle it. It was found in what was not committed yet, or by another version of Recurrsive: commit it, analyze again, and ask once more.`);
+  if (!(await project.found())) throw new NotThere(`The rule does not find this in commit ${commit.slice(0, 10)}, so no change to it can be shown to settle it. It was found in what was not committed yet, or by another version of ${PRODUCT.name}: commit it, analyze again, and ask once more.`);
   const places = filesOfCase(c);
   await checkout.load(places.keys());
   const shown = new Map<string, ShownFile>();

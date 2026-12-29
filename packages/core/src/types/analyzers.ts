@@ -11,7 +11,7 @@ import { OpportunityCategorySchema } from './opportunities.js';
 // ---------------------------------------------------------------------------
 
 /**
- * Read-only client for querying the Recurrsive knowledge graph.
+ * Read-only client for querying the knowledge graph.
  *
  * Analyzers receive a `GraphClient` through their {@link AnalysisContext}
  * and use it to inspect entities and relationships that collectors

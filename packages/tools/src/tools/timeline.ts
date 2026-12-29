@@ -1,5 +1,5 @@
 /**
- * The Recurrsive server's timeline of a project: one snapshot per completed
+ * The server's timeline of a project: one snapshot per completed
  * analysis, built from what each run recorded, and the events between them.
  *
  * - `get_timeline` — the recorded runs and recent events
@@ -7,11 +7,12 @@
  */
 
 import { z } from 'zod';
-import { sameHealthScale } from '@recurrsive/engine';
+import { sameHealthScale } from '#engine';
 import { apiGet, apiErrorResult } from '../api.js';
 import type { RunChanges, Timeline, TimelineSnapshot } from '../server-types.js';
 import { errorResult, jsonResult } from './result.js';
 import { defineTool, ofProject, type Toolbox } from './define.js';
+import { PRODUCT } from '#core';
 
 function runSummary(snapshot: TimelineSnapshot, run: number) {
   return {
@@ -87,7 +88,7 @@ export function registerTimelineTools(box: Toolbox): void {
     box,
     'get_timeline',
     ofProject('viewer'),
-    'Get the Recurrsive server\'s timeline of a project: one snapshot per completed ' +
+    `Get the ${PRODUCT.name} server's timeline of a project: one snapshot per completed ` +
     'analysis on record (run number, health score, findings, open opportunities, score per dimension and the outcomes the run ' +
     'recorded; recent runs are all kept, of older ones the last of each week), the months (health and open opportunities at the end ' +
     'of each, fixes verified and regressions in it, median days from first report to verified fix) and the newest events (analyses, failures, fixes verified, progress, opportunities with more occurrences, regressions, findings no longer ' +
@@ -127,7 +128,7 @@ export function registerTimelineTools(box: Toolbox): void {
     box,
     'compare_analyses',
     ofProject('viewer'),
-    'Compare two completed analyses recorded on the Recurrsive server\'s timeline of a project: the net ' +
+    `Compare two completed analyses recorded on the ${PRODUCT.name} server's timeline of a project: the net ` +
     'change in health score, findings, open opportunities and each dimension\'s score, and the outcomes recorded in ' +
     'between (fixes verified, progress, opportunities with more occurrences, regressions, counts that moved with no change to the code). Runs are numbered from 1 (the oldest on record) as in get_timeline; by ' +
     'default the latest run is compared with the one before it.',
@@ -141,7 +142,7 @@ export function registerTimelineTools(box: Toolbox): void {
         const count = timeline.snapshots.length;
         if (count < 2) {
           return errorResult(
-            `Error: the Recurrsive server has recorded ${count} completed ${count === 1 ? 'analysis' : 'analyses'} of this project; a comparison ` +
+            `Error: the ${PRODUCT.name} server has recorded ${count} completed ${count === 1 ? 'analysis' : 'analyses'} of this project; a comparison ` +
             'needs two. Analyze the project on the server again (dashboard: Analyze), then compare.',
           );
         }

@@ -1,5 +1,5 @@
 /**
- * @module @recurrsive/cli/reference
+ * @module cli/reference
  *
  * The CLI reference the website publishes, built from the CLI's own help:
  * the same text `--help` prints, read from the registered commands. The
@@ -29,7 +29,7 @@ export interface ReferenceCommand {
 }
 
 export interface CliReference {
-  /** Options every command takes (`recurrsive --project <slug> …`). */
+  /** Options every command takes (`--project <slug> …`). */
   globalOptions: HelpRow[];
   commands: ReferenceCommand[];
 }

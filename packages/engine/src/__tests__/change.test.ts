@@ -12,19 +12,20 @@ import { analyzeChange, leadsNowhereLine, headDescription, notJudgedLine, toChec
 import { DEFAULT_GATE } from '../gate.js';
 import { analyzeProject } from '../pipeline.js';
 import { coverageReport } from '../coverage.js';
+import { PRODUCT } from '#core';
 
 const FIXTURE = resolve(__dirname, 'fixtures/sample-app');
 const ENV = {
   ...process.env,
-  GIT_AUTHOR_NAME: 'Recurrsive Fixture', GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
-  GIT_COMMITTER_NAME: 'Recurrsive Fixture', GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
+  GIT_AUTHOR_NAME: `${PRODUCT.name} Fixture`, GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
+  GIT_COMMITTER_NAME: `${PRODUCT.name} Fixture`, GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
 };
 let root: string;
 let dir: string;
 const git = (...args: string[]): string => execFileSync('git', ['-c', 'commit.gpgsign=false', ...args], { cwd: dir, env: ENV, encoding: 'utf8' }).trim();
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'recurrsive-change-'));
+  root = await mkdtemp(join(tmpdir(), 'change-'));
   dir = join(root, 'sample-app');
   await cp(FIXTURE, dir, { recursive: true });
   git('init', '--quiet', '--initial-branch=main');
@@ -46,7 +47,7 @@ describe('what a change does', () => {
     // Suppress: a decision written in the code, not a fix
     const config = join(dir, 'src/config.ts');
     const key = `'${['AKIA', 'Z7TQ4M2XPLR9W3HC'].join('')}';`;
-    await writeFile(config, (await readFile(config, 'utf8')).replace(key, `${key} // recurrsive-ignore security.hardcoded-credential -- a key written for the tests, of no account`));
+    await writeFile(config, (await readFile(config, 'utf8')).replace(key, `${key} // ${PRODUCT.ignoreMarker} security.hardcoded-credential -- a key written for the tests, of no account`));
 
     const report = await analyzeChange(dir, { base: 'HEAD' });
 
@@ -146,8 +147,8 @@ describe('what a change does', () => {
     expect((await sqlOf({ base: 'HEAD~1' })).detail!.locations[0]!.url).toBeUndefined();
 
     // A repository that keeps no code with its results shows none here either, and says so
-    await mkdir(join(dir, '.recurrsive'), { recursive: true });
-    await writeFile(join(dir, '.recurrsive/config.json'), JSON.stringify({ output: { code: false } }));
+    await mkdir(join(dir, PRODUCT.folder), { recursive: true });
+    await writeFile(join(dir, `${PRODUCT.folder}/config.json`), JSON.stringify({ output: { code: false } }));
     const without = (await sqlOf({ base: 'HEAD~1' })).detail!;
     expect(without.locations.every((l) => l.code === undefined)).toBe(true);
     expect(without.code_note).toContain('output.code');
