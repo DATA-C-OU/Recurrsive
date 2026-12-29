@@ -76,7 +76,7 @@ export const aiRules: Rule[] = [
     precision: 0.9,
     basis: 'AST: no max_tokens / max_completion_tokens / maxOutputTokens argument on the call, one written as nothing (`undefined`, `null`, `None`), or one that a condition sets on one branch and leaves out on the other',
     rationale: 'Output tokens are the most expensive part of a model call and dominate latency. Without a cap, a single runaway generation can cost and take far more than intended, and cost per request becomes unbounded.',
-    fix: 'Set an output cap sized to the expected answer on every call, and alert when responses hit it (finish_reason "length" / stop_reason "max_tokens").',
+    fix: 'Set an output cap (`max_tokens`, `max_completion_tokens` or `maxOutputTokens`, by the library) sized to the expected answer on every call, and alert when responses hit it (finish_reason "length" / stop_reason "max_tokens").',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.25 },
     quantifiableWith: ['Per-call output token distribution and prices from Langfuse/Helicone usage data'],
     check: (facts, ix) => perFile(

@@ -18,6 +18,14 @@ they remain in the git history.
   and output.
 - 56 rules in 11 analyzers, each stating its detection precision and basis;
   confidence recalibrated by a project's own decisions.
+- A written fix is the project's own: the model is shown where the rest of the
+  code uses what the rule's advice and example name, and may ask to see a
+  definition or every use of a name before it writes (`seen` on a fix: the
+  places). A file whose last line a fix takes is deleted; a fix that leaves an
+  import leading to no file is not proven; and each fix names the others kept
+  that are written against the same lines (`meets`).
+- What a change does says which imports it leaves leading to no file, on the
+  command line, on a pull request, over MCP (`leadsNowhere`).
 - A mark of its own (`packages/brand/mark.svg`): four cards, each turned by the
   same angle and smaller by the same share, in the dashboard, the website and
   the reports.

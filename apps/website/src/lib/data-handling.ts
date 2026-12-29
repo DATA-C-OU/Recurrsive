@@ -55,7 +55,7 @@ export const SENT: readonly Sent[] = [
   {
     to: 'The same model provider, when somebody has a fix written',
     name: 'Your model provider',
-    what: 'What is wrong in one case and what its rule advises, and the files the case is in: six at most, whole up to 600 lines, longer ones in part. Credentials are redacted first. Nothing about a project whose settings say that no model may read it.',
+    what: 'What is wrong in one case and what its rule advises, and the files the case is in: six at most, whole up to 600 lines, longer ones in part; and lines elsewhere in the project that show how it does the same thing: those chosen by rule, and those the model asks to see. Credentials are redacted first. Nothing about a project whose settings say that no model may read it.',
     when: 'A model key is set, and somebody presses “Write a fix”, runs `recurrsive fix` or has an agent ask for one',
     code: ['packages/reasoning/src/llm/anthropic-adapter.ts', 'packages/reasoning/src/llm/openai-adapter.ts'],
   },

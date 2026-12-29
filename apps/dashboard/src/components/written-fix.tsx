@@ -11,6 +11,7 @@
  */
 
 import { useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import { Download, Loader2, WandSparkles } from 'lucide-react';
 import { buttonClass } from '@/components/button-class';
 import { Callout, Tag } from '@/components/callout';
@@ -23,11 +24,13 @@ import { askForFix, type FixAsked, type OpportunityFixes, type WrittenFix as AFi
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
-import { formatDateTime, timeAgo } from '@/lib/format';
+import { formatDateTime, plural, timeAgo } from '@/lib/format';
+import { useProjectHref } from '@/lib/projects-context';
 
 /** What is being done, as whoever waits for it reads it. */
 function doing(stage: FixAsked['stage']): string {
   if (stage?.is === 'writing') return stage.answer > 1 ? 'The rules refused that change. The model writes another…' : 'The model writes a change…';
+  if (stage?.is === 'looking') return 'Looking at how the rest of the project does it…';
   return stage?.is === 'proving' ? 'The rules read the change, on a copy of the project…' : 'Reading the code as it was analyzed…';
 }
 
@@ -83,6 +86,7 @@ export function WrittenFix({ opportunity, finding, fixes, onAsked, first = false
   first?: boolean;
 }) {
   const { user } = useAuth();
+  const href = useProjectHref();
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const asked = fixes.asked.find((f) => f.finding_id === finding);
@@ -156,16 +160,29 @@ export function WrittenFix({ opportunity, finding, fixes, onAsked, first = false
   return (
     <section aria-label="The fix the model wrote" className="space-y-3 rounded-lg border border-edge p-3" data-testid="fix-proven">
       <p className="text-sm text-ink">
-        <Tag tone="success" className="mr-2" title="The rule no longer finds this, no rule finds anything new, and every file it touches still parses">Proven by the rules</Tag>{' '}
+        <Tag tone="success" className="mr-2" title="The rule no longer finds this, no rule finds anything new, every file it touches still parses, and every import still leads to a file">Proven by the rules</Tag>{' '}
         <Inline text={fix.says} />
       </p>
       {asked.outdated && <Callout tone="warning" title="The project was analyzed at another commit since.">The change may no longer go in as it is. Write it again if it does not.</Callout>}
+      {asked.meets.length > 0 && (
+        <Callout tone="info" title={`${asked.meets.length === 1 ? 'Another fix changes' : `${asked.meets.length} other fixes change`} the same lines.`}>
+          <p>Make one of them, and once the project is analyzed again have the {asked.meets.length === 1 ? 'other' : 'others'} written for the code as it is then:</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">
+            {asked.meets.map((m) => <li key={m.finding_id}><Link href={href(`/opportunities/${encodeURIComponent(m.opportunity)}`)} className="text-link">{m.title}</Link>, in {m.files.map((f, i) => <span key={f}>{i > 0 && ', '}<code className="wrap-anywhere">{f}</code></span>)}</li>)}
+          </ul>
+        </Callout>
+      )}
       <Change diff={fix.diff} />
       {fix.leaves.length > 0 && (
         <div className="text-sm text-ink">
           <p className="font-medium">Left to you:</p>
           <ul className="mt-1 list-disc space-y-1 pl-5">{fix.leaves.map((left) => <li key={left}><Inline text={left} /></li>)}</ul>
         </div>
+      )}
+      {fix.seen.length > 0 && (
+        <More summary={`Written after ${plural(fix.seen.length, 'place')} elsewhere in the project`} className="text-sm">
+          <ul className="list-disc space-y-0.5 pl-5 text-muted">{fix.seen.map((place) => <li key={place}><code className="wrap-anywhere">{place}</code></li>)}</ul>
+        </More>
       )}
       <TakeIt fix={fix} name={name} again={button('Write another')} />
       <WrittenBy asked={asked} fix={fix} />

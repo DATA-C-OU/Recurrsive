@@ -3,10 +3,11 @@
  *
  * `recurrsive fix`: a fix of one case of an opportunity, written by the
  * language model you configured and proven by the rules. The model is shown
- * the files of the case; what it writes is made on a copy of the commit
+ * the files of the case and how the rest of the project does the same thing;
+ * what it writes is made on a copy of the commit
  * analyzed and the rules are asked again: it holds when the rule that asked
- * for it finds the case no more, no rule finds anything new and every file
- * still parses. What does not hold it is told, and tries again.
+ * for it finds the case no more, no rule finds anything new, every file still
+ * parses and every import still leads to a file. What does not hold it is told, and tries again.
  *
  * The change is printed as `git apply` takes it, and made in the working tree
  * with `--apply`, when it was proven. Exit code 0 when it was, 2 when it was
@@ -38,6 +39,7 @@ interface FixFlags {
 /** What is being done, as a person waits for it. */
 const STAGES: Readonly<Record<FixStage['is'], (answer: number) => string>> = {
   reading: () => 'Asking the rules what is there…',
+  looking: () => 'Looking at how the rest of the project does it…',
   writing: (n) => (n === 1 ? 'The model writes a fix…' : `The rules refused it. The model writes another (${n})…`),
   proving: () => 'The rules read the change…',
 };

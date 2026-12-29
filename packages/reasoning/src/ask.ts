@@ -20,6 +20,11 @@ const DEFAULT_MAX_TOKENS = 16_000;
 /** An answer that is not what was asked for, with why, in words the model is told. */
 export class RejectedAnswer extends Error {}
 
+/** An answer that asks to see something before it can be given: it is shown, and asked again. It is no wrong answer, and takes none of the tries. */
+export class AsksToSee extends Error {
+  constructor(readonly shown: string) { super('It asked to see more.'); }
+}
+
 /** A list of which the first `most` are kept, however many the model gave. */
 export const upTo = <T extends z.ZodType>(list: z.ZodArray<T>, most: number) => list.transform((items) => items.slice(0, most));
 
@@ -44,7 +49,7 @@ export interface Question<T> {
   user: string;
   /** The shape of the answer (JSON Schema), with every limit it is held to in its descriptions. */
   schema: Record<string, unknown>;
-  /** The answer, once it holds; a {@link RejectedAnswer} when it does not. `final` when it will not be asked again. */
+  /** The answer, once it holds; a {@link RejectedAnswer} when it does not, {@link AsksToSee} when it wants more first. `final` when it will not be asked again. */
   judge: (content: string, final: boolean) => T | Promise<T>;
   /** What to keep to, said after why the first answer was rejected. */
   again: string;
@@ -71,8 +76,14 @@ export async function ask<T>(
     try {
       return { answer: await question.judge(given.content, left <= 0), model: given.model };
     } catch (err) {
+      const say = (content: string): void => { messages.push({ role: 'assistant', content: given.content }, { role: 'user', content }); };
+      if (err instanceof AsksToSee) {
+        say(err.shown);
+        left++; // looking is no try
+        continue;
+      }
       if (left <= 0 || !(err instanceof RejectedAnswer)) throw err;
-      messages.push({ role: 'assistant', content: given.content }, { role: 'user', content: `That answer was rejected: ${err.message}. Answer again, ${question.again}` });
+      say(`That answer was rejected: ${err.message}. Answer again, ${question.again}`);
     }
   }
 }

@@ -259,8 +259,10 @@ other; nothing is sent until you send it there.
 
 `recurrsive fix <id>` has the model you configured write the fix of a case, and
 the rules prove it on a copy of the commit: the finding is gone, no rule finds
-anything new, every file still parses. It prints the change and what is left
-to you; `--apply` makes it in your working tree, when it was proven. An
+anything new, every file still parses and every import still leads to a file.
+The model is shown how the rest of the project does the same thing, and can ask
+to see more, so that the fix is your project's own. It prints the change and
+what is left to you; `--apply` makes it in your working tree, when it was proven. An
 opportunity's page has the same as *Write a fix*. Nothing of your project is
 run by it, so its tests are yours to run.
 

@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { analyzeChange, headDescription, notJudgedLine, toCheckYourself, type SideAnalysis } from '../change.js';
+import { analyzeChange, leadsNowhereLine, headDescription, notJudgedLine, toCheckYourself, type SideAnalysis } from '../change.js';
 import { DEFAULT_GATE } from '../gate.js';
 import { analyzeProject } from '../pipeline.js';
 import { coverageReport } from '../coverage.js';
@@ -152,6 +152,18 @@ describe('what a change does', () => {
     expect(without.locations.every((l) => l.code === undefined)).toBe(true);
     expect(without.code_note).toContain('output.code');
   }, 240_000);
+
+  it('says which imports it leaves leading to no file, and not those that led nowhere before it', async () => {
+    const server = join(dir, 'src/server.ts');
+    const before = await readFile(server, 'utf8');
+    await writeFile(server, `import { gone } from './gone.js';\n${before}`);
+    git('commit', '--quiet', '-am', 'one that led nowhere already');
+    await writeFile(server, `import { gone } from './gone.js';\nimport { made } from './made-up.js';\nimport './styles.css';\n${before}`);
+    await writeFile(join(dir, 'src/styles.css'), 'a {}\n');
+    const report = await analyzeChange(dir, { base: 'HEAD' });
+    expect(report.leadsNowhere).toEqual([{ file: 'src/server.ts', specifier: './made-up.js' }]);
+    expect(leadsNowhereLine(report)).toBe('1 import leads to no file: src/server.ts imports `./made-up.js`.');
+  }, 120_000);
 
   it('runs no program a repository names for its diffs', async () => {
     const ran = join(root, 'ran');

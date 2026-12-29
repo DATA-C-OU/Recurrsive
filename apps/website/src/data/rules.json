@@ -51,7 +51,7 @@
      }
     ],
     "why": "Output tokens are the most expensive part of a model call and dominate latency. Without a cap, a single runaway generation can cost and take far more than intended, and cost per request becomes unbounded.",
-    "fix": "Set an output cap sized to the expected answer on every call, and alert when responses hit it (finish_reason \"length\" / stop_reason \"max_tokens\").",
+    "fix": "Set an output cap (`max_tokens`, `max_completion_tokens` or `maxOutputTokens`, by the library) sized to the expected answer on every call, and alert when responses hit it (finish_reason \"length\" / stop_reason \"max_tokens\").",
     "checkYourself": null,
     "languages": [
      "TypeScript",

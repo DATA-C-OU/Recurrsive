@@ -47,7 +47,8 @@ What the code does today:
   of the assistant sends the question and what is looked up for it, with the
   rights of the person who asks and redacted the same way; an admin can turn
   the assistant off, and keep a project from any model. A fix somebody asks
-  for sends the files of the case it is of (six at most, long ones in part),
+  for sends the files of the case it is of (six at most, long ones in part)
+  and lines elsewhere in the project that show how it does the same thing,
   redacted the same way. The lookup of
   known vulnerabilities sends the names and versions of installed packages to
   osv.dev. A metrics URL is read once per analysis. A server also asks a

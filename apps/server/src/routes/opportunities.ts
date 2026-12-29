@@ -64,7 +64,7 @@ async function inFull(state: ServerState, opportunity: Opportunity): Promise<Opp
   return {
     ...withRanking(state.getOpportunities(), [opportunity])[0]!, ...cases, example: exampleFor(ruleOf(opportunity), opportunity.locations[0]?.file),
     fix: prompt === null ? null : { prompt, github: source.repository ? gitHubSlug(source.repository) : null },
-    fixes: await fixesOf(projectId ? await findProject(projectId) : null, source.commit, opportunity, cases),
+    fixes: await fixesOf(projectId ? await findProject(projectId) : null, source.commit, opportunity, cases, (id) => state.getOpportunities().get(id)?.title),
     issue: link ? issueJson(link) : null,
   };
 }

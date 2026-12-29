@@ -359,7 +359,7 @@ describe('the dashboard\'s API client against the real server', () => {
     setProjectScope(slug);
     const sql = (await api.getOpportunities({ limit: 200 })).data.find((o) => o.tags.includes('security.sql-built-from-input'))!;
     const fault = (await api.getOpportunity(sql.id)).cases[0]!;
-    model.says({ text: JSON.stringify({ says: 'Binds the name.', leaves: ['Try it with a quote.'], edits: [{ file: 'src/server.ts', from: 12, to: 12, text: "  return db.query('select * from users where name = $1', [req.query.name]);" }] }) });
+    model.says({ text: JSON.stringify({ look: [], says: 'Binds the name.', leaves: ['Try it with a quote.'], edits: [{ file: 'src/server.ts', from: 12, to: 12, text: "  return db.query('select * from users where name = $1', [req.query.name]);" }] }) });
     await call('askForFix', sql.id, fault.finding_id);
     for (let i = 0; (await call('getOpportunity', sql.id)).fixes?.asked[0]?.state === 'writing' && i < 200; i++) await new Promise((r) => setTimeout(r, 100));
     expect((await api.getOpportunity(sql.id)).fixes?.asked[0]).toMatchObject({ finding_id: fault.finding_id, state: 'written', fix: { proven: true } });

@@ -10,11 +10,12 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Opportunity } from '@recurrsive/core';
+import type { Opportunity, RuleExample } from '@recurrsive/core';
 import { analyzeProject, isFoundAt, type SideAnalysis } from '@recurrsive/engine';
 import { casesOf, type OpportunityCase } from '@recurrsive/opportunities';
 import type { LLMAdapter, LLMMessage } from '../llm/adapter.js';
 import { filesOfCase, NotThere, stretchesOf, whyNoFix, whyNoFixOf, writeFixAt, type FixStage } from '../fix.js';
+import { lookInto, namesOfAFix } from '../look.js';
 
 const PASSWORD = 'Vq8-rT2xLm9pZ4w';
 const SOURCE = [
@@ -30,7 +31,8 @@ const SOURCE = [
   '',
 ].join('\n');
 const BOUND = "  const found = await db.query('SELECT * FROM orders WHERE name = $1', [req.query.name]);";
-const answer = (text: string, over: object = {}) => JSON.stringify({ says: 'Binds the name.', leaves: [], edits: [{ file: 'src/index.ts', from: 6, to: 6, text, ...over }] });
+const answer = (text: string, over: object = {}) => JSON.stringify({ look: [], says: 'Binds the name.', leaves: [], edits: [{ file: 'src/index.ts', from: 6, to: 6, text, ...over }] });
+const looks = (...look: Array<{ kind: string; term: string }>) => JSON.stringify({ look, says: '', leaves: [], edits: [] });
 
 let root = '';
 let commit = '';
@@ -39,7 +41,7 @@ let sql: OpportunityCase;
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'recurrsive-fix-'));
-  const files = { 'src/index.ts': SOURCE, 'package.json': JSON.stringify({ name: 'shop', private: true, main: 'src/index.ts', dependencies: { express: '^5.1.0', pg: '^8.16.0' } }), 'README.md': '# Shop\n' };
+  const files = { 'src/index.ts': SOURCE, 'package.json': JSON.stringify({ name: 'shop', private: true, main: 'src/index.ts', dependencies: { express: '^5.1.0', pg: '^8.16.0' } }), 'README.md': '# Shop\n', 'src/limits.ts': 'export const LIMITS = {\n  rows: 200,\n};\n', 'src/list.ts': "import { LIMITS } from './limits.js';\nexport const page = (take: number) => Math.min(take, LIMITS.rows);\n" };
   for (const [path, text] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true });
     await writeFile(join(root, path), text);
@@ -89,7 +91,7 @@ describe('a fix the model writes', () => {
     const stages: FixStage[] = [];
     expect(await write(adapter, undefined, stages)).toMatchObject({ fix: { proven: true, answers: 2 } });
     expect(asked[1]!.at(-1)!.content).toMatch(/^That answer was rejected: The rule still finds it/);
-    expect(stages.map((s) => `${s.is} ${s.answer}`)).toEqual(['reading 0', 'writing 1', 'proving 1', 'writing 2', 'proving 2']);
+    expect(stages.map((s) => `${s.is} ${s.answer}`)).toEqual(['reading 0', 'looking 0', 'writing 1', 'proving 1', 'writing 2', 'proving 2']);
   }, 60_000);
 
   it('is asked for again when it edits what was not shown, or writes a redacted credential, before anything is analyzed', async () => {
@@ -97,6 +99,32 @@ describe('a fix the model writes', () => {
     expect(await write(adapter)).toMatchObject({ fix: { proven: true, answers: 3 } });
     expect(asked[1]!.at(-1)!.content).toContain('package.json is not one of the files shown');
     expect(asked[2]!.at(-1)!.content).toContain('stands for a line or a credential that is not shown');
+  }, 60_000);
+
+  it('is written after what the project has: what the model asks to see is shown, takes none of its answers, and is named', async () => {
+    const { adapter, asked } = model(looks({ kind: 'definition', term: 'LIMITS' }, { kind: 'mentions', term: 'LIMITS.rows' }), answer(BOUND));
+    const stages: FixStage[] = [];
+    const { fix } = await write(adapter, undefined, stages);
+    expect(fix).toMatchObject({ proven: true, answers: 1, seen: ['src/limits.ts:1', 'src/list.ts:2'] });
+    const shown = asked[1]!.at(-1)!.content;
+    expect(shown).toContain('  rows: 200,');
+    expect(shown).toContain('Math.min(take, LIMITS.rows)');
+    expect(shown).toContain('These lines are to read, not to edit.');
+    expect(stages.map((s) => `${s.is} ${s.answer}`)).toEqual(['reading 0', 'looking 0', 'writing 1', 'looking 0', 'writing 1', 'proving 1']);
+  }, 60_000);
+
+  it('looks twice at most, and an answer that neither looks nor writes is asked for again', async () => {
+    const more = looks({ kind: 'mentions', term: 'LIMITS' });
+    const { adapter, asked } = model(more, more, more, looks(), answer(BOUND));
+    expect((await write(adapter)).fix).toMatchObject({ proven: true, answers: 3 });
+    expect(asked[3]!.at(-1)!.content).toContain('nothing more is looked up');
+    expect(asked[4]!.at(-1)!.content).toContain('it changes nothing, and asks to see nothing');
+  }, 60_000);
+
+  it('is read from a model that leaves out what it has nothing for', async () => {
+    const { look: _look, leaves: _leaves, ...wrote } = JSON.parse(answer(BOUND)) as Record<string, unknown>;
+    const { adapter } = model(JSON.stringify({ look: [{ kind: 'definition', term: 'LIMITS' }] }), JSON.stringify(wrote));
+    expect((await write(adapter)).fix).toMatchObject({ proven: true, answers: 1, leaves: [], seen: ['src/limits.ts:1'] });
   }, 60_000);
 
   it('that never holds is given back unproven, with why', async () => {
@@ -124,6 +152,40 @@ describe('what the model is shown', () => {
   it('is the files the case is in, those it is reached through, and what it stands beside', () => {
     const place = { file: 'b.ts', start_line: 9, way: [{ says: 'GET /', file: 'a.ts', start_line: 2 }, { says: 'f()', file: 'b.ts', start_line: 9 }], beside: { says: 'fixed', file: 'c.ts', start_line: 1, end_line: 4 } };
     expect([...filesOfCase({ locations: [place] as OpportunityCase['locations'] })]).toEqual([['b.ts', [[9, 9], [9, 9]]], ['a.ts', [[2, 2]]], ['c.ts', [[1, 4]]]]);
+  });
+});
+
+describe('what the project already has', () => {
+  const RULE: RuleExample = { language: 'TypeScript', files: [{ file: 'a.ts', change: " const client = new Client();\n-await client.send(body);\n+await client.send(body, { maxRows: 10, retry: true });" }] };
+
+  it('is looked for by the names the advice gives and those its example brings, not by those that were there', () => {
+    expect(namesOfAFix('Pass `max_tokens` or `client.withTimeout(ms)`.', RULE)).toEqual(['max_tokens', 'client', 'withTimeout', 'maxRows', 'retry']);
+    expect(namesOfAFix('Say it plainly.', undefined)).toEqual([]);
+  });
+
+  it('is shown where a name is used here, outside what is shown already, and never a name that is everywhere or nowhere', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'recurrsive-look-'));
+    try {
+      const lines = (n: number, text: string) => Array.from({ length: n }, () => text).join('\n');
+      const files = { 'src/chat.ts': "send({ model, max_tokens: null });\n", 'src/other.ts': `import { CAPS } from './caps';\nsend({\n  max_tokens: CAPS[model].output,\n});\nconst apiKey = '${PASSWORD}';\n`, 'src/caps.py': 'CAPS = {"small": 4096}\n', 'src/log.ts': lines(60, 'logger.info(1);') };
+      for (const [path, text] of Object.entries(files)) {
+        await mkdir(dirname(join(dir, path)), { recursive: true });
+        await writeFile(join(dir, path), text);
+      }
+      const from = { file: 'src/chat.ts', line: 1 };
+      const shown = [{ file: 'src/chat.ts', stretches: [[1, 1] as const] }];
+      const by = await lookInto(dir, { from, shown, names: ['maxOutputTokens', 'info', 'max_tokens'] });
+      expect(by.places).toEqual(['src/other.ts:3']);
+      expect(by.text).toContain('CAPS[model].output');
+      expect(by.text).not.toContain('logger');
+      // What was asked for is answered, in any language, nowhere too, and no credential with it
+      const asked = await lookInto(dir, { from, shown, asked: [{ kind: 'mentions', term: 'apiKey' }, { kind: 'mentions', term: 'no_such_name' }, { kind: 'mentions', term: 'CAPS = ' }] });
+      expect(asked.text).not.toContain(PASSWORD);
+      expect(asked.text).toContain('No line contains "no_such_name"');
+      expect(asked.text).toContain('"small": 4096');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
 

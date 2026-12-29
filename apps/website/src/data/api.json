@@ -10858,6 +10858,39 @@
      "takes": "true or false",
      "required": true,
      "says": "Whether the project was analyzed at another commit since: the change may no longer apply."
+    },
+    {
+     "name": "meets",
+     "takes": "list of FixMet",
+     "required": true,
+     "says": "Other proven fixes kept for this project that are written against the same lines: once one is made, the others no longer go in."
+    }
+   ]
+  },
+  {
+   "name": "FixMet",
+   "says": "Another fix written against lines this one is written against.",
+   "of": [],
+   "fields": [
+    {
+     "name": "opportunity",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "title",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "finding_id",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "files",
+     "takes": "list of text",
+     "required": true
     }
    ]
   },
@@ -10868,7 +10901,7 @@
    "fields": [
     {
      "name": "is",
-     "takes": "writing, reading or proving",
+     "takes": "writing, reading, looking or proving",
      "required": true
     },
     {
@@ -15009,6 +15042,12 @@
      "name": "model",
      "takes": "text",
      "required": true
+    },
+    {
+     "name": "seen",
+     "takes": "list of text",
+     "required": true,
+     "says": "The places elsewhere in the project it was shown, to do as they do: `file:line`."
     },
     {
      "name": "written_at",
