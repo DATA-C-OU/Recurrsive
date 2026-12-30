@@ -11,10 +11,11 @@
  */
 
 import type { FastifyInstance } from 'fastify';
+import type { Severity } from '#core';
 import { sendNoAnalysis } from './errors.js';
 import { page } from './query.js';
 import { projectState } from '../project-states.js';
-import type { ServerState } from '../state.js';
+import type { RunOpportunitySummary, ServerState, SuccessfulRun } from '../state.js';
 import { outcomesOf } from '../run-history.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { buildTimeline, TIMELINE_EVENT_TYPES, type Timeline, type TimelineEventType } from '../timeline.js';
@@ -29,7 +30,78 @@ interface ComparisonResult {
 }
 
 /** A run by what it found. */
-interface RunCounts { run_id: string; finding_count: number; opportunity_count: number; analyzed_at: string }
+interface RunCounts {
+  run_id: string;
+  finding_count: number;
+  opportunity_count: number;
+  analyzed_at: string;
+  commit?: string;
+  engine_version?: string;
+}
+
+/** One opportunity that appeared or disappeared between two runs. */
+interface RunDiffItem {
+  id: string;
+  title: string;
+  category: string;
+  severity: Severity;
+  occurrences: number;
+  files: number;
+}
+
+/** One opportunity present in both runs whose severity or occurrence count moved. */
+interface RunDiffChanged {
+  id: string;
+  title: string;
+  category: string;
+  before: { severity: Severity; occurrences: number; files: number };
+  after: { severity: Severity; occurrences: number; files: number };
+}
+
+/** Item-by-item difference between an earlier run and the latest run; null when either run has no stored opportunity snapshot. */
+interface RunDiff {
+  code_changed: boolean | null;
+  engine_changed: boolean | null;
+  resolved: RunDiffItem[];
+  introduced: RunDiffItem[];
+  changed: RunDiffChanged[];
+}
+
+export function diffRuns(baseline: SuccessfulRun, current: SuccessfulRun): RunDiff | null {
+  if (!baseline.opportunities || !current.opportunities) return null;
+  const beforeById = new Map<string, RunOpportunitySummary>(baseline.opportunities.map((o) => [o.id, o]));
+  const afterById = new Map<string, RunOpportunitySummary>(current.opportunities.map((o) => [o.id, o]));
+
+  const resolved: RunDiffItem[] = [];
+  const introduced: RunDiffItem[] = [];
+  const changed: RunDiffChanged[] = [];
+
+  for (const prev of baseline.opportunities) {
+    const next = afterById.get(prev.id);
+    if (!next) {
+      resolved.push(prev);
+    } else if (prev.severity !== next.severity || prev.occurrences !== next.occurrences || prev.files !== next.files) {
+      changed.push({
+        id: next.id,
+        title: next.title,
+        category: next.category,
+        before: { severity: prev.severity, occurrences: prev.occurrences, files: prev.files },
+        after: { severity: next.severity, occurrences: next.occurrences, files: next.files },
+      });
+    }
+  }
+  for (const next of current.opportunities) {
+    if (!beforeById.has(next.id)) introduced.push(next);
+  }
+
+  return {
+    code_changed: baseline.commit && current.commit ? baseline.commit !== current.commit : null,
+    engine_changed: baseline.engineVersion && current.engineVersion ? baseline.engineVersion !== current.engineVersion : null,
+    resolved,
+    introduced,
+    changed,
+  };
+}
 
 /** The timeline of a project, or null before its first analysis. */
 export async function timelineOf(state: ServerState): Promise<Timeline | null> {
@@ -115,7 +187,14 @@ export async function registerTimelineRoutes(app: FastifyInstance): Promise<void
       if (!current) {
         return sendNoAnalysis(reply);
       }
-      const counts = (r: typeof current): RunCounts => ({ run_id: r.id, finding_count: r.findingCount, opportunity_count: r.opportunityCount, analyzed_at: r.startedAt });
+      const counts = (r: typeof current): RunCounts => ({
+        run_id: r.id,
+        finding_count: r.findingCount,
+        opportunity_count: r.opportunityCount,
+        analyzed_at: r.startedAt,
+        ...(r.commit ? { commit: r.commit } : {}),
+        ...(r.engineVersion ? { engine_version: r.engineVersion } : {}),
+      });
 
       const baseline = request.query.baseline ? runs.find((r) => r.id === request.query.baseline) : runs.at(-2);
       if (request.query.baseline && (!baseline || baseline.id === current.id)) {
@@ -144,8 +223,10 @@ export async function registerTimelineRoutes(app: FastifyInstance): Promise<void
         `Findings ${baseline.findingCount} → ${current.findingCount} (${signed(comparison.finding_delta)}), ` +
         `opportunities ${baseline.opportunityCount} → ${current.opportunityCount} (${signed(comparison.opportunity_delta)}).`;
 
+      const diff = diffRuns(baseline, current);
+
       return reply.status(200).send({
-        data: { comparison, is_first_run: false, current: counts(current), baseline: counts(baseline) },
+        data: { comparison, is_first_run: false, current: counts(current), baseline: counts(baseline), diff },
       });
     },
   );

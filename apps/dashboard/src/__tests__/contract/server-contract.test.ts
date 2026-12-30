@@ -193,6 +193,7 @@ describe('the dashboard\'s API client against the real server', () => {
     await call('getAnalysisQueue');
     await call('getAnalysisBrief');
     await call('getAnalysisHistory');
+    await call('compareAnalyses');
     const findings = await call('getFindings', { limit: 50 });
     await call('getFinding', findings.data[0]!.id);
     await call('getFindingsSummary');

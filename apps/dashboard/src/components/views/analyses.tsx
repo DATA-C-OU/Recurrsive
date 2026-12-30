@@ -16,7 +16,7 @@ import { Page, Section, Stat } from "@/components/page";
 import { DataView, isEmptyList, NoAnalysisState } from "@/components/data-state";
 import { Paged } from "@/components/pager";
 import { useLiveApi } from "@/hooks/useApi";
-import { getAnalysisHistory, getTimelineSnapshots, type AnalysisRun, type EvolutionSnapshot } from "@/lib/api";
+import { compareAnalyses, getAnalysisHistory, getTimelineSnapshots, type AnalysisRun, type EvolutionSnapshot, type RunComparison, type RunDiff } from "@/lib/api";
 import { engineTime, formatCount, formatDate, formatDateTime, formatDuration, humanize, plural } from "@/lib/format";
 
 /** An analysis on record: what every one has, and what one that completed recorded. */
@@ -27,11 +27,108 @@ const isCompleted = (a: Analysis): a is Completed => a.recorded !== undefined;
 const signed = (n: number): string => (n > 0 ? `+${formatCount(n)}` : formatCount(n));
 const moved = (from: number, to: number): string => (from === to ? `${formatCount(to)}, as before` : `${formatCount(from)} → ${formatCount(to)} (${signed(to - from)})`);
 
+function diffReason(diff: RunDiff, comparison: RunComparison): string | null {
+  const beforeCommit = comparison.baseline?.commit?.slice(0, 7);
+  const afterCommit = comparison.current.commit?.slice(0, 7);
+  if (diff.code_changed && diff.engine_changed) return `Code (${beforeCommit} → ${afterCommit}) and analyzer engine both changed.`;
+  if (diff.code_changed) return `Code changed (${beforeCommit} → ${afterCommit}) on the same engine.`;
+  if (diff.engine_changed) return "Analyzer engine updated on the same commit.";
+  if (diff.code_changed === false && diff.engine_changed === false) return "Same commit and same engine.";
+  return null;
+}
+
+function RunDiffPanel({ comparison }: { comparison: RunComparison | null }) {
+  const [tab, setTab] = useState<"resolved" | "introduced" | "changed">("resolved");
+  if (!comparison || comparison.is_first_run) return null;
+  const diff = comparison.diff;
+  if (diff === undefined) return null;
+  if (diff === null) {
+    return <p className="mt-3 text-xs text-muted">Item-by-item opportunity diff is not recorded for this earlier run.</p>;
+  }
+  const resolvedLabel = diff.engine_changed && diff.code_changed === false ? "No longer reported" : "Resolved";
+  const reason = diffReason(diff, comparison);
+  const totalMoved = diff.resolved.length + diff.introduced.length + diff.changed.length;
+  const activeTab =
+    tab === "resolved" && diff.resolved.length === 0 && diff.introduced.length > 0 ? "introduced"
+    : tab === "resolved" && diff.resolved.length === 0 && diff.changed.length > 0 ? "changed"
+    : tab;
+
+  return (
+    <div className="mt-4 border-t border-line pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Changes between runs">
+          {([
+            ["resolved", `${resolvedLabel} (${diff.resolved.length})`],
+            ["introduced", `New (${diff.introduced.length})`],
+            ["changed", `Changed (${diff.changed.length})`],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === key}
+              onClick={() => setTab(key)}
+              className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${activeTab === key ? "border-ink bg-ink text-canvas" : "border-line bg-canvas text-muted hover:text-ink"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {reason && <p className="text-xs text-muted">{reason}</p>}
+      </div>
+      {totalMoved === 0 ? (
+        <p className="mt-3 text-sm text-muted">No opportunities were added, removed, or changed between these two runs.</p>
+      ) : (
+        <ul className="mt-3 divide-y divide-line rounded-lg border border-line bg-canvas">
+          {activeTab === "resolved" && (
+            diff.resolved.length === 0
+              ? <li className="px-3 py-2 text-xs text-muted">None in this category.</li>
+              : diff.resolved.map((item) => (
+                <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+                  <span className="font-medium text-ink">{item.title}</span>
+                  <span className="text-xs text-muted">{humanize(item.category)} · {item.severity} · was {plural(item.occurrences, "place")}</span>
+                </li>
+              ))
+          )}
+          {activeTab === "introduced" && (
+            diff.introduced.length === 0
+              ? <li className="px-3 py-2 text-xs text-muted">None in this category.</li>
+              : diff.introduced.map((item) => (
+                <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+                  <span className="font-medium text-ink">{item.title}</span>
+                  <span className="text-xs text-muted">{humanize(item.category)} · {item.severity} · {plural(item.occurrences, "place")}</span>
+                </li>
+              ))
+          )}
+          {activeTab === "changed" && (
+            diff.changed.length === 0
+              ? <li className="px-3 py-2 text-xs text-muted">None in this category.</li>
+              : diff.changed.map((item) => (
+                <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+                  <span className="font-medium text-ink">{item.title}</span>
+                  <span className="text-xs text-muted">
+                    {humanize(item.category)}
+                    {item.before.severity !== item.after.severity ? ` · ${item.before.severity} → ${item.after.severity}` : ` · ${item.after.severity}`}
+                    {item.before.occurrences !== item.after.occurrences ? ` · ${moved(item.before.occurrences, item.after.occurrences)}` : ""}
+                  </span>
+                </li>
+              ))
+          )}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /** The latest analysis beside an earlier one: the one before it, until another is chosen. */
 function Against({ completed }: { completed: readonly Completed[] }) {
   const [chosen, setChosen] = useState<string | null>(null);
   const [latest, ...earlier] = completed;
   const other = earlier.find((a) => a.run.id === chosen) ?? earlier[0];
+  const { data: comparison } = useLiveApi(
+    () => (other ? compareAnalyses(other.run.id) : Promise.resolve(null)),
+    [other?.run.id],
+  );
   if (!latest || !other) return null;
   const [now, then] = [latest.recorded, other.recorded];
   // Scored before the size of the code was counted: its numbers say nothing beside the latest one's
@@ -59,6 +156,7 @@ function Against({ completed }: { completed: readonly Completed[] }) {
         <Stat label="Open opportunities" value={moved(then.opportunity_count, now.opportunity_count)} />
       </div>
       {comparable && dimensions.length > 0 && <p className="mt-3 text-sm text-muted">{dimensions.join(" · ")}</p>}
+      <RunDiffPanel comparison={comparison ?? null} />
     </Section>
   );
 }

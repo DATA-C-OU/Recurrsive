@@ -77,4 +77,56 @@ describe('the analyses of a project', () => {
     expect(screen.queryByLabelText('Earlier one')).toBeNull();
     expect(screen.queryByRole('img')).toBeNull();
   });
+
+  it('shows resolved, new, and changed opportunities between two runs, and says when an earlier run has no snapshot', async () => {
+    fetchMock.mockReset();
+    fetchMock.mockImplementation((url: string) => {
+      const u = String(url);
+      if (u.startsWith('/api/v1/analysis/compare')) {
+        if (u.includes('baseline=r1')) {
+          return Promise.resolve(jsonResponse({
+            data: {
+              comparison: { finding_delta: -60, opportunity_delta: -34, summary: 'Findings 90 → 30 (-60), opportunities 60 → 26 (-34).' },
+              is_first_run: false,
+              current: { run_id: 'r4', finding_count: 30, opportunity_count: 26, analyzed_at: '2026-12-14T12:00:00.000Z' },
+              baseline: { run_id: 'r1', finding_count: 90, opportunity_count: 60, analyzed_at: '2026-12-11T12:00:00.000Z' },
+              diff: null,
+            },
+          }));
+        }
+        return Promise.resolve(jsonResponse({
+          data: {
+            comparison: { finding_delta: -4, opportunity_delta: -3, summary: 'Findings 34 → 30 (-4), opportunities 29 → 26 (-3).' },
+            is_first_run: false,
+            current: { run_id: 'r4', finding_count: 30, opportunity_count: 26, analyzed_at: '2026-12-14T12:00:00.000Z', commit: 'bbbbbbb1', engine_version: 'v1' },
+            baseline: { run_id: 'r2', finding_count: 34, opportunity_count: 29, analyzed_at: '2026-12-12T12:00:00.000Z', commit: 'aaaaaaa1', engine_version: 'v1' },
+            diff: {
+              code_changed: true,
+              engine_changed: false,
+              resolved: [{ id: 'opp-1', title: 'Shell commands built from dynamic input', category: 'security', severity: 'high', occurrences: 4, files: 2 }],
+              introduced: [{ id: 'opp-2', title: 'Outbound HTTP calls without a timeout', category: 'reliability', severity: 'medium', occurrences: 2, files: 1 }],
+              changed: [{ id: 'opp-3', title: 'Installed packages with known vulnerabilities', category: 'security', before: { severity: 'critical', occurrences: 10, files: 3 }, after: { severity: 'high', occurrences: 4, files: 2 } }],
+            },
+          },
+        }));
+      }
+      const data = u.startsWith('/api/v1/analysis/history') ? RUNS : u.startsWith('/api/v1/timeline/snapshots') ? RECORDED : [];
+      return Promise.resolve(answerProjects(u) ?? jsonResponse({ data, total: data.length }));
+    });
+
+    renderProjectPage(<AnalysesView />, '/history?tab=analyses');
+    expect(await screen.findByText('Shell commands built from dynamic input')).toBeInTheDocument();
+    expect(screen.getByText('Code changed (aaaaaaa → bbbbbbb) on the same engine.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'New (1)' }));
+    expect(screen.getByText('Outbound HTTP calls without a timeout')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Changed (1)' }));
+    expect(screen.getByText('Installed packages with known vulnerabilities')).toBeInTheDocument();
+    expect(screen.getByText(/critical → high/)).toBeInTheDocument();
+    expect(screen.getByText(/10 → 4 \(-6\)/)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Earlier one'), { target: { value: 'r1' } });
+    expect(await screen.findByText('Item-by-item opportunity diff is not recorded for this earlier run.')).toBeInTheDocument();
+  });
 });
