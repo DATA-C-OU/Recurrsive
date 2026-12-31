@@ -16,7 +16,7 @@ import type { BriefSource, ReasoningRecord } from '#reasoning';
 import { describeCoverage, ranInFull, reconcileScopeOf, healthIndex, healthOfWeight, scoreFindings, sizeFactor, SEVERITY_WEIGHT, storedCoverage, type AnalysisCoverage, type ProductionSignals, type SuppressedLocation } from '#engine';
 import { analyzeBeside } from './analysis-job.js';
 import type { AnalysisRequest, AnalysisResult, RunGraph, ServedRun as PipelineRun } from './analysis-messages.js';
-import { readProduction, summarizeRun, type ProductionRunSummary } from './production.js';
+import { hasProductionSource, readProduction, summarizeRun, type ProductionRunSummary } from './production.js';
 import { judgeRun, ruleFeedback, settleRun, CLOSED_STATUSES, type Outcome } from '#opportunities';
 import { addToLedger, keptRuns } from './run-history.js';
 import { getRuleConfig } from './rule-config.js';
@@ -490,7 +490,7 @@ export class ServerState {
     this._analysisStatus = {
       phase: 'collecting',
       progress: 0,
-      message: 'Starting data collection…',
+      message: 'Getting ready',
       startedAt: started.startedAt,
       completedAt: null,
       error: null,
@@ -502,7 +502,8 @@ export class ServerState {
   /** Runtime evidence: the project's production metrics, when it has a source (a failed read is recorded, never fatal). */
   private async productionEvidence(): Promise<{ summary?: ProductionRunSummary; signals: ProductionSignals | null }> {
     if (!this.projectId) return { signals: null };
-    this.updateStatus('collecting', 5, 'Reading production metrics…');
+    // Said only of a project that has a source of them: most have none, and nothing is read
+    if (await hasProductionSource(this.projectId)) this.updateStatus('collecting', 5, 'Reading production metrics');
     const signals = await readProduction(this.projectId);
     return signals ? { summary: summarizeRun(signals), signals } : { signals: null };
   }
@@ -555,7 +556,7 @@ export class ServerState {
    */
   private async storeGraph(run: PipelineRun, graph: RunGraph): Promise<void> {
     if (!('written' in graph)) {
-      this.updateStatus('analyzing', 75, 'Saving knowledge graph…');
+      this.updateStatus('analyzing', 75, 'Keeping the results');
       await this.graphClient!.syncSnapshot(`engine:${run.facts.name}`, graph.entities, graph.relationships);
     }
     this.projectInfo = {

@@ -2,7 +2,7 @@
  "since": "2026-12-31",
  "pages": {
   "/": {"hash":"62dd6e15a662cf14","on":"2026-12-31"},
-  "/changelog": {"hash":"2246b1ade0d27261","on":"2026-12-31"},
+  "/changelog": {"hash":"79a1185fc83f17ea","on":"2026-12-31"},
   "/compare": {"hash":"33f444507e78bfd2","on":"2026-12-31"},
   "/compare/coderabbit": {"hash":"112083cc7837a742","on":"2026-12-31"},
   "/compare/codescene": {"hash":"e0998a590155e978","on":"2026-12-31"},

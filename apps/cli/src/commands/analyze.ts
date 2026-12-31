@@ -40,7 +40,7 @@ import {
 } from '#engine';
 import { notAskedLines } from '../output/not-asked.js';
 import { llmFromEnvironment, reasonOverAnalysis } from '#reasoning';
-import type { PipelineStage, ProductionSignals } from '#engine';
+import type { ProductionSignals } from '#engine';
 import { CLOSED_STATUSES, OpportunityManager, describeOutcomes, judgeRun, outcomeLines, priority, ruleFeedback, settleRun, type Judgment } from '#opportunities';
 import type { Opportunity } from '#core';
 import { BRIEF_ATTRIBUTION, generateReport, reasoningLines, REPORT_FILE_TYPES, REPORT_FORMATS } from '#presentation';
@@ -53,13 +53,6 @@ import {
 } from '../output/terminal.js';
 
 const SEVERITIES: readonly Severity[] = SeveritySchema.options;
-const STAGE_LABEL: Record<PipelineStage, string> = {
-  extract: 'Extracting facts',
-  graph: 'Building knowledge graph',
-  analyze: 'Running analyzers',
-  opportunities: 'Ranking opportunities',
-};
-
 export function registerAnalyzeCommand(program: Command): void {
   program
     .command('analyze')
@@ -174,7 +167,7 @@ async function productionOf(url: string | undefined): Promise<ProductionSignals 
 /** The analysis, judged against the previous run: its decisions carried over, its fixes validated and its regressions reopened. */
 async function analyze(request: Request, opts: AnalyzeFlags, previous: Previous, production: ProductionSignals | null): Promise<{ run: Run; judged: Judgment }> {
   const { loaded } = request;
-  const spinner = new Spinner('Extracting facts...').start();
+  const spinner = new Spinner('Reading the code').start();
   let run: Run;
   try {
     run = await analyzeProject(request.projectPath, {
@@ -188,7 +181,8 @@ async function analyze(request: Request, opts: AnalyzeFlags, previous: Previous,
       vulnerabilities: opts.vulnerabilities === true || loaded.config.vulnerabilities?.lookup === true,
       // Each file's facts are kept in the user's cache directory: an unchanged file is not read again
       factCacheFile: userFactCacheFile(request.projectPath),
-      onStage: (stage, detail) => spinner.update(`${STAGE_LABEL[stage]}: ${detail}`),
+      // The engine says what it is doing in a person's words: shown as it is
+      onStage: (_stage, detail) => spinner.update(detail),
     });
   } catch (err) {
     spinner.fail('Analysis failed');

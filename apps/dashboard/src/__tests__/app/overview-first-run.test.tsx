@@ -12,6 +12,7 @@ import { nav } from '../navigation';
 import { ProjectsProvider } from '@/lib/projects-context';
 import type { Role } from '../../lib/auth-context';
 import { fetchMock, jsonResponse } from '../fixtures';
+import { PROJECT } from '../project-page';
 
 const auth: { user: { userId: string; username: string; role: Role } } = { user: { userId: 'u1', username: 'ana', role: 'analyst' } };
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: auth.user, loading: false }) }));
@@ -38,7 +39,8 @@ describe('Projects on first run', () => {
         return Promise.resolve(jsonResponse({ data: { phase: finished ? 'complete' : analyzed ? 'analyzing' : 'idle', progress: finished ? 100 : 50, message: finished ? 'Analysis complete' : 'Analyzing…', startedAt: null, completedAt: null, error: null, project_id: analyzed ? 'p1' : null, running: finished || !analyzed ? null : { projectId: 'p1', name: 'repo', trigger: 'manual' }, queued: 0 } }));
       }
       if (u.startsWith('/api/v1/analysis/history')) return Promise.resolve(jsonResponse({ data: [], total: 0 }));
-      if (u.startsWith('/api/v1/projects')) return Promise.resolve(jsonResponse({ data: [], total: 0 }));
+      // As the server answers: the project is in the list from the moment it is added, before its analysis ends
+      if (u.startsWith('/api/v1/projects')) return Promise.resolve(jsonResponse(analyzed ? { data: [{ ...PROJECT, name: 'repo', slug: 'repo', healthScore: null, lastAnalysis: null }], total: 1 } : { data: [], total: 0 }));
       return Promise.resolve(jsonResponse({ data: [], total: 0 }));
     });
   });
@@ -54,8 +56,13 @@ describe('Projects on first run', () => {
       const call = fetchMock.mock.calls.find(([u, init]) => String(u) === '/api/v1/analyze' && init?.method === 'POST');
       expect(call && JSON.parse(String(call[1].body))).toEqual({ gitUrl: 'https://github.com/org/repo' });
     });
-    // progress is shown, then the new project opens when the run completes
+    // progress is shown where the project was added, though the list already has it, then the project opens when the run completes
     await screen.findByRole('progressbar', { name: 'Analysis progress' });
+    expect(screen.getByText('Analyzing your first project')).toBeInTheDocument();
+    // What is asked now is to wait: the form is gone, and the page says the project opens by itself
+    expect(screen.queryByLabelText(/Repository: its git URL/)).toBeNull();
+    expect(screen.getByText(/is cloning and analyzing it, usually in under a minute\. It opens by itself when that is done\./)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add projects' })).toBeNull();
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith('/projects/repo'));
   });
 

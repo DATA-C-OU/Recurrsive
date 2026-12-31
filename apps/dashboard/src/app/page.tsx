@@ -112,12 +112,16 @@ function OutOfDate({ list, waits, isAdmin, onAsked }: { list: readonly Project[]
   );
 }
 
-/** No project yet: analyze a repository right here, follow its progress, then open it. Several are followed in the list they make. */
-function FirstAnalysis({ onAsked }: { onAsked: () => void }) {
+/**
+ * No project yet: analyze a repository right here, follow its progress, then
+ * open it. Several are followed in the list they make. Which project this
+ * page started is its page's to keep (`started`): the list has it from the
+ * moment it is added, and this stands in the list's place until it opens.
+ */
+function FirstAnalysis({ onAsked, started, onStarted }: { onAsked: () => void; started: string | null; onStarted: (project: string) => void }) {
   const router = useRouter();
   const { user } = useAuth();
   const { reload: reloadProjects } = useProjects();
-  const [started, setStarted] = useState<string | null>(null);
   // The status of the project this page started, by name (before that, the server has none to follow)
   const status = useAnalysisStatus(started ?? undefined);
 
@@ -132,23 +136,34 @@ function FirstAnalysis({ onAsked }: { onAsked: () => void }) {
   return (
     <EmptyState
       icon={<Rocket className="h-6 w-6" aria-hidden="true" />}
-      title="No project yet"
+      title={started ? 'Analyzing your first project' : 'No project yet'}
       description={
         hasRole(user?.role, 'analyst') ? (
           <div className="space-y-3 text-left">
-            <p>Paste a repository&apos;s git URL: {PRODUCT.name} clones it, analyzes it (usually under a minute) and opens it.</p>
-            <AnalyzeRepositories
-              disabled={status.busy}
-              onAsked={(asked, refused) => {
-                // One is followed here and opened; several are followed in the list they make
-                if (asked.length > 1 || refused > 0) return onAsked();
-                setStarted(asked[0]!.project.slug);
-                reloadProjects();
-                status.reload();
-              }}
-            />
-            {started && <AnalysisStatusBar status={status.data} />}
-            <BeforeTheFirst isAdmin={hasRole(user?.role, 'admin')} />
+            {started ? (
+              <>
+                {/* Sent: what is asked now is to wait, so the form and how to fill it are gone */}
+                <p>{PRODUCT.name} is cloning and analyzing it, usually in under a minute. It opens by itself when that is done.</p>
+                <AnalysisStatusBar status={status.data} />
+                {status.data?.phase === 'error' && (
+                  <p><Link href={`/projects/${encodeURIComponent(started)}`} className="underline underline-offset-2">Open the project</Link> to analyze it again.</p>
+                )}
+              </>
+            ) : (
+              <>
+                <p>Paste a repository&apos;s git URL: {PRODUCT.name} clones it, analyzes it (usually under a minute) and opens it.</p>
+                <AnalyzeRepositories
+                  onAsked={(asked, refused) => {
+                    // One is followed here and opened; several are followed in the list they make
+                    if (asked.length > 1 || refused > 0) return onAsked();
+                    onStarted(asked[0]!.project.slug);
+                    reloadProjects();
+                    status.reload();
+                  }}
+                />
+                <BeforeTheFirst isAdmin={hasRole(user?.role, 'admin')} />
+              </>
+            )}
           </div>
         ) : (
           'An analyst or admin adds the first repository; its results then appear here.'
@@ -169,8 +184,10 @@ export default function ProjectsPage() {
   // Refetch when the queue empties so "last analyzed" and health update.
   const projects = useLiveApi(() => getProjects(), [queue.settled]);
   const [adding, setAdding] = useState(false);
+  // The first project, added here and being analyzed: followed where it was added until it opens, though the list already has it
+  const [first, setFirst] = useState<string | null>(null);
   const asked = () => { queue.reload(); projects.reload(); reloadProjects(); };
-  const some = (projects.data?.length ?? 0) > 0;
+  const some = (projects.data?.length ?? 0) > 0 && first === null;
   // It opens on the box where questions are answered and there is something to ask about
   const asks = useAsks() && some;
   const add = canEdit && !adding && some ? (
@@ -208,7 +225,7 @@ export default function ProjectsPage() {
           <div className="mt-3"><BeforeTheFirst isAdmin={hasRole(user?.role, 'admin')} /></div>
         </Section>
       )}
-      <DataView state={projects} loadingLabel="Loading projects…" isEmpty={isEmptyList} empty={<FirstAnalysis onAsked={asked} />}>
+      <DataView state={projects} loadingLabel="Loading projects…" isEmpty={(list) => first !== null || isEmptyList(list)} empty={<FirstAnalysis onAsked={asked} started={first} onStarted={setFirst} />}>
         {(list) => (
           <div className="space-y-3">
             {list.length > 1 && <InAll list={list} />}
