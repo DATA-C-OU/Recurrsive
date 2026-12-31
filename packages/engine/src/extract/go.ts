@@ -25,7 +25,7 @@ import { GoCertificates, VERIFIES_NOTHING } from './go-tls.js';
 import { BUILT_IN, fieldsOf, GoScopes, namesOfPackage, specsOf, STANDARD, structOf } from './go-scopes.js';
 import { argumentsOf, calleeOf, ERROR_NAME, functionAround, isFunction, lastName, listedIn, literalElement, operandOf, parametersOf, resultsOf, stringValue, typeName, unwrapped } from './go-syntax.js';
 import { distinctValues } from './carried-values.js';
-import { assignsSecret, redact, scanSecrets } from './secrets.js';
+import { assignsSecret, redact, settleSecrets } from './secrets.js';
 import { holdsSql, runsAsSql } from './sql-text.js';
 import type { SyntaxNode } from './syntax-tree.js';
 import { treeOf } from './tree-parser.js';
@@ -84,7 +84,7 @@ class GoFile {
     for (const c of root.namedChildren) if (c.type !== 'import_declaration' && c.type !== 'package_clause') this.visit(c);
     for (const spec of specs) this.importOf(spec);
     appendAll(out.envVars, envOfTags(root, this.scopes, (n) => this.loc(n)));
-    appendAll(out.secrets, scanSecrets(this.path, this.content));
+    settleSecrets(out.secrets, this.path, this.content);
     itself.uses = [...this.uses];
     out.goFiles.push(itself);
     return out;

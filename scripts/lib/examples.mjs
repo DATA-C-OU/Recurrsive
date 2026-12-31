@@ -199,7 +199,6 @@ export const writtenExamples = (byRule) => `/**
  */
 
 import type { RuleExample } from '#core';
-import { PRODUCT } from './product.mjs';
 
 export const EXAMPLES: Readonly<Record<string, readonly RuleExample[]>> = ${JSON.stringify(byRule, null, 2)};
 `;

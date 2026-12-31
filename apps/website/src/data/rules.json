@@ -632,7 +632,7 @@
     "page": "/docs/rules/reliability/defect-prone-file",
     "title": "Files that keep needing fixes",
     "severity": "medium",
-    "precision": 0.679,
+    "precision": 0.654,
     "judged": true,
     "basis": "Git history: a product source file changed by more fix commits than nine in ten of the source files that were fixed in the window before HEAD (at least 5), and still being fixed, in the last 90 days of it at half the pace of the whole window or more: a file fixed often and seldom since does not keep needing fixes. A fix commit is one whose subject says it repairs something (a \"fix:\" type, or the words fix, bug, hotfix, revert, regression, crash; never a commit whose type says it is something else: a feature, docs, style, tests or tooling), read from the subject alone (Mockus and Votta 2000). \"Fix\" counts where the commit does it or is one (\"Fix the limit\", \"minor fixes\", \"fixes #12\"), not where the subject speaks of a fix (\"shown with its fix\", \"after the validation fix\", \"a fixed width\"), nor where all it repairs is the build, the tests, the types or what a linter says (\"fix the build\", \"resolve all lint errors\"); one that changed more than 30 files is a mass edit and counts as a fix of none of them",
     "knownAs": [
@@ -819,7 +819,7 @@
     "page": "/docs/rules/architecture/hotspot",
     "title": "Complex code that changes often (hotspots)",
     "severity": "high",
-    "precision": 0.833,
+    "precision": 0.821,
     "judged": true,
     "basis": "Git history (hotspots, Tornhill 2015: complexity where the changes are): a product source file changed in more commits than nine in ten of the source files that changed in the window before HEAD (at least 5), and still changing, in the last 90 days of it at half the pace of the whole window or more, holding a function the complex-function rule flags",
     "knownAs": [
@@ -1022,7 +1022,7 @@
     "severity": "high",
     "precision": 0.85,
     "judged": false,
-    "basis": "Every non-type import of a package resolved against the importing package's manifest and its ancestors (workspace root); names a tsconfig, a manifest (`imports`), a framework or a bundler defines are not packages",
+    "basis": "Every non-type import of a package resolved against the importing package's manifest and its ancestors (workspace root); names a tsconfig, a manifest (`imports`), a framework or a bundler defines are not packages. High where nothing in the repository installs the package; medium where another package of the repository declares it or the lockfile installs it for one, so that the import works by where the installer puts things",
     "knownAs": [
      {
       "name": "phantom dependency"
@@ -1031,7 +1031,7 @@
       "name": "missing dependency"
      }
     ],
-    "why": "The code works only because the package happens to be hoisted from another dependency. A clean or isolated install (Docker, pnpm strict mode, a different lockfile resolution) breaks at runtime with \"module not found\".",
+    "why": "Where nothing installs the package, the import fails where the code runs. Where another package happens to bring it, the code works until that one drops or upgrades it, and breaks on a strict or isolated install (pnpm without hoisting, Yarn Plug'n'Play, the package deployed on its own) with \"module not found\".",
     "fix": "Add each package to the dependencies of the package that imports it.",
     "checkYourself": null,
     "languages": [
@@ -1501,7 +1501,7 @@
     "severity": "medium",
     "precision": 0.7,
     "judged": false,
-    "basis": "Routes registered in code compared with operations in the OpenAPI/Swagger documents in the repository (paths normalized, a route at every address its router is mounted at as far as the code says one, prefix differences beyond that tolerated by suffix match; files a site serves by a fixed name, such as robots.txt, sitemap.xml and .well-known/*, and the description itself with the pages that show it (/openapi.json, /swagger/*), are not API operations; a route the code keeps out of the description is not missing from it; a path that is only `/` is a router's whose mount path could not be read, and is not compared; a document none of whose operations is a route in code describes another API, or routes the analysis does not read, and is not compared; routes a tool wrote from the description answer it; in a repository of several packages, which in Go are directories, it describes those whose routes answer its operations best, and another service's routes are not missing from it). Where the routes' framework builds the description from them (FastAPI, or @nestjs/swagger, @fastify/swagger, @hono/zod-openapi, hono-openapi, tsoa, drf-spectacular, drf-yasg, flask-smorest, APIFlask, flask-openapi3, Flask-RESTX or SpecTree as a dependency), a document out of date is one copy to generate again, not a page to write per route",
+    "basis": "Routes registered in code compared with operations in the OpenAPI/Swagger documents in the repository (paths normalized, a route at every address its router is mounted at as far as the code says one, prefix differences beyond that tolerated by suffix match; files a site serves by a fixed name, such as robots.txt, sitemap.xml and .well-known/*, and the description itself with the pages that show it (/openapi.json, /swagger/*), are not API operations; a route the code keeps out of the description is not missing from it; a path that is only `/` is a router's whose mount path could not be read, and is not compared; a document none of whose operations is a route in code describes another API, or routes the analysis does not read, and is not compared; routes a tool wrote from the description answer it; in a repository of several packages, which in Go are directories, it describes those whose routes answer its operations best, and another service's routes are not missing from it). Where the routes' framework builds the description from them (FastAPI, or @nestjs/swagger, @fastify/swagger, @hono/zod-openapi, hono-openapi, tsoa, drf-spectacular, drf-yasg, flask-smorest, APIFlask, flask-openapi3, Flask-RESTX or SpecTree as a dependency), a document out of date is one copy to generate again, not a page to write per route. A document written by hand that lacks the larger part of the routes, more than 50 of them, is one question (a description of part of the API, or one left behind), at low severity, and not a finding per route",
     "knownAs": [
      {
       "name": "OpenAPI drift"

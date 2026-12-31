@@ -27,7 +27,7 @@ import type {
 import { defaultHandlerOf, routeConfigOf, routeModuleOf } from './placed-routes.js';
 import { asksForUnchecked, MOST_BEFORE, offersUnchecked } from './tls-choice.js';
 import { noFacts, type FileFacts } from './file-facts.js';
-import { assignsSecret, redact, scanSecrets } from './secrets.js';
+import { assignsSecret, redact, settleSecrets } from './secrets.js';
 import { asksAPerson, awaitsIterationWork, countedBy, endsOnLastTry, iterationsIndependent, saysItRanOut, statementsAfter } from './ts-loops.js';
 import { erasedImports, exportsOf, importBindings, importedNames, loadBindings, reexportedNames, takenFrom } from './ts-module.js';
 import { CallRecorder, calleeRef, resultIsKept } from './ts-calls.js';
@@ -1390,7 +1390,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
   extractNest(sf, path, steps, out);
 
   calls.finish();
-  appendAll(out.secrets, scanSecrets(path, content));
+  settleSecrets(out.secrets, path, content);
   appendAll(out.exports, exportsOf(sf, path));
   appendAll(out.sameNames, sameNames(sf, path));
   // Routes a framework names by the file's place: what the module offers one, joined across the project

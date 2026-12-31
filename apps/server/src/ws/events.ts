@@ -49,6 +49,7 @@ const listeners = new Map<WebSocket, Listener>();
 let heartbeat: ReturnType<typeof setInterval> | null = null;
 let heartbeatMs = 30_000;
 
+// recurrsive-ignore architecture.unused-export -- a seam for the tests: what it resets or shows is this module's own state, which nothing else reaches
 /** How often listeners are pinged and their sign-in checked (tests shorten it). */
 export function setHeartbeatMs(ms: number): void {
   heartbeatMs = ms;
@@ -119,6 +120,7 @@ export function broadcastEvent(event: WSEvent): void {
   }
 }
 
+// recurrsive-ignore architecture.unused-export -- a seam for the tests: what it resets or shows is this module's own state, which nothing else reaches
 /** How many sockets are listening. */
 export function listenerCount(): number {
   return listeners.size;

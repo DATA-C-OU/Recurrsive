@@ -227,7 +227,6 @@ if (out) {
  */
 
 import type { Judged } from '#core';
-import { PRODUCT } from './lib/product.mjs';
 
 export const JUDGED: Readonly<Record<string, Judged>> = {
 ${rows.join('\n')}

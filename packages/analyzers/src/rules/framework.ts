@@ -415,11 +415,12 @@ export const STILL_SAID = `in the last ${plural(HISTORY_DEFAULTS.recentDays, 'da
 /** Precomputed lookups shared by all rules. */
 export class FactIndex {
   readonly files: Map<string, FileFact>;
-  readonly packagesByDir: Map<string, PackageFact>;
+  /** The manifests of each directory: one of each ecosystem that has one there (a pyproject.toml beside a package.json). */
+  private readonly manifestsAt = new Map<string, PackageFact[]>();
 
   constructor(readonly facts: ProjectFacts) {
     this.files = new Map(facts.files.map((f) => [f.path, f]));
-    this.packagesByDir = new Map(facts.packages.filter((p) => p.ecosystem !== 'go').map((p) => [p.dir, p]));
+    for (const p of facts.packages) if (p.ecosystem !== 'go') addUnder(this.manifestsAt, p.dir, p);
   }
 
   role(file: string): FileRole | undefined {
@@ -436,25 +437,25 @@ export class FactIndex {
     return this.files.get(file)?.parsed === true;
   }
 
+  /** The package a file is of: the nearest manifest that governs it. */
   packageOf(file: string): PackageFact | undefined {
-    const dir = this.files.get(file)?.packageDir;
-    return dir !== undefined ? this.packagesByDir.get(dir) : undefined;
+    return this.manifestChain(file)[0];
   }
 
-  /** Every manifest from the file's package up to the repository root. */
+  /**
+   * The manifests that govern a file, from the nearest up to the repository
+   * root. A manifest governs the code of its own ecosystem: where a
+   * pyproject.toml stands beside a package.json, or a Python service holds a
+   * few scripts of JavaScript, an import is held to what its own language
+   * installs from, never to the other's list. A file of a language whose
+   * packages are not read is governed by whatever manifest is nearest.
+   */
   manifestChain(file: string): PackageFact[] {
+    const fact = this.files.get(file);
+    const ecosystem = fact ? ecosystemOf(fact.language) : undefined;
     const out: PackageFact[] = [];
-    let dir = this.files.get(file)?.packageDir;
-    const parent = (d: string): string => (d.includes('/') ? d.slice(0, d.lastIndexOf('/')) : '');
-    const seen = new Set<string>();
-    while (dir !== undefined && !seen.has(dir)) {
-      seen.add(dir);
-      const p = this.packagesByDir.get(dir);
-      if (p) out.push(p);
-      if (dir === '') break;
-      dir = parent(dir);
-      // skip to the nearest directory that has a manifest
-      while (dir !== '' && !this.packagesByDir.has(dir)) dir = parent(dir);
+    for (let dir = fact?.packageDir; dir !== undefined; dir = dir === '' ? undefined : dir.includes('/') ? dir.slice(0, dir.lastIndexOf('/')) : '') {
+      for (const p of this.manifestsAt.get(dir) ?? []) if (ecosystem === undefined || p.ecosystem === ecosystem) out.push(p);
     }
     return out;
   }

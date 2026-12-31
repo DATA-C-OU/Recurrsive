@@ -37,7 +37,7 @@ import { joinPasses } from './extract/passes.js';
 import { joinWrittenTexts } from './extract/written-texts.js';
 import { placedRoutes } from './extract/placed-routes.js';
 import { PythonModules } from './extract/python-modules.js';
-import { aliasTarget, namesFor, extractApiSpecs, extractPathAliasMappings, aliasPrefixes, extractCi, extractContainers, extractDocs, extractEnvReferences, extractEnvironmentSetByContainers, extractJsxRuntimes, extractLockedPackages, extractMigrations, extractPackages } from './extract/project.js';
+import { manifestSource, aliasTarget, namesFor, extractApiSpecs, extractPathAliasMappings, aliasPrefixes, extractCi, extractContainers, extractDocs, extractEnvReferences, extractEnvironmentSetByContainers, extractJsxRuntimes, extractLockedPackages, extractMigrations, extractPackages } from './extract/project.js';
 import { declaredNames, extractPackagesNamed, packagesBehind } from './extract/packages-named.js';
 
 /** Package names that imply an LLM provider when declared as dependencies. */
@@ -263,7 +263,7 @@ function frameworksDeclaredAbove(packages: readonly PackageFact[], files: readon
 
 /** What an import names, once every file is known: a file of the repository, a workspace package, or a package from outside. */
 function resolveImports(
-  imports: ImportFact[], entries: readonly InventoryEntry[], aliasMappings: ReturnType<typeof extractPathAliasMappings>, workspaceNames: ReadonlySet<string>,
+  imports: ImportFact[], entries: readonly InventoryEntry[], aliasMappings: ReturnType<typeof extractPathAliasMappings>, workspace: ReadonlyMap<string, PackageFact>,
 ): void {
   const filePaths = new Set(entries.map((e) => e.path));
   const fileLanguage = new Map(entries.map((e) => [e.path, e.language]));
@@ -315,8 +315,14 @@ function resolveImports(
         imp.packageName = packageNameOf(named);
       }
     }
-    if (imp.packageName && workspaceNames.has(imp.packageName)) {
+    const own = imp.packageName === undefined ? undefined : workspace.get(imp.packageName);
+    if (own) {
       imp.kind = 'workspace';
+      // A package of this repository is its files: the import names one of them, as an import by a path does
+      const inside = (named ?? specifier).slice(imp.packageName!.length + 1);
+      const file = own.entries?.[inside === '' ? '.' : `./${inside}`] ?? (inside === '' ? undefined : manifestSource(own.dir, inside, filePaths));
+      if (file !== undefined && file !== imp.file) imp.resolved = file;
+      else delete imp.resolved;
     }
   };
   for (const imp of imports) {
@@ -509,9 +515,9 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   appendAll(all.secrets, (await secretsOutsideCode(entries, new Set(codeEntries), reading)));
 
   // ── Cross-file resolution ───────────────────────────────────────────────
-  const workspaceNames = new Set(packages.filter((p) => p.name && p.ecosystem === 'npm').map((p) => p.name!));
+  const workspace = new Map(packages.flatMap((p) => (p.name && p.ecosystem === 'npm' ? [[p.name, p] as const] : [])));
   const names = reading.each(entries, extractPathAliasMappings);
-  resolveImports(all.imports, entries, names, workspaceNames);
+  resolveImports(all.imports, entries, names, workspace);
   // What a tool wrote for a Go package is among its names too
   new GoPackages([...all.goFiles, ...rest.goFiles], packages).join(all);
   markOwnFetch(all);

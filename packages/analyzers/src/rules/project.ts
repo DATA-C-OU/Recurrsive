@@ -41,6 +41,9 @@ function declaredIn(chain: PackageFact[], name: string): boolean {
     || `@types/${name.replace(/^@/, '').replace('/', '__')}` in p.devDependencies);
 }
 
+/** How many routes a finding about an API's description names: a longer list is no list a person works through. */
+const ROUTES_LISTED = 50;
+
 /** How many paths' readings are kept: a project's routes and its descriptions' operations, with room to spare. */
 const KEPT_PATHS = 100_000;
 const normalized = new Map<string, string>();
@@ -409,8 +412,8 @@ export const dependencyRules: Rule[] = [
     category: 'reliability',
     severity: 'high',
     precision: 0.85,
-    basis: 'Every non-type import of a package resolved against the importing package\'s manifest and its ancestors (workspace root); names a tsconfig, a manifest (`imports`), a framework or a bundler defines are not packages',
-    rationale: 'The code works only because the package happens to be hoisted from another dependency. A clean or isolated install (Docker, pnpm strict mode, a different lockfile resolution) breaks at runtime with "module not found".',
+    basis: 'Every non-type import of a package resolved against the importing package\'s manifest and its ancestors (workspace root); names a tsconfig, a manifest (`imports`), a framework or a bundler defines are not packages. High where nothing in the repository installs the package; medium where another package of the repository declares it or the lockfile installs it for one, so that the import works by where the installer puts things',
+    rationale: 'Where nothing installs the package, the import fails where the code runs. Where another package happens to bring it, the code works until that one drops or upgrades it, and breaks on a strict or isolated install (pnpm without hoisting, Yarn Plug\'n\'Play, the package deployed on its own) with "module not found".',
     fix: 'Add each package to the dependencies of the package that imports it.',
     effort: { baseHours: 0.25, perOccurrenceHours: 0.1 },
     check: (facts, ix) => {
@@ -442,13 +445,20 @@ export const dependencyRules: Rule[] = [
         const manifest = key.slice(0, key.lastIndexOf(':'));
         addUnder(byManifest, manifest, v);
       }
-      return [...byManifest.entries()].map(([manifest, list]) => ({
-        key: manifest,
-        steps: declaringSteps(facts, manifest, list.map((x) => x.pkg)),
-        message: `${manifest} does not declare ${list.map((x) => `\`${x.pkg}\``).join(', ')}, imported by ${plural(new Set(list.flatMap((x) => x.locs.map((l) => l.file))).size, 'file')}.`,
-        locations: list.flatMap((x) => x.locs.map((l) => l.loc)),
-        data: { manifest, packages: list.map((x) => x.pkg) },
-      }));
+      // What something in the repository installs: a package of it by its name, what any of its manifests declares, what a lockfile pins
+      const installed = new Set(facts.packages.filter((p) => p.ecosystem === 'npm').flatMap((p) => [...(p.name ? [p.name] : []), ...Object.keys(p.dependencies), ...Object.keys(p.devDependencies)]));
+      for (const l of facts.lockedPackages) if (l.ecosystem === 'npm') installed.add(l.name);
+      return [...byManifest.entries()].map(([manifest, list]) => {
+        const brought = list.filter((x) => installed.has(x.pkg));
+        return {
+          key: manifest,
+          steps: declaringSteps(facts, manifest, list.map((x) => x.pkg)),
+          message: `${manifest} does not declare ${list.map((x) => `\`${x.pkg}\``).join(', ')}, imported by ${plural(new Set(list.flatMap((x) => x.locs.map((l) => l.file))).size, 'file')}.`
+            + (brought.length === 0 ? '' : ` ${brought.length === list.length ? (list.length === 1 ? 'It is' : 'They are') : `${plural(brought.length, 'of them is', 'of them are')}`} installed for another package of the repository: the import works until that changes, or this package is installed on its own.`),
+          locations: list.flatMap((x) => x.locs.map((l) => (installed.has(x.pkg) ? { ...l.loc, severity: 'medium' as const } : l.loc))),
+          data: { manifest, packages: list.map((x) => x.pkg) },
+        };
+      });
     },
   },
   {
@@ -680,6 +690,48 @@ function byMethod(items: ReadonlyArray<{ method: string }>): Map<string, number>
 /** The package a route is in: the manifest's, or the directory where a language's packages are directories and one manifest holds many. */
 const packageDirOf = (route: EndpointFact, ix: FactIndex): string =>
   (packageIsDirectory(ix.files.get(route.loc.file)?.language) ? posix.dirname(route.loc.file) : ix.packageOf(route.loc.file)?.dir ?? '');
+
+/** What is said of documents that have the smaller part of an API's routes: one question, with what they have. */
+function describesAPart(documents: readonly string[], have: number, of: number, stale: number): string {
+  const one = documents.length === 1;
+  const without = stale > 0 ? `, and ${plural(stale, 'operation')} ${one ? 'it documents' : 'they document'} ${stale === 1 ? 'has' : 'have'} no route` : '';
+  return `${documents.join(', ')} ${one ? 'describes' : 'describe'} ${counted(have)} of the ${plural(of, 'route')} in code${without}. `
+    + `Either ${one ? 'it describes' : 'they describe'} a part of the API and nothing says which, or ${one ? 'it was' : 'they were'} left behind: generate the description from the code, or accept this with the reason.`;
+}
+
+/**
+ * What is said of an API's description that the code has left: which routes
+ * it lacks and which of its operations have none, as one copy to generate
+ * again where a framework builds it, as one question where a document written
+ * by hand has the smaller part of the API, and route by route otherwise.
+ */
+function outOfStep(
+  documents: readonly string[], builder: string | undefined,
+  { undocumented, described, stale }: { undocumented: readonly EndpointFact[]; described: number; stale: ReadonlyArray<{ method: string; path: string }> },
+): RuleHit {
+  const names = documents.join(', ');
+  const one = documents.length === 1;
+  // A document written by hand that lacks the larger part of the routes, more of them than a finding lists, describes a part of the API
+  // (one client's, a plugin's) or was left behind long ago: which of the two is one question about the document, not a page to write per route
+  const ofAPart = !builder && undocumented.length * 2 > described && undocumented.length > ROUTES_LISTED;
+  const them = one ? 'it' : 'them';
+  const counts = [
+    ...(undocumented.length > 0 ? [`${counted(undocumented.length)} of ${counted(described)} routes in code ${undocumented.length === 1 ? 'is' : 'are'} missing from ${builder ? them : names}`] : []),
+    ...(stale.length > 0 ? [`${plural(stale.length, 'operation')} ${builder ? (one ? 'it documents' : 'they document') : `documented in ${names}`} ${stale.length === 1 ? 'has' : 'have'} no route`] : []),
+  ].join(', and ');
+  const copies = one ? `the copy checked in at ${names} is` : `the copies checked in at ${names} are`;
+  const message = builder
+    ? `${builder} builds this API's description from its routes, and ${copies} out of date: ${counts}. Generate it from the app again and check it in CI, or delete it if nothing reads it.`
+    : ofAPart ? describesAPart(documents, described - undocumented.length, described, stale.length) : `${counts}.`;
+  return {
+    key: documents.join('|'),
+    message,
+    ...(ofAPart ? { severity: 'low' as const } : {}),
+    // A copy the code generates is one file to generate again, and so is the question what a partial document is of; a description written by hand and kept is a page per route
+    locations: builder || ofAPart ? documents.map((path) => fileLoc(path)) : [...undocumented.map((e) => e.loc), ...documents.map((path) => fileLoc(path))],
+    data: { undocumented: undocumented.slice(0, ROUTES_LISTED).map((e) => `${e.method} ${e.path}`), stale: stale.slice(0, ROUTES_LISTED).map((o) => `${o.method} ${o.path}`) },
+  };
+}
 
 /**
  * The packages a description is of: those with the route that answers an
@@ -1203,7 +1255,7 @@ export const apiRules: Rule[] = [
     category: 'documentation',
     severity: 'medium',
     precision: 0.7,
-    basis: 'Routes registered in code compared with operations in the OpenAPI/Swagger documents in the repository (paths normalized, a route at every address its router is mounted at as far as the code says one, prefix differences beyond that tolerated by suffix match; files a site serves by a fixed name, such as robots.txt, sitemap.xml and .well-known/*, and the description itself with the pages that show it (/openapi.json, /swagger/*), are not API operations; a route the code keeps out of the description is not missing from it; a path that is only `/` is a router\'s whose mount path could not be read, and is not compared; a document none of whose operations is a route in code describes another API, or routes the analysis does not read, and is not compared; routes a tool wrote from the description answer it; in a repository of several packages, which in Go are directories, it describes those whose routes answer its operations best, and another service\'s routes are not missing from it). Where the routes\' framework builds the description from them (FastAPI, or @nestjs/swagger, @fastify/swagger, @hono/zod-openapi, hono-openapi, tsoa, drf-spectacular, drf-yasg, flask-smorest, APIFlask, flask-openapi3, Flask-RESTX or SpecTree as a dependency), a document out of date is one copy to generate again, not a page to write per route',
+    basis: 'Routes registered in code compared with operations in the OpenAPI/Swagger documents in the repository (paths normalized, a route at every address its router is mounted at as far as the code says one, prefix differences beyond that tolerated by suffix match; files a site serves by a fixed name, such as robots.txt, sitemap.xml and .well-known/*, and the description itself with the pages that show it (/openapi.json, /swagger/*), are not API operations; a route the code keeps out of the description is not missing from it; a path that is only `/` is a router\'s whose mount path could not be read, and is not compared; a document none of whose operations is a route in code describes another API, or routes the analysis does not read, and is not compared; routes a tool wrote from the description answer it; in a repository of several packages, which in Go are directories, it describes those whose routes answer its operations best, and another service\'s routes are not missing from it). Where the routes\' framework builds the description from them (FastAPI, or @nestjs/swagger, @fastify/swagger, @hono/zod-openapi, hono-openapi, tsoa, drf-spectacular, drf-yasg, flask-smorest, APIFlask, flask-openapi3, Flask-RESTX or SpecTree as a dependency), a document out of date is one copy to generate again, not a page to write per route. A document written by hand that lacks the larger part of the routes, more than 50 of them, is one question (a description of part of the API, or one left behind), at low severity, and not a finding per route',
     rationale: 'Clients, SDK generators and API gateways rely on the description; undocumented routes are unusable or untested by consumers, and documented-but-removed routes break them.',
     fix: 'Generate the OpenAPI document from the code and check it in CI: from the routes\' schemas (@fastify/swagger or zod-to-openapi in TypeScript, huma in Go), or from comments beside the handlers (swaggo/swag in Go).',
     effort: { baseHours: 2, perOccurrenceHours: 0.25 },
@@ -1240,23 +1292,8 @@ export const apiRules: Rule[] = [
       const unplaced = byMethod(code.filter((e) => UNPLACED.test(normalizePath(e.path))));
       const stale = unreadSource(facts).length > 0 ? [] : noRouteSeen.filter((o) => (withoutRoute.get(o.method) ?? 0) > (unplaced.get(o.method) ?? 0));
       if (undocumented.length === 0 && stale.length === 0) return [];
-      const names = specs.map((s) => s.path).join(', ');
       const builder = descriptionBuilder(code.filter((e) => packages.has(packageDirOf(e, ix))), facts.packages);
-      const copies = specs.length === 1 ? `the copy checked in at ${names} is` : `the copies checked in at ${names} are`;
-      const them = specs.length === 1 ? 'it' : 'them';
-      const counts = [
-        ...(undocumented.length > 0 ? [`${counted(undocumented.length)} of ${counted(described.length)} routes in code ${undocumented.length === 1 ? 'is' : 'are'} missing from ${builder ? them : names}`] : []),
-        ...(stale.length > 0 ? [`${plural(stale.length, 'operation')} ${builder ? (them === 'it' ? 'it documents' : 'they document') : `documented in ${names}`} ${stale.length === 1 ? 'has' : 'have'} no route`] : []),
-      ].join(', and ');
-      return [{
-        key: specs.map((s) => s.path).join('|'),
-        message: builder
-          ? `${builder} builds this API's description from its routes, and ${copies} out of date: ${counts}. Generate it from the app again and check it in CI, or delete it if nothing reads it.`
-          : `${counts}.`,
-        // A copy the code generates is one file to generate again; a description written by hand is a page per route
-        locations: builder ? specs.map((s) => fileLoc(s.path)) : [...undocumented.map((e) => e.loc), ...specs.map((s) => fileLoc(s.path))],
-        data: { undocumented: undocumented.slice(0, 50).map((e) => `${e.method} ${e.path}`), stale: stale.slice(0, 50).map((o) => `${o.method} ${o.path}`) },
-      }];
+      return [outOfStep(specs.map((s) => s.path), builder, { undocumented, described: described.length, stale })];
     },
   },
 ];
