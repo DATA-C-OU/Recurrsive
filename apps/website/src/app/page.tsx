@@ -8,15 +8,11 @@ import { Art, Shot } from '@/components/Picture';
 import { Code, Table } from '@/components/DocPage';
 import { ANALYZERS, counted, dated, EXAMPLE, JUDGED, MADE, PROJECTS, REVIEWED, RULES } from '@/lib/results';
 import { pageAt, pageMetadata } from '@/lib/pages';
-import { INSTALL, PROMISE } from '@/lib/site';
+import { DESCRIPTION, INSTALL, NAME_AND_PROMISE, PROMISE } from '@/lib/site';
 import { PRODUCT } from '@/lib/product';
 
-const DESCRIPTION =
-  `${PRODUCT.name} reads a TypeScript, JavaScript, Python or Go repository and answers with a short ranked list. ` +
-  'Each entry shows the code, says why it comes first and how to fix it, and the next analysis says whether the rule still finds it.';
-
 export const metadata = pageMetadata('/', {
-  title: { absolute: `${PRODUCT.name}: ${PROMISE[0]!.toLowerCase()}${PROMISE.slice(1)}` },
+  title: { absolute: NAME_AND_PROMISE },
   description: DESCRIPTION,
 });
 

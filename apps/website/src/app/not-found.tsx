@@ -1,5 +1,9 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Art } from '@/components/Picture';
+
+/** Its own name in the tab. The framework already tells a search engine to keep nothing of an address no page answers for. */
+export const metadata: Metadata = { title: 'There is no page here' };
 
 export default function NotFound() {
   return (

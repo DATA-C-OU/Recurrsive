@@ -37,7 +37,7 @@ interface SitePage {
 
 const LIST = [
   { path: '/', title: PRODUCT.name, says: 'What it does, on a real project: a short ranked list, the code, the fix, and the check that it landed.', priority: 1, often: true },
-  { path: '/product', title: 'Product', says: 'What an opportunity holds, how a decision becomes a verified fix, and every way in.', priority: 0.9, often: true },
+  { path: '/product', title: 'Product', shows: 'The product: from a finding to a verified fix', says: 'What an opportunity holds, how a decision becomes a verified fix, and every way in.', priority: 0.9, often: true },
   { path: '/example', title: 'Example', says: 'Everything one analysis found in a public project, with the code of each place, and a fix followed to its check.', priority: 0.9, often: true },
   { path: '/compare', title: 'Compare', shows: `${PRODUCT.name} compared with its alternatives`, says: `What ${PRODUCT.name}, SonarQube, Semgrep, Snyk Code, GitHub Code Security, CodeRabbit and CodeScene each find, cost and check, from their makers’ own pages, and when to choose which.`, priority: 0.8 },
   { path: '/docs', title: 'Docs', shows: 'Documentation', says: 'Every page of the documentation.', priority: 0.9, often: true },
@@ -51,8 +51,8 @@ const LIST = [
   { path: '/docs/api-shapes', title: 'API schemas', says: 'Every shape the API’s answers are made of, field by field: an opportunity, a finding, a place with its code.', priority: 0.6, often: true, group: 'Reference' },
   { path: '/docs/deployment', title: 'Self-hosting', says: 'Docker Compose or EasyPanel, configuration and operations.', priority: 0.6, group: 'Your own server' },
   { path: '/docs/your-data', title: 'Your data', says: 'Every request that can leave your machine, and everything the server keeps, for how long.', priority: 0.7, group: 'Your own server' },
-  { path: '/changelog', title: 'Changelog', says: 'What changed, newest first. Nothing has been released yet.', priority: 0.7, often: true },
-  { path: '/contact', title: 'Contact', says: 'Report a bug, ask a question, report a vulnerability in private, or contribute.', priority: 0.6 },
+  { path: '/changelog', title: 'Changelog', shows: 'Changelog: what changed, newest first', says: 'What changed, newest first. Nothing has been released yet.', priority: 0.7, often: true },
+  { path: '/contact', title: 'Contact', shows: 'Contact: bugs, questions, vulnerabilities, contributions', says: 'Report a bug, ask a question, report a vulnerability in private, or contribute.', priority: 0.6 },
 ] as const satisfies readonly SitePage[];
 
 /** The address of a page that is written, one by one. */
@@ -73,7 +73,32 @@ export type Page = ListedPage | RulePage | AlternativePage;
 /** The first sentence, without the marks that say what is code: what a list or a search engine shows of a page. */
 const firstSentence = (words: string): string => (/^[^]+?[.!?](?=\s|$)/.exec(words)?.[0] ?? words).replaceAll('`', '');
 
-const RULE_PAGES: readonly RulePage[] = RULES.map((rule) => ({ path: rule.page, title: rule.title, says: firstSentence(rule.why), priority: 0.5, often: true, of: '/docs/rules', rule }));
+/** Letters and digits alone, to tell whether a name already stands in a title however it is spaced. */
+const plain = (words: string): string => words.toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+/** How many rules each name is given to: one that several share ("data loss") tells none of them from the others. */
+const GIVEN_TO = RULES.flatMap((rule) => rule.knownAs.map((k) => plain(k.name))).reduce((count, name) => count.set(name, (count.get(name) ?? 0) + 1), new Map<string, number>());
+
+/**
+ * What a search result calls a rule's page: the name the rest of the world
+ * gives what it finds, then the rule's own. A person looks for "SQL
+ * injection", not for the words this product chose, and an assistant asked
+ * about it matches the same name. The name is the most common one that is
+ * this rule's alone and is a name, not an entry of a catalog ("CWE-89",
+ * which the page gives beside it). Nothing where the title says it already.
+ */
+function calledByItsName(rule: Rule): string | undefined {
+  const known = rule.knownAs.find((k) => k.address === undefined && GIVEN_TO.get(plain(k.name)) === 1);
+  if (!known || plain(rule.title).includes(plain(known.name))) return undefined;
+  // A name that is a word is written as a title's first word; one that is code (`max_tokens`, `.env.example`) as it is
+  const name = /^[a-z][a-z-]*( |$)/.test(known.name) ? known.name[0]!.toUpperCase() + known.name.slice(1) : known.name;
+  return `${name}: ${rule.title}`;
+}
+
+const RULE_PAGES: readonly RulePage[] = RULES.map((rule) => {
+  const shows = calledByItsName(rule);
+  return { path: rule.page, title: rule.title, ...(shows ? { shows } : {}), says: firstSentence(rule.why), priority: 0.5, often: true, of: '/docs/rules', rule };
+});
 
 const ALTERNATIVE_PAGES: readonly AlternativePage[] = ALTERNATIVES.map((tool) => ({
   path: `/compare/${tool.id}`, title: `${PRODUCT.name} vs ${tool.name}`, says: `What ${PRODUCT.name} and ${tool.name} each find, cost and check before and after a fix, with the source of every answer, and when ${tool.name} is the better choice.`,
@@ -134,7 +159,8 @@ export function pageMetadata(at: PagePath | Page, more: Metadata = {}): Metadata
   const page = typeof at === 'string' ? pageAt(at) : at;
   const shown = { title: shownTitle(page), description: page.says, images: [{ url: previewPath(page.path), ...PREVIEW, alt: `${shownTitle(page)}. ${page.says}` }] };
   return {
-    title: 'rule' in page ? `${page.title} · Rules` : page.group ? `${page.title} · Docs` : nameInFull(page),
+    // A rule's page led by the name it is searched for says enough alone; otherwise it says it is a rule
+    title: 'rule' in page ? page.shows ?? `${page.title} · Rules` : page.group ? `${page.title} · Docs` : nameInFull(page),
     description: page.says,
     alternates: { canonical: page.path, types: { 'text/markdown': markdownPath(page.path) } },
     openGraph: { ...shown, type: 'website', locale: 'en_US', siteName: PRODUCT.name, url: page.path },
