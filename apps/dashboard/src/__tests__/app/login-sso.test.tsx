@@ -4,13 +4,14 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import LoginPage from '../../app/login/page';
 import { parseGroupRoles } from '@/lib/sso';
 import { fetchMock, jsonResponse } from '../fixtures';
 import { goTo } from '../navigation';
 
-vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ login: vi.fn(), submitting: false, error: null }) }));
+const auth = vi.hoisted(() => ({ login: vi.fn() }));
+vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ login: auth.login, submitting: false, error: null }) }));
 
 function serve(providers: Array<{ id: string; displayName: string }> | 'down') {
   fetchMock.mockReset();
@@ -36,6 +37,16 @@ describe('the login page and single sign-on', () => {
     expect(screen.getByRole('link', { name: 'Sign in with Entra ID' })).toHaveAttribute('href', '/api/auth/sso/entra-id/start?redirect=%2Fprojects%2Fweb%3Ftab%3Dcompare');
     // The password form stays
     expect(screen.getByLabelText('Username or email')).toBeInTheDocument();
+  });
+
+  it('signs in with what its fields hold, whoever or whatever filled them', async () => {
+    serve([]);
+    render(<LoginPage />);
+    // As a browser or a tool fills them: the fields hold it, and no event tells the page
+    screen.getByLabelText<HTMLInputElement>('Username or email').value = 'ana';
+    screen.getByLabelText<HTMLInputElement>('Password').value = 'a password of her own';
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await waitFor(() => expect(auth.login).toHaveBeenCalledWith('ana', 'a password of her own'));
   });
 
   it('shows the password form alone when there is no provider, or the server cannot say', async () => {

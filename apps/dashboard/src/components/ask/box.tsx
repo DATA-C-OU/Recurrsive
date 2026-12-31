@@ -10,6 +10,7 @@
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ArrowUp, Square } from 'lucide-react';
+import { sent, type Held } from '@/lib/sent';
 import clsx from 'clsx';
 import { useMediaQuery } from '@/lib/media';
 
@@ -39,9 +40,10 @@ export function AskBox({ placeholder, onAsk, onStop, answering = false, large = 
   }, [takesFocus]);
   const ready = question.trim() !== '' && !answering;
 
-  async function ask() {
-    if (!ready) return;
-    const written = question;
+  // What the field holds is what is asked, whatever the button shows: it follows what this component heard
+  async function ask(held: Held) {
+    const written = held('question');
+    if (answering || written.trim() === '') return;
     setQuestion('');
     try {
       await onAsk(written.trim());
@@ -53,16 +55,17 @@ export function AskBox({ placeholder, onAsk, onStop, answering = false, large = 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || touched) return;
     e.preventDefault();
-    void ask();
+    e.currentTarget.form?.requestSubmit();
   }
 
   return (
     <form
-      onSubmit={(e) => { e.preventDefault(); void ask(); }}
+      onSubmit={(e) => sent(e, ask)}
       className={clsx('field-frame flex gap-2 rounded-2xl border border-field bg-input', beside ? 'flex-col' : 'items-end', large ? 'p-3' : 'p-2')}
     >
       <textarea
         ref={field}
+        name="question"
         value={question}
         onChange={(e) => setQuestion(e.target.value)}
         onKeyDown={onKeyDown}

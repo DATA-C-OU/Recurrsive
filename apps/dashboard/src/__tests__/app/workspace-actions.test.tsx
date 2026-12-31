@@ -182,6 +182,16 @@ describe('webhooks', () => {
     await waitFor(() => expect(body('POST')).toEqual({ url: 'https://hooks.slack.com/services/T0/B0/xyz', events: ['analysis.failed', 'opportunity.created', 'opportunity.updated'], min_severity: 'medium', projects: [PROJECT.id] }));
   });
 
+  it('signs what it sends with the secret its form holds, typed or put there', async () => {
+    withHooks([]);
+    fireEvent.click(await screen.findByRole('button', { name: 'New webhook' }));
+    fireEvent.change(screen.getByLabelText(/^Address/), { target: { value: 'https://ci.example.com/hook' } });
+    // As a tool fills it: the field holds the secret, and no event tells the form
+    screen.getByLabelText<HTMLInputElement>('Signing secret (optional)').value = 'a secret of our own';
+    fireEvent.click(screen.getByRole('button', { name: 'Add webhook' }));
+    await waitFor(() => expect(body('POST')).toEqual({ url: 'https://ci.example.com/hook', secret: 'a secret of our own' }));
+  });
+
   it('is changed in the same form, its address kept when none is given, paused, and deleted in two presses', async () => {
     withHooks([hook]);
     expect(await screen.findByText('Analyses that fail, of every project.')).toBeInTheDocument();

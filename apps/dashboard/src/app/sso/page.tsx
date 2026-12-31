@@ -1,7 +1,7 @@
 "use client";
 
 import { RoleField } from "@/components/role-field";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { buttonClass } from "@/components/button-class";
 import { Page, Section, inputClass } from "@/components/page";
@@ -12,6 +12,7 @@ import { deleteSsoProvider, getSsoAddresses, getSsoSetup, saveSsoProvider, type 
 import { errorMessage } from "@/lib/api/client";
 import type { Role } from "@/lib/auth-context";
 import { Callout } from '@/components/callout';
+import { sent, type Held } from "@/lib/sent";
 import { PROVIDER_ID_HTML_PATTERN, parseGroupRoles } from "@/lib/sso";
 
 /** The addresses to enter at the identity provider, one per line; the same list for a saved provider. */
@@ -62,9 +63,15 @@ function ProviderForm({ onDone }: { onDone: () => void }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    const mapping = parseGroupRoles(groupRoles);
+  async function submit(held: Held) {
+    const written = {
+      id: held("id", setId).trim(),
+      displayName: held("displayName", setDisplayName).trim(),
+      entityId: held("entityId", setEntityId).trim(),
+      ssoUrl: held("ssoUrl", setSsoUrl).trim(),
+      certificate: held("certificate", setCertificate).trim(),
+    };
+    const mapping = parseGroupRoles(held("groupRoles", setGroupRoles));
     if (typeof mapping === "string") {
       setError(mapping);
       return;
@@ -72,11 +79,11 @@ function ProviderForm({ onDone }: { onDone: () => void }) {
     setSaving(true);
     setError(null);
     try {
-      await saveSsoProvider(id.trim(), {
-        displayName: displayName.trim() || undefined,
-        entityId: entityId.trim(),
-        ssoUrl: ssoUrl.trim(),
-        certificate: certificate.trim(),
+      await saveSsoProvider(written.id, {
+        displayName: written.displayName || undefined,
+        entityId: written.entityId,
+        ssoUrl: written.ssoUrl,
+        certificate: written.certificate,
         defaultRole,
         autoProvision,
         groupRoleMapping: mapping,
@@ -94,27 +101,27 @@ function ProviderForm({ onDone }: { onDone: () => void }) {
       title="Add SAML provider"
       description="First name the provider and enter the addresses below at your identity provider; it then gives you its entity id, sign-in URL and certificate for the rest of this form."
     >
-      <form onSubmit={submit} className="grid gap-3 @3xl/page:grid-cols-2">
+      <form onSubmit={(e) => sent(e, submit)} className="grid gap-3 @3xl/page:grid-cols-2" aria-label="Add a SAML provider">
         <label className="text-xs text-muted">
           <span className="mb-1 block">Provider id</span>
-          <input required pattern={PROVIDER_ID_HTML_PATTERN} maxLength={63} title="lowercase letters, digits and dashes, starting with a letter or digit" value={id} onChange={(e) => setId(e.target.value)} className={inputClass} />
+          <input name="id" required pattern={PROVIDER_ID_HTML_PATTERN} maxLength={63} title="lowercase letters, digits and dashes, starting with a letter or digit" value={id} onChange={(e) => setId(e.target.value)} className={inputClass} />
         </label>
         <label className="text-xs text-muted">
           <span className="mb-1 block">Display name</span>
-          <input value={displayName} onChange={(e) => setDisplayName(e.target.value)} className={inputClass} />
+          <input name="displayName" value={displayName} onChange={(e) => setDisplayName(e.target.value)} className={inputClass} />
         </label>
         <AddressesFor id={id} />
         <label className="text-xs text-muted">
           <span className="mb-1 block">IdP entity id</span>
-          <input required value={entityId} onChange={(e) => setEntityId(e.target.value)} className={inputClass} />
+          <input name="entityId" required value={entityId} onChange={(e) => setEntityId(e.target.value)} className={inputClass} />
         </label>
         <label className="text-xs text-muted">
           <span className="mb-1 block">IdP SSO URL (https)</span>
-          <input required type="url" value={ssoUrl} onChange={(e) => setSsoUrl(e.target.value)} className={inputClass} />
+          <input name="ssoUrl" required type="url" value={ssoUrl} onChange={(e) => setSsoUrl(e.target.value)} className={inputClass} />
         </label>
         <label className="text-xs text-muted @3xl/page:col-span-2">
           <span className="mb-1 block">IdP signing certificate (PEM)</span>
-          <textarea required rows={4} value={certificate} onChange={(e) => setCertificate(e.target.value)} className={`${inputClass} font-mono text-xs`} />
+          <textarea name="certificate" required rows={4} value={certificate} onChange={(e) => setCertificate(e.target.value)} className={`${inputClass} font-mono text-xs`} />
         </label>
         <RoleField label="Role for new accounts" value={defaultRole} onChange={setDefaultRole} />
         <label className="flex items-start gap-2 self-end pb-2 text-xs text-muted">
@@ -125,7 +132,7 @@ function ProviderForm({ onDone }: { onDone: () => void }) {
           <span className="mb-1 block">
             Roles by group (optional): one per line, <code>group = role</code>. A person in several gets the highest; a mapped role follows the provider at every sign-in.
           </span>
-          <textarea rows={3} value={groupRoles} onChange={(e) => setGroupRoles(e.target.value)} placeholder={"platform-admins = admin\nengineering = analyst"} className={`${inputClass} font-mono text-xs`} />
+          <textarea name="groupRoles" rows={3} value={groupRoles} onChange={(e) => setGroupRoles(e.target.value)} placeholder={"platform-admins = admin\nengineering = analyst"} className={`${inputClass} font-mono text-xs`} />
         </label>
         {error && (
           <p role="alert" className="text-sm text-danger @3xl/page:col-span-2">

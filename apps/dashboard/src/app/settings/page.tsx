@@ -8,7 +8,7 @@
  * change is saved to the server or reported as failed with its message.
  */
 
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { DatabaseBackup, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { buttonClass } from '@/components/button-class';
@@ -279,8 +279,7 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
   const changed = Object.keys(changes).length > 0;
   const choose = (choice: Partial<typeof chosen>) => setChosen((before) => ({ ...before, ...choice }));
 
-  async function save(e: FormEvent) {
-    e.preventDefault();
+  async function save() {
     setSaving(true);
     setResult(null);
     try {
@@ -309,7 +308,7 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
         </>
       }
     >
-      <form onSubmit={save} className="space-y-4">
+      <form onSubmit={(e) => sent(e, save)} className="space-y-4" aria-label="Analysis settings">
         <Choice
           title="Staying current"
           does={`Look at each project's repository every ${plural(config.current.looks_every_minutes, 'minute')}, and analyze again what is out of date`}

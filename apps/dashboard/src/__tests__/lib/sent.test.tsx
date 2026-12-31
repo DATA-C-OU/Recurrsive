@@ -190,7 +190,7 @@ const AT_WORK = ['saving', 'submitting', 'busy', 'off', 'checking', 'creating', 
 const NOTHING_TO_SAVE = ['unchanged', '!changed'];
 /** The one button that follows what its field holds, and why. */
 const EXCEPT: Record<string, { term: string; why: string }> = {
-  'components/ask/box.tsx': { term: '!ready', why: 'A question box has one field and one unnamed button, which shows whether there is a question to ask; Enter asks the same way.' },
+  'components/ask/box.tsx': { term: '!ready', why: 'The button of a question box shows whether the box heard a question; Enter, and the form sent any other way, ask what the field holds.' },
 };
 
 describe('every submit button of the dashboard', () => {
@@ -217,24 +217,27 @@ describe('every submit button of the dashboard', () => {
     for (const [name, { term }] of Object.entries(EXCEPT)) expect(files.find((f) => f.name === name)?.text).toContain(`disabled={${term}}`);
   });
 
-  it('belongs to a form that reads from itself every field it names', () => {
-    const unread: string[] = [];
+  it('belongs to a form sent the one way, which reads from itself every field written in it', () => {
+    const wrong: string[] = [];
     let forms = 0;
     for (const { name, text } of files) {
+      for (const opening of tags(text, 'form')) {
+        forms++;
+        if (!opening.includes('onSubmit={(e) => sent(e, ')) wrong.push(`${name}: a form sent another way`);
+      }
+      // A field is drawn as itself, or by the component the pages that sign a person in share
+      const fields = (within: string) => [...tags(within, 'input'), ...tags(within, 'textarea'), ...tags(within, 'AuthField')].map((tag) => ({ tag, field: /\bname(?:="|: ')([^"']+)["']/.exec(tag)?.[1] }));
       for (const match of text.matchAll(/<form\b/g)) {
         const form = text.slice(match.index, text.indexOf('</form>', match.index));
-        if (!/^<form\b[^>]*onSubmit=\{\(e\) => sent\(e, /.test(form)) continue;
-        forms++;
-        const named = [...tags(form, 'input'), ...tags(form, 'textarea')].map((tag) => ({ tag, field: /\bname="([^"]+)"/.exec(tag)?.[1] }));
-        for (const { tag, field } of named) {
-          const chosen = /type="(checkbox|radio)"/.test(tag);
-          // A written field has a name; a choice may be kept by the component, which hears every press
-          if (!field && !chosen) unread.push(`${name}: a field without a name: ${tag.slice(0, 60)}`);
-          if (field && !text.includes(`held('${field}'`) && !text.includes(`held("${field}"`)) unread.push(`${name}: ${field} is never read from the form`);
-        }
+        // A written field has a name; a choice may be kept by the component, which hears every press
+        for (const { tag, field } of fields(form)) if (!field && !/type="(checkbox|radio)"/.test(tag)) wrong.push(`${name}: a field without a name: ${tag.slice(0, 60)}`);
       }
+      // And a named field is read from the form, wherever in the file it is drawn: in the form, or in a part of it
+      if (!text.includes('<form')) continue;
+      for (const { field } of fields(text)) if (field && !text.includes(`held('${field}'`) && !text.includes(`held("${field}"`)) wrong.push(`${name}: ${field} is never read from the form`);
     }
-    expect(unread).toEqual([]);
-    expect(forms).toBeGreaterThanOrEqual(11);
+    expect(wrong).toEqual([]);
+    // The guard reads the forms there are
+    expect(forms).toBeGreaterThanOrEqual(19);
   });
 });

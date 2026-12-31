@@ -132,7 +132,7 @@ function Choices({ sent, chosen, onChoose, events, formats, signed }: {
       <WhichProjects only={chosen.only} onChange={(only) => onChoose({ ...chosen, only })} />
       {sent.format === 'json' && (
         <Field label={signed ? 'Another signing secret (leave empty to keep the one it has)' : 'Signing secret (optional)'}>
-          <input type="password" autoComplete="off" value={chosen.secret} onChange={(e) => onChoose({ ...chosen, secret: e.target.value })} className={inputClass} />
+          <input name="secret" type="password" autoComplete="off" value={chosen.secret} onChange={(e) => onChoose({ ...chosen, secret: e.target.value })} className={inputClass} />
         </Field>
       )}
     </div>
@@ -196,6 +196,8 @@ export function WebhookForm({ webhook, events, formats, onSaved, onCancel }: {
 
   async function submit(held: Held) {
     const to = held('url', setTyped).trim();
+    // The secret is drawn among the choices, and read here like every field written in the form
+    const secret = held('secret', (written) => setChosen((before) => (before.secret === written ? before : { ...before, secret: written })));
     const now = sentTo(to);
     const missing = now.brings.events.length === 0 ? 'Choose at least one event for it to be sent.'
       : chosen.only?.length === 0 ? 'Choose at least one project, or every project.'
@@ -203,7 +205,7 @@ export function WebhookForm({ webhook, events, formats, onSaved, onCancel }: {
     setError(missing);
     if (missing) return;
     setSaving(true);
-    const input = askedFor(chosen, now.format.format, webhook !== undefined);
+    const input = askedFor({ ...chosen, secret }, now.format.format, webhook !== undefined);
     try {
       await (webhook ? updateWebhook(webhook.id, { ...input, ...(to ? { url: to } : {}) }) : createWebhook({ url: to, ...input }));
       onSaved();

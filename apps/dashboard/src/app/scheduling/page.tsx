@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
 import { useProjects } from "@/lib/projects-context";
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState } from "react";
 import { Pause, Pencil, Play, Plus, Trash2, Zap } from "lucide-react";
 import { buttonClass } from "@/components/button-class";
 import { Page, Section, inputClass } from "@/components/page";
@@ -26,6 +26,7 @@ import { errorMessage } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth-context";
 import { hasRole } from "@/lib/navigation";
 import { formatBytes, formatDateTime, formatDuration } from "@/lib/format";
+import { sent, type Held } from "@/lib/sent";
 
 /**
  * The one form of a schedule: a new one, or the one being changed (its
@@ -51,8 +52,9 @@ function ScheduleForm({ schedule, onSaved, onCancel }: { schedule?: ReportSchedu
   // Several forms can be open at once (a new schedule, one being changed): each names its own help
   const cronHelp = useId();
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function submit(held: Held) {
+    // Its name as written, and its time: written when it is another time, chosen otherwise
+    const [called, when] = [held("name", setName).trim(), (custom ? held("cron", setCron) : cron).trim()];
     if (formats.length === 0) {
       setError("Choose at least one format: a run writes one file of each.");
       return;
@@ -60,7 +62,7 @@ function ScheduleForm({ schedule, onSaved, onCancel }: { schedule?: ReportSchedu
     setSaving(true);
     setError(null);
     try {
-      const said = { name: name.trim(), schedule: cron.trim(), formats, reanalyze };
+      const said = { name: called, schedule: when, formats, reanalyze };
       if (schedule) await updateSchedule(schedule.id, said);
       else await createSchedule({ ...said, projectId });
       onSaved();
@@ -90,10 +92,10 @@ function ScheduleForm({ schedule, onSaved, onCancel }: { schedule?: ReportSchedu
 
   return (
     <Section title={title}>
-      <form onSubmit={submit} className="grid gap-3 @3xl/page:grid-cols-4">
+      <form onSubmit={(e) => sent(e, submit)} className="grid gap-3 @3xl/page:grid-cols-4" aria-label={title}>
         <label className="text-xs text-muted @3xl/page:col-span-2">
           <span className="mb-1 block">Name</span>
-          <input required value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
+          <input name="name" required value={name} onChange={(e) => setName(e.target.value)} className={inputClass} />
         </label>
         <label className="text-xs text-muted">
           <span className="mb-1 block">When</span>
@@ -119,7 +121,7 @@ function ScheduleForm({ schedule, onSaved, onCancel }: { schedule?: ReportSchedu
         {custom && (
           <label className="text-xs text-muted">
             <span className="mb-1 block">Cron expression (UTC)</span>
-            <input required value={cron} onChange={(e) => setCron(e.target.value)} className={inputClass} aria-describedby={cronHelp} />
+            <input name="cron" required value={cron} onChange={(e) => setCron(e.target.value)} className={inputClass} aria-describedby={cronHelp} />
             <span id={cronHelp} className="mt-1 block text-xs">
               minute hour day month weekday; at most every 15 minutes. &ldquo;30 7 * * 1-5&rdquo; is weekdays at 07:30.
             </span>
