@@ -16,7 +16,7 @@ import type { Finding, Opportunity, ProjectBrief } from '#core';
 import { nowISO, plural } from '#core';
 import { CLOSED_STATUSES, rankingOf } from '#opportunities';
 import type { LLMAdapter } from './llm/adapter.js';
-import { ask, readAnswer, RejectedAnswer, upTo } from './ask.js';
+import { ask, readAnswer, RejectedAnswer, said, upTo } from './ask.js';
 import { ungroundedFigures } from './explain.js';
 
 /** What the brief is written from: one analysis. */
@@ -68,10 +68,10 @@ export interface BriefResult {
 }
 
 const AnswerSchema = z.object({
-  summary: z.string().min(40).max(1500),
-  start_with: upTo(z.array(z.object({ opportunity: z.string().min(1).max(40), why: z.string().min(10).max(600) })).min(1), 5),
-  likely_noise: upTo(z.array(z.object({ opportunity: z.string().min(1).max(40), why: z.string().min(10).max(600) })), 5),
-  health: z.string().min(20).max(1200),
+  summary: said(1500),
+  start_with: upTo(z.array(z.object({ opportunity: z.string().min(1).max(40), why: said(600) })).min(1), 5),
+  likely_noise: upTo(z.array(z.object({ opportunity: z.string().min(1).max(40), why: said(600) })), 5),
+  health: said(1200),
 });
 
 export const ANSWER_JSON_SCHEMA = {

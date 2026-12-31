@@ -59,6 +59,22 @@ describe('Projects on first run', () => {
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith('/projects/repo'));
   });
 
+  it('analyzes what the field holds when it is sent, however it got there, and waits for nothing to enable its button', async () => {
+    render(<ProjectsProvider><ProjectsPage /></ProjectsProvider>);
+    const input = await screen.findByLabelText<HTMLTextAreaElement>(/Repository: its git URL/);
+    const button = screen.getByRole('button', { name: 'Analyze' });
+    // Not disabled for an empty field: the browser says what is missing, at the field
+    expect(button).toBeEnabled();
+    expect(input).toBeRequired();
+    fireEvent.submit(input.closest('form')!);
+    expect(fetchMock.mock.calls.some(([url]) => url === '/api/v1/analyze')).toBe(false);
+    // Filled without a key pressed or an event sent, as a tool that drives the browser does
+    input.value = 'https://github.com/org/repo.git';
+    analyzed = true;
+    fireEvent.submit(input.closest('form')!);
+    await waitFor(() => expect(fetchMock.mock.calls.find(([url]) => url === '/api/v1/analyze')?.[1]?.body).toBe(JSON.stringify({ gitUrl: 'https://github.com/org/repo.git' })));
+  });
+
   it('tells viewers who runs the first analysis', async () => {
     auth.user = { userId: 'u2', username: 'vic', role: 'viewer' };
     render(<ProjectsPage />, { wrapper: ProjectsProvider });

@@ -35,8 +35,13 @@ export const SEVERITY_WEIGHTS: Record<string, number> = {
 export const HISTORY_DEFAULTS = {
   /** The window before HEAD's commit time, in days. */
   days: 365,
-  /** At most this many commits are read. */
-  maxCommits: 3000,
+  /**
+   * At most this many commits are read: a year of a very busy repository
+   * (measured on one of 25,500 commits a year without merges: 8 s and 81 MB
+   * to fetch without file contents, 3 s to read). Past it the window is cut
+   * short, and the rules that count over it say so.
+   */
+  maxCommits: 50_000,
   /** A commit changing more files than this is a mass edit (formatting, a rename sweep) and says nothing about coupling. */
   maxChangeset: 30,
   /** Coupling is measured between files with at least this many commits… */

@@ -31,7 +31,7 @@ import { z } from 'zod';
 import type { Citation, DebateOutcome, DebateRound, FindingDebate, FindingReading, FindingVerdict, Lookup, Opportunity } from '#core';
 import { FindingVerdictSchema, appendAll, nowISO, renderExcerpt } from '#core';
 import type { LLMAdapter } from './llm/adapter.js';
-import { ask, readAnswer, RejectedAnswer, upTo } from './ask.js';
+import { ask, readAnswer, RejectedAnswer, said, upTo } from './ask.js';
 import { excerptsOf, explanationInputHash, inputWithExcerpts, ungroundedFigures, VERDICT_MEANINGS, type ShownCode } from './explain.js';
 import { MAX_LOOKUP_CHARS, MIN_LOOKUP_CHARS, renderEvidence, ShownLines, type CodeContext, type Evidence, type LookupOrigin } from './context.js';
 
@@ -142,7 +142,7 @@ const ChallengeAnswerSchema = z.object({
     location: z.string(),
     stands: z.boolean(),
     verdict: FindingVerdictSchema,
-    reason: z.string().min(3).max(800),
+    reason: said(800),
     cites: upTo(z.array(CiteSchema), 8),
     look_for: upTo(z.array(LookSchema), 8),
   })),
@@ -151,7 +151,7 @@ const DefenceAnswerSchema = z.object({
   answers: z.array(z.object({
     location: z.string(),
     concedes: z.boolean(),
-    reason: z.string().min(3).max(800),
+    reason: said(800),
     cites: upTo(z.array(CiteSchema), 8),
     look_for: upTo(z.array(LookSchema), 8),
   })),

@@ -17,17 +17,17 @@ import type { Opportunity, OpportunityExplanation } from '#core';
 import { PRODUCT, commitLine, FindingVerdictSchema, historyEvidenceOf, nowISO, plural, wayShown } from '#core';
 import { priorityBreakdown, priorityFormula, SEVERITY_WEIGHTS_TEXT } from '#opportunities';
 import type { LLMAdapter } from './llm/adapter.js';
-import { ask, readAnswer, RejectedAnswer, upTo } from './ask.js';
+import { ask, readAnswer, RejectedAnswer, said, upTo } from './ask.js';
 
 /** Code excerpts sent per opportunity, at most: the locations whose findings the model checks. */
 const MAX_EXCERPTS = 6;
 
 export const ExplanationSchema = z.object({
-  summary: z.string().min(20).max(1500),
-  findings: z.array(z.object({ location: z.string().min(3).max(400), verdict: FindingVerdictSchema, reason: z.string().min(3).max(600) })).max(MAX_EXCERPTS),
-  priority: z.string().min(20).max(1200),
-  effort: z.string().min(20).max(1200),
-  steps: z.array(z.string().min(3).max(800)).min(1).max(8),
+  summary: said(1500),
+  findings: z.array(z.object({ location: z.string().min(3).max(400), verdict: FindingVerdictSchema, reason: said(600) })).max(MAX_EXCERPTS),
+  priority: said(1200),
+  effort: said(1200),
+  steps: z.array(said(800)).min(1).max(8),
   caveats: upTo(z.array(z.string().max(500)), 5).default([]),
 });
 
@@ -350,7 +350,7 @@ export async function explainOpportunities(
 }
 
 export const EntityExplanationSchema = z.object({
-  summary: z.string().min(20).max(1500),
+  summary: said(1500),
   responsibilities: upTo(z.array(z.string().max(500)), 8).default([]),
   risks: upTo(z.array(z.string().max(500)), 5).default([]),
 });

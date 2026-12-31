@@ -552,7 +552,7 @@ without an error).
   it for a dependency.
 - `history.ts`: one `git log` over the year before HEAD's own commit time (so
   the same commit gives the same history; the analyzed directory's own commits
-  and paths when it is part of a larger repository; at most 3,000 commits, merges left
+  and paths when it is part of a larger repository; at most 50,000 commits, merges left
   out, exact renames followed, a shallow clone's boundary skipped): each file's
   commits, authors (counted, never named or kept) and when it was added, and
   the pairs of files that change in the same commits (temporal coupling:

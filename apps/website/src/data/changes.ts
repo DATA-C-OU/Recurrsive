@@ -20,6 +20,7 @@ export const CHANGES: ReadonlyArray<{ on: string; changes: readonly Change[] }> 
   {
     on: '2026-12-31',
     changes: [
+      { what: 'A whole year of history, on busy projects too', says: 'Your server fetches exactly the year the history rules read. On a repository with thousands of commits a month, the rules about hotspots, files that keep needing fixes and code only one person knows now run in full, where one did not run and four ran in part.' },
       { what: 'True of a repository it has never seen', says: 'A project in two languages is held to each language’s own list of packages, where one was told 1,605 times that its Python list lacks its JavaScript packages. Stories, benchmarks and test modules are told by their names in every language, a library’s bundle is left alone, and a value an API’s description calls an example is no credential by its name. In a workspace, what one package makes safe counts where another imports it.', see: '/docs/limits' },
       { what: 'Not declared, and how much it matters', says: 'A package your code imports and its manifest does not declare is high where nothing installs it, and medium where another package of your repository does: there it works today, and breaks on a strict install.', see: '/docs/rules' },
     ],

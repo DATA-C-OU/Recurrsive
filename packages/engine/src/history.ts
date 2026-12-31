@@ -385,8 +385,8 @@ interface Log {
   since: number;
   /** The log was cut at the most commits read. */
   reachedCap: boolean;
-  /** The clone begins somewhere: it is shallow. */
-  shallow: boolean;
+  /** The clone begins inside the window: a commit it starts at is newer than the window's start, so what came before it in the window is not there. */
+  stopsInside: boolean;
 }
 
 /** The commits in the window that ends at HEAD, or undefined when it is not a git repository or has none. */
@@ -413,6 +413,18 @@ async function readLog(root: string, options: HistoryOptions): Promise<Log | und
     // no shallow file: a complete clone
   }
 
+  // A clone that begins before the window holds all of it: each commit it starts at is older than the window's start
+  let stopsInside = false;
+  if (boundary.size > 0) {
+    try {
+      // Handed over on standard input: a clone of a history with many branches begins at thousands of commits
+      const times = (await git(root, ['log', '--no-walk=unsorted', '--format=%ct', '--stdin'], `${[...boundary].join('\n')}\n`)).split('\n').filter(Boolean).map(Number);
+      stopsInside = times.length < boundary.size || times.some((time) => !(time <= since));
+    } catch {
+      stopsInside = true; // a commit it starts at cannot be read: nothing says where it begins
+    }
+  }
+
   const log = await git(root, [
     // Exact renames only (`git mv`): finding an edited rename needs every file's content, which a blobless
     // clone would fetch one by one; an exact one is found from the object ids alone
@@ -421,7 +433,7 @@ async function readLog(root: string, options: HistoryOptions): Promise<Log | und
     // repository reads the commits that touched it, never the whole repository's
     '--format=%x1e%H%x1f%ct%x1f%aE%x1f%s%x1f%aN', '--name-status', '--relative', 'HEAD', '--', '.',
   ]);
-  return { commits: parseLog(log, boundary), headTime, since, reachedCap: log.split('\x1e').filter((b) => b.trim()).length >= maxCommits, shallow: boundary.size > 0 };
+  return { commits: parseLog(log, boundary), headTime, since, reachedCap: log.split('\x1e').filter((b) => b.trim()).length >= maxCommits, stopsInside };
 }
 
 /**
@@ -432,7 +444,7 @@ async function readLog(root: string, options: HistoryOptions): Promise<Log | und
 export async function readHistory(root: string, present: ReadonlySet<string>, options: HistoryOptions = {}, maintained?: ReadonlyMap<string, string>): Promise<HistoryFact | undefined> {
   const log = await readLog(root, options);
   if (!log) return undefined;
-  const { commits, headTime, since, reachedCap, shallow } = log;
+  const { commits, headTime, since, reachedCap, stopsInside } = log;
   const untracked = (await git(root, ['ls-files', '-z', '--others', '--exclude-standard'])).split('\0').filter((p) => p && present.has(p)).sort();
   const oldest = commits.length > 0 ? commits[commits.length - 1]!.time : headTime;
   const read = historyOf(commits, present);
@@ -441,10 +453,10 @@ export async function readHistory(root: string, present: ReadonlySet<string>, op
     window: {
       since: new Date(since * 1000).toISOString(),
       until: new Date(headTime * 1000).toISOString(),
-      first: new Date((commits.length > 0 && (reachedCap || shallow) ? oldest : since) * 1000).toISOString(),
+      first: new Date((commits.length > 0 && (reachedCap || stopsInside) ? oldest : since) * 1000).toISOString(),
       commits: commits.length,
-      // The clone stops inside the window, or the cap cut it short
-      truncated: reachedCap || (shallow && oldest > since),
+      // The clone begins inside the window, or the cap cut it short
+      truncated: reachedCap || stopsInside,
     },
     authors: read.authors,
     regularAuthors: read.regularAuthors,
