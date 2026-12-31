@@ -12,7 +12,7 @@
 
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { useApi } from '@/hooks/useApi';
@@ -21,6 +21,7 @@ import { errorMessage, isNoAnswer } from '@/lib/api/client';
 import { AuthCard, AuthField, authButtonClass } from '@/components/auth-card';
 import { Callout } from '@/components/callout';
 import { safeRedirectPath } from '@/lib/redirect';
+import { sent, type Held } from '@/lib/sent';
 
 /** Why a sign-in through an identity provider did not complete (`?sso_error=`), as the person is told. */
 function ssoErrorMessage(reason: string, provider: string): string {
@@ -65,24 +66,24 @@ export default function LoginPage() {
   // Identity providers the server has, if any. None, or a server that cannot say: the password form alone.
   const providers = useApi(getSsoSignInProviders).data ?? [];
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    await login(username, password);
+  async function handleSubmit(held: Held) {
+    await login(held('username', setUsername), held('password', setPassword));
   }
 
   return (
     <AuthCard title="Sign in" subtitle="What to fix first, with the evidence.">
       <h2 className="mb-6 text-lg font-semibold text-ink">Sign in</h2>
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={(e) => sent(e, handleSubmit)} className="space-y-4">
         <AuthField
           id="login-username"
           label="Username or email"
-          inputProps={{ value: username, onChange: (e) => setUsername(e.target.value), required: true, autoComplete: 'username' }}
+          inputProps={{ name: 'username', value: username, onChange: (e) => setUsername(e.target.value), required: true, autoComplete: 'username' }}
         />
         <AuthField
           id="login-password"
           label="Password"
           inputProps={{
+            name: 'password',
             type: 'password',
             value: password,
             onChange: (e) => setPassword(e.target.value),

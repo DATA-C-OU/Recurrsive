@@ -158,11 +158,14 @@ describe('project settings', () => {
     });
     renderProjectPage(<ProjectSettingsPage />, '/settings');
     const button = await screen.findByRole('button', { name: 'Change address' });
-    const field = screen.getByLabelText(/renamed or moved/);
-    // nothing to change yet, and the address it already has is no change
-    expect(button).toBeDisabled();
+    const field = screen.getByLabelText<HTMLInputElement>(/renamed or moved/);
+    // Nothing written: the browser answers at the field. The address it has already: the form says so. Neither asks the server
+    fireEvent.click(button);
+    expect(field.validity.valueMissing).toBe(true);
     fireEvent.change(field, { target: { value: PROJECT.repository } });
-    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(await screen.findByText('That is the address it is read from already.')).toBeInTheDocument();
+    expect(asked).toEqual([]);
 
     fireEvent.change(field, { target: { value: 'https://github.com/another/thing.git' } });
     fireEvent.click(button);

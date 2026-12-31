@@ -6,7 +6,7 @@
  * behind a typed confirmation, not on the list of projects.
  */
 
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Calendar, MoveRight, Trash2 } from 'lucide-react';
@@ -35,13 +35,17 @@ function RepositoryAddress() {
   const [error, setError] = useState<string | null>(null);
   const [moved, setMoved] = useState<string | null>(null);
 
-  async function move(e: FormEvent) {
-    e.preventDefault();
+  async function move(held: Held) {
+    const to = held('address', setAddress).trim();
+    setMoved(null);
+    if (to === project.repository) {
+      setError('That is the address it is read from already.');
+      return;
+    }
     setChecking(true);
     setError(null);
-    setMoved(null);
     try {
-      const updated = await moveProject(project.id, address.trim());
+      const updated = await moveProject(project.id, to);
       setMoved(updated.repository);
       setAddress('');
       reload();
@@ -52,15 +56,14 @@ function RepositoryAddress() {
     }
   }
 
-  const unchanged = address.trim() === '' || address.trim() === project.repository;
   return (
-    <form onSubmit={move} className="mt-4 border-t border-line pt-4" aria-label="Change where the repository is read from">
+    <form onSubmit={(e) => sent(e, move)} className="mt-4 border-t border-line pt-4" aria-label="Change where the repository is read from">
       <div className="flex flex-wrap items-end gap-2">
         <label className="min-w-[260px] flex-1 text-xs text-muted">
           <span className="mb-1 block">The repository was renamed or moved? Its new address</span>
-          <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder={project.repository} autoComplete="off" spellCheck={false} className={inputClass} />
+          <input name="address" required value={address} onChange={(e) => setAddress(e.target.value)} placeholder={project.repository} autoComplete="off" spellCheck={false} className={inputClass} />
         </label>
-        <button type="submit" disabled={checking || unchanged} className={buttonClass('secondary')}>
+        <button type="submit" disabled={checking} className={buttonClass('secondary')}>
           <MoveRight className="h-4 w-4" aria-hidden="true" />
           {checking ? 'Checking…' : 'Change address'}
         </button>

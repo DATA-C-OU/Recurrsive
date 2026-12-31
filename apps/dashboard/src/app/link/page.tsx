@@ -10,7 +10,7 @@
 
 'use client';
 
-import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
@@ -21,6 +21,7 @@ import { AuthCard, AuthField, authButtonClass } from '@/components/auth-card';
 import { Callout } from '@/components/callout';
 import { DataView, LoadingState } from '@/components/data-state';
 import { formatDateTime } from '@/lib/format';
+import { sent, type Held } from '@/lib/sent';
 import { aRole } from '@/lib/navigation';
 import { PASSWORD_MAX, PASSWORD_MIN, USERNAME_HTML_PATTERN, USERNAME_MAX, USERNAME_MIN, validatePassword, validateUsername } from '@/lib/validation';
 import { PRODUCT } from '@/lib/product';
@@ -57,14 +58,16 @@ function ChooseForm({ token, link, onIn }: { token: string; link: OpenedLink; /*
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    const invalid = (joins ? validateUsername(username.trim()) : null) ?? validatePassword(password) ?? (password === again ? null : 'The two passwords are not the same.');
+  async function submit(held: Held) {
+    // Someone joining chooses a name; a new password is for the account the link names
+    const [called, shown] = joins ? [held('username', setUsername).trim(), held('displayName', setDisplayName).trim()] : ['', ''];
+    const [secret, same] = [held('password', setPassword), held('again', setAgain)];
+    const invalid = (joins ? validateUsername(called) : null) ?? validatePassword(secret) ?? (secret === same ? null : 'The two passwords are not the same.');
     setError(invalid);
     if (invalid) return;
     setBusy(true);
     try {
-      await acceptLink({ token, password, ...(joins ? { username: username.trim(), ...(displayName.trim() ? { displayName: displayName.trim() } : {}) } : {}) });
+      await acceptLink({ token, password: secret, ...(joins ? { username: called, ...(shown ? { displayName: shown } : {}) } : {}) });
       await onIn();
     } catch (err) {
       setError(errorMessage(err));
@@ -80,21 +83,21 @@ function ChooseForm({ token, link, onIn }: { token: string; link: OpenedLink; /*
         For <span className="font-medium text-ink">{joins ? link.email : link.username}</span>{joins ? `, as ${aRole(link.role)}` : ` (${link.email}); it signs you out everywhere else`}. The link works once, until{' '}
         {formatDateTime(link.expiresAt)}.
       </p>
-      <form onSubmit={submit} className="space-y-4" noValidate>
+      <form onSubmit={(e) => sent(e, submit)} className="space-y-4" noValidate>
         {joins ? (
           <>
             <AuthField id="link-username" label="Username" hint={`${USERNAME_MIN} to ${USERNAME_MAX} characters: letters, digits, . _ @ -`}
-              inputProps={{ value: username, onChange: (e) => setUsername(e.target.value), required: true, minLength: USERNAME_MIN, maxLength: USERNAME_MAX, pattern: USERNAME_HTML_PATTERN, autoComplete: 'username' }} />
-            <AuthField id="link-display-name" label="Your name (optional)" inputProps={{ value: displayName, onChange: (e) => setDisplayName(e.target.value), autoComplete: 'name' }} />
+              inputProps={{ name: 'username', value: username, onChange: (e) => setUsername(e.target.value), required: true, minLength: USERNAME_MIN, maxLength: USERNAME_MAX, pattern: USERNAME_HTML_PATTERN, autoComplete: 'username' }} />
+            <AuthField id="link-display-name" label="Your name (optional)" inputProps={{ name: 'displayName', value: displayName, onChange: (e) => setDisplayName(e.target.value), autoComplete: 'name' }} />
           </>
         ) : (
           // Not shown, and read by a password manager: whose password it is about to keep
           <input type="text" name="username" autoComplete="username" value={link.username ?? ''} readOnly hidden />
         )}
         <AuthField id="link-password" label={joins ? 'Password' : 'New password'} hint={`At least ${PASSWORD_MIN} characters`}
-          inputProps={{ type: 'password', value: password, onChange: (e) => setPassword(e.target.value), required: true, minLength: PASSWORD_MIN, maxLength: PASSWORD_MAX, autoComplete: 'new-password' }} />
+          inputProps={{ name: 'password', type: 'password', value: password, onChange: (e) => setPassword(e.target.value), required: true, minLength: PASSWORD_MIN, maxLength: PASSWORD_MAX, autoComplete: 'new-password' }} />
         <AuthField id="link-password-again" label="The same password again"
-          inputProps={{ type: 'password', value: again, onChange: (e) => setAgain(e.target.value), required: true, autoComplete: 'new-password' }} />
+          inputProps={{ name: 'again', type: 'password', value: again, onChange: (e) => setAgain(e.target.value), required: true, autoComplete: 'new-password' }} />
         {error && <Callout tone="danger" role="alert">{error}</Callout>}
         <button type="submit" disabled={busy} className={authButtonClass}>{busy ? 'One moment…' : joins ? 'Create the account and sign in' : 'Save the password and sign in'}</button>
       </form>
