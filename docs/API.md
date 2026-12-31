@@ -167,13 +167,19 @@ project's Overview, `recurrsive next` and MCP (`what_next`; `what_next_here` for
 local analysis) give the same answer.
 
 The gate: `GET /api/v1/gate` answers whether the project passes its gate as it
-stands: `{ verdict: 'pass' | 'fail', failing, warnings, reasons, notes, open,
-in_force, summary, rules_summary, analyzed_at }`. Its open opportunities, with
-the decisions recorded since, are judged by the rules in force at its latest
-analysis: the project's own (`gate` in its `.recurrsive/config.json`, read from
-the analyzed commit) or the defaults (fail on `high`, warn on `medium`); each
-hit says the threshold it reached and where that is stated (the project's
-rules, its category's or its rule's). A recorded decision changes the answer
+stands: `{ verdict: 'pass' | 'fail', failing, held, warnings, reasons, notes,
+open, in_force, summary, rules_summary, analyzed_at }`. Its open opportunities,
+with the decisions recorded since, are judged by the rules in force at its
+latest analysis: the project's own (`gate` in its `.recurrsive/config.json`,
+read from the analyzed commit) or the defaults (fail on what the code added
+since an opportunity was first found at `high`, and on anything open at
+`critical`; warn on `medium`). Each hit says the threshold it reached, where
+that is stated (the project's rules, its category's or its rule's) and what
+reached it: `because: 'added'` with `places: { now, were }`, or
+`because: 'open'`. `held` lists the opportunities that would fail had the code
+added them, and of which everything was there: each fails once the code adds
+to it. An opportunity says what was there in its `baseline` (its places at
+each severity or above that the code has not added). A recorded decision changes the answer
 at once; new rules take effect at the next analysis. An analysis in which an
 analyzer failed, or rules that could not be read, fail it, and `reasons` says
 so. It is the verdict `recurrsive analyze --gate` exits with, and the "Gate"

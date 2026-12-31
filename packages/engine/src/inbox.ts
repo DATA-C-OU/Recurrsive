@@ -26,7 +26,7 @@ export interface ProjectInbox extends Inbox {
 export function projectInbox(input: GateInput & Pick<InboxInput, 'since' | 'kept'>): ProjectInbox {
   const verdict = evaluateGate(input);
   return {
-    ...inboxOf({ opportunities: input.opportunities, failing: verdict.failing, since: input.since, kept: input.kept ?? null }),
+    ...inboxOf({ opportunities: input.opportunities, failing: verdict.failing, held: verdict.held, since: input.since, kept: input.kept ?? null }),
     gate: { verdict: verdict.verdict, summary: describeGateVerdict(verdict), not_judged: notJudged(input) },
   };
 }

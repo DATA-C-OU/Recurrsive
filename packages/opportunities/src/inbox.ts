@@ -9,14 +9,15 @@
  */
 
 import type { GateHit, KeptCode, Opportunity, OpportunityStatus, Severity } from '#core';
-import { CHECK_YOURSELF, inTextOrder, placeLine } from '#core';
+import { CHECK_YOURSELF, inTextOrder, placeLine, plural } from '#core';
+import { filesNamed } from './outcomes.js';
 import { rankingOf, rankOpportunities, SEVERITY_WEIGHT, type Ranking } from './ranking.js';
 import { isClosed } from './status.js';
 
 /** The sections, the first that fits an opportunity being the one it is in. */
 export const INBOX_SECTIONS = {
   came_back: { title: 'Came back', says: 'Closed before, and open again: a fix that did not hold, or more of what was rejected as a false positive.' },
-  fails_gate: { title: 'Fails the gate', says: 'What stands between the project and passing.' },
+  fails_gate: { title: 'Fails the gate', says: 'What stands between the project and passing: what the code added to, and what is too severe to leave as it is.' },
   to_decide: { title: 'Needs a decision', says: 'Accept it to take it on, or reject it with the reason.' },
   to_fix: { title: 'Accepted', says: 'Decided. The analysis after the fix verifies it.' },
   to_verify: { title: 'Waiting for an analysis', says: 'Marked fixed. The next analysis says whether it is.' },
@@ -73,6 +74,8 @@ export interface InboxInput {
   opportunities: readonly Opportunity[];
   /** Those the project's gate fails on. */
   failing: readonly GateHit[];
+  /** Those the gate holds where they are: it would fail on them had the code added them, and all they have was there. */
+  held?: readonly GateHit[];
   /** When the latest analysis started: what was closed since is what it closed. */
   since: string;
   /** The code kept with that analysis: it knows a file the project does not have from a line in one. */
@@ -101,10 +104,12 @@ function sectionOf(o: Opportunity, fails: boolean, since: string): InboxSectionK
 }
 
 /** What to do about an opportunity, in words; of a verified fix, what no analysis could see of it. */
-function nextOf(o: Opportunity, action: InboxAction | null): string {
+function nextOf(o: Opportunity, action: InboxAction | null, hit?: GateHit): string {
   if (o.status === 'validated') return o.validation.check_yourself ? `${CHECK_YOURSELF}: ${o.validation.check_yourself}` : '';
+  // What the code added is what clears the gate, and far less than all the opportunity holds
+  const added = hit?.because === 'added' ? 'Fix what the code added, then analyze again: the gate clears, and what was there stays held where it is. ' : '';
   switch (action) {
-    case 'decide': return 'Decide: accept it, or reject it with the reason.';
+    case 'decide': return `${added}${added ? 'Or decide on all of it' : 'Decide'}: accept it, or reject it with the reason.`;
     case 'fix': return 'Fix it, then analyze again: the analysis verifies the fix.';
     case 'analyze': return 'Analyze again: the analysis verifies the fix.';
     // Its rule sees a fix only as the history moves: its own first step says when
@@ -112,38 +117,52 @@ function nextOf(o: Opportunity, action: InboxAction | null): string {
   }
 }
 
+/** Whose threshold judged a hit, when it is not the project's: " for security". */
+const whose = (hit: GateHit, o: Opportunity): string => (hit.stated_by === 'rule' ? ` for ${hit.rule ?? 'its rule'}` : hit.stated_by === 'category' ? ` for ${o.category}` : '');
+
+/** Why the gate fails on an opportunity: as it stands, or by what the code added to what was there. */
+function whyItFails(o: Opportunity, hit: GateHit): string {
+  if (hit.because === 'open' || !hit.places) return `The gate fails at "${hit.threshold}" or above${whose(hit, o)}.`;
+  const { now, were, in: files } = hit.places;
+  const counted = were === 0 ? `${plural(now, 'place')} at "${hit.threshold}" or above, and none when it was first found` : `${plural(now, 'place')} at "${hit.threshold}" or above where ${were === 1 ? '1 was' : `${were} were`} there when it was first found`;
+  return `The code added to it${files.length > 0 ? `, in ${filesNamed(files)}` : ''}: ${counted}. The gate fails on what is added at "${hit.threshold}" or above${whose(hit, o)}.`;
+}
+
 /** Why an opportunity stands in its section. */
-function whyThere(o: Opportunity, section: InboxSectionKey, ranking: Ranking, hit: GateHit | undefined): string {
+function whyThere(o: Opportunity, section: InboxSectionKey, ranking: Ranking, hit: GateHit | undefined, held: GateHit | undefined): string {
   const rank = `Rank ${ranking.rank} of ${ranking.of}: ${ranking.formula}.`;
   // What an analysis last saw its count do: fewer since it was taken on, or more than before
   const measured = o.actual_impact ? `${o.actual_impact.summary} ` : '';
+  // Why one this severe does not fail the gate: so a pass is never read as nothing to do
+  const there = held ? `It was there when it was first found, so the gate holds it where it is: it fails once the code adds to it. ` : '';
   switch (section) {
     case 'came_back': return o.decision_reason ?? `Found again on ${o.came_back_at!.slice(0, 10)}, after it was verified as fixed.`;
-    case 'fails_gate': {
-      const whose = hit!.stated_by === 'rule' ? ` for ${hit!.rule ?? 'its rule'}` : hit!.stated_by === 'category' ? ` for ${o.category}` : '';
-      return `The gate fails at "${hit!.threshold}" or above${whose}. ${measured}${rank}`;
-    }
+    case 'fails_gate': return `${whyItFails(o, hit!)} ${measured}${rank}`;
     case 'to_verify':
     case 'to_wait': return o.implemented_at ? `Marked fixed on ${o.implemented_at.slice(0, 10)}.` : 'Marked fixed.';
     case 'verified': return o.actual_impact?.summary ?? 'Verified by re-analysis.';
     case 'gone': return o.decision_reason ?? 'No longer detected.';
-    case 'to_fix': return `${o.status === 'in_progress' ? 'Being worked on' : 'Accepted'}, not fixed yet. ${measured}${rank}`;
+    case 'to_fix': return `${o.status === 'in_progress' ? 'Being worked on' : 'Accepted'}, not fixed yet. ${there}${measured}${rank}`;
     // What ranks above it may be decided on already: that nobody decided on this one is why it stands here
-    case 'to_decide': return `Nobody has decided on it yet. ${measured}${rank}`;
+    case 'to_decide': return `Nobody has decided on it yet. ${there}${measured}${rank}`;
     case 'to_know': return 'Of severity "info": it counts for nothing in the ranking and the health index.';
   }
 }
 
 /** What to do now, of all a project's opportunities. */
-export function inboxOf({ opportunities, failing, since, kept }: InboxInput): Inbox {
+export function inboxOf({ opportunities, failing, held: heldThere = [], since, kept }: InboxInput): Inbox {
   const rankings = rankingOf(opportunities);
   const hits = new Map(failing.map((h) => [h.id, h]));
+  const heldById = new Map(heldThere.map((h) => [h.id, h]));
   const held = new Map<InboxSectionKey, InboxItem[]>();
   for (const o of rankOpportunities(opportunities)) {
     const section = sectionOf(o, hits.has(o.id), since);
     if (!section) continue;
     const ranking = rankings.get(o.id)!;
-    const [first] = o.locations;
+    const hit = hits.get(o.id);
+    // Of what the code added to, the first place is one it added: the rest was there
+    const addedIn = new Set(hit?.places?.in ?? []);
+    const first = o.locations.find((l) => addedIn.has(l.file)) ?? o.locations[0];
     const action = section === 'to_know' || waitsForTime(o) ? null : ACTION[o.status];
     const items = held.get(section) ?? [];
     held.set(section, items);
@@ -151,7 +170,7 @@ export function inboxOf({ opportunities, failing, since, kept }: InboxInput): In
       id: o.id, title: o.title, severity: o.severity, category: o.category, status: o.status, ranking,
       confidence: o.confidence, effort_hours: o.effort.estimated_hours ?? null,
       places: o.locations.length, first_place: first ? placeLine(first, kept) : null,
-      why: whyThere(o, section, ranking, hits.get(o.id)), action, next: nextOf(o, action),
+      why: whyThere(o, section, ranking, hit, heldById.get(o.id)), action, next: nextOf(o, action, section === 'fails_gate' ? hit : undefined),
     });
   }
   // What is closed has no rank: the gravest first

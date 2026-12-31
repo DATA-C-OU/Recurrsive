@@ -16,7 +16,7 @@ import { createGraphClient, type ExtendedGraphClient } from '#graph';
 import { OpportunityManager, rankOpportunities, reconcileOpportunities, type Outcome } from '#opportunities';
 import { llmFromEnvironment, reasonOverAnalysis } from '#reasoning';
 import type { ReasoningRecord } from '#reasoning';
-import { analyzeProject, outputDirectoryOf, readStoredAnalysis, reconcileScopeOf, userFactCacheFile, describeCoverage, evaluateGate, healthIndex, healthOfWeight, productionEstimators, projectInbox, readProductionMetrics, scoreFindings, sizeFactor, SEVERITY_WEIGHT, type AnalysisCoverage, type ProductionSignals, type ProjectInbox } from '#engine';
+import { analyzeProject, outputDirectoryOf, ranInFull, readStoredAnalysis, reconcileScopeOf, userFactCacheFile, describeCoverage, evaluateGate, healthIndex, healthOfWeight, productionEstimators, projectInbox, readProductionMetrics, scoreFindings, sizeFactor, SEVERITY_WEIGHT, type AnalysisCoverage, type ProductionSignals, type ProjectInbox } from '#engine';
 import type {
   Finding,
   GateRulesInForce,
@@ -49,6 +49,8 @@ export interface AnalysisCache {
   /** The engine that made this analysis (its `engineVersion`), and the locations each rule had suppressed: what the next one compares with. */
   engineVersion?: string;
   suppressedByRule?: Record<string, number>;
+  /** The rules it ran on all they read: what one of them finds next and did not find here, the code added. */
+  ranInFull?: string[];
   /** What the reasoning step did (explanations, the debate on their verdicts, the brief), when it was asked for. */
   explanations?: ReasoningRecord;
   /** The model's brief of this analysis (where to start, likely noise, what drives the health index), while it still describes it. */
@@ -279,6 +281,7 @@ export class ServerState {
       ...(since ? { since } : {}),
       engineVersion: run.engineVersion,
       suppressedByRule,
+      ranInFull: ranInFull(run),
       ...(explanations ? { explanations } : {}),
       ...(brief ? { brief } : {}),
       suppressions: {
@@ -424,9 +427,9 @@ export class ServerState {
     const before = stored
       ? { ...stored, from: 'directory' as const }
       : session
-        ? { opportunities: session.opportunities, suppressedByRule: session.suppressedByRule ?? {}, engineVersion: session.engineVersion, from: 'session' as const }
+        ? { opportunities: session.opportunities, suppressedByRule: session.suppressedByRule ?? {}, engineVersion: session.engineVersion, ranInFull: session.ranInFull, from: 'session' as const }
         : null;
-    const { scope, suppressedByRule } = reconcileScopeOf(run, before?.suppressedByRule, before?.engineVersion);
+    const { scope, suppressedByRule } = reconcileScopeOf(run, before?.suppressedByRule, before?.engineVersion, before?.ranInFull);
     if (!before) return { compared: run.opportunities, suppressedByRule };
     const reconciled = reconcileOpportunities(before.opportunities, run.opportunities, run.startedAt, scope);
     return { compared: rankOpportunities(reconciled.opportunities), since: { outcomes: reconciled.outcomes, before: before.from }, suppressedByRule };

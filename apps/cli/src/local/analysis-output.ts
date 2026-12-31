@@ -85,6 +85,8 @@ export interface AnalysisSummaryFile {
   analyzers: { run: string[]; failed: Array<{ id: string; error: string }> };
   /** The code that made the findings (the engine's `engineVersion`); absent in a summary written before it was recorded. */
   engine_version?: string;
+  /** The rules it ran on all they read: what one of them finds next and did not find here, the code added. Absent in a summary written before it was recorded. */
+  ran_in_full?: string[];
   /** What the analysis checked. Read through `storedCoverage`: a summary written before it was recorded has none. */
   coverage?: AnalysisCoverage;
   counts: { findings: number; opportunities: number };

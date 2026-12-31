@@ -45,6 +45,13 @@
  *   rule that looks for the same thing now when one took its place. Left
  *   open it would stay so for ever, counted by the gate and fixed by
  *   nothing;
+ * - every opportunity keeps how many of its places were there before the
+ *   code added to it (`baseline`, see `baseline.ts`): all of them at a first
+ *   analysis; and what a later analysis finds more of is added by the code
+ *   only when the same rule, by the same engine, looked both times and found
+ *   fewer. A rule that reads the history never shows that (its count moves
+ *   with time), and one that reads what is outside the repository (the
+ *   advisories on a package) shows it in the files that changed;
  * - locations taken out by suppressions written in the repository are not a
  *   fix: they are counted apart from the locations that were fixed. Fixes
  *   next to a suppression are still fixes (progress, or a validation that
@@ -52,8 +59,9 @@
  *   every remaining location was suppressed is closed as `suppressed`.
  */
 
-import { PRODUCT, plural, counted } from '#core';
+import { PRODUCT, plural, counted, placesAtOrAbove } from '#core';
 import type { Impact, Opportunity, OpportunityStatus, RuleFeedback } from '#core';
+import { NOTHING_ADDED, addedInAfter, baselineAfter, placesOf } from './baseline.js';
 import { rankOpportunities } from './ranking.js';
 
 /**
@@ -141,6 +149,17 @@ export interface ReconcileScope {
   leaveWithTime?: ReadonlySet<string>;
   /** Locations each rule had suppressed in the repository, in the previous run and in this one. */
   suppressed?: { before?: Readonly<Record<string, number>>; after: Readonly<Record<string, number>> };
+  /**
+   * Rules that ran in the analysis before, on all they read: what such a rule finds now and did not find
+   * then, the code added. Omitted: there was no analysis before, or what it ran was not kept, and nothing
+   * is taken to have been added.
+   */
+  ranBefore?: ReadonlySet<string>;
+  /**
+   * Rules that read what is outside the repository (the advisories published on a package): what they find
+   * can grow with no change to the code, so the code added only what is in a file that changed.
+   */
+  readOutside?: ReadonlySet<string>;
 }
 
 export interface Outcome {
@@ -220,8 +239,8 @@ export function ruleOf(o: Pick<Opportunity, 'tags' | 'reasoning'>): string {
   return o.tags?.[0] ?? o.reasoning.proposer.replace(/^rule:/, '');
 }
 
-/** The files a fix changed, named: all of them when few, the first and how many more when many. */
-function filesNamed(files: readonly string[]): string {
+/** Files named in a sentence: all of them when few, the first two and how many more when many. */
+export function filesNamed(files: readonly string[]): string {
   return files.length <= 3 ? files.join(', ') : `${files.slice(0, 2).join(', ')} and ${plural(files.length - 2, 'more file')}`;
 }
 
@@ -437,6 +456,40 @@ class Reconciliation {
     return unjudged !== undefined && old.locations.some((l) => unjudged.has(l.file));
   }
 
+  /**
+   * How many more places than before, at each severity or above, a change to the code accounts for. Two
+   * analyses show what the code did only when the same rule, by the same engine, looked both times: then all
+   * it finds more of was added, but for a rule that reads the history (time adds to it) and for one that
+   * reads what is outside the repository, of which the files that changed hold what the code added.
+   */
+  private addedByCode(old: Opportunity | undefined, before: Opportunity | undefined, cur: Opportunity): readonly number[] {
+    const rule = ruleOf(cur);
+    if (this.scope.sameEngine === false || !this.scope.ranBefore?.has(rule) || this.scope.leaveWithTime?.has(rule)) return NOTHING_ADDED;
+    // What the rule stated when it last found this is known of one an analysis closed, too
+    if (old && this.ruleChanged(old, cur)) return NOTHING_ADDED;
+    const more = (now: readonly number[], had: readonly number[]): number[] => now.map((n, at) => Math.max(0, n - (had[at] ?? 0)));
+    if (!this.scope.readOutside?.has(rule)) return more(placesOf(cur), before ? placesOf(before) : NOTHING_ADDED);
+    const inFile = (o: Opportunity, file: string): number[] => placesAtOrAbove(o.locations.filter((l) => l.file === file).map((l) => l.severity ?? o.severity));
+    const changed = [...new Set(cur.locations.map((l) => l.file))].filter((file) => {
+      const [was, is] = [before?.found_in?.[file], this.scope.files?.get(file)];
+      return was !== undefined && is !== undefined && is.hash !== was;
+    });
+    return changed.reduce<number[]>((sum, file) => more(inFile(cur, file), inFile(before!, file)).map((n, at) => n + sum[at]!), [...NOTHING_ADDED]);
+  }
+
+  /**
+   * The opportunity an analysis found, with what was there: `old` is what the analysis before left of it, and
+   * counts as its past while it was open or closed by a person. One an analysis had closed (fixed, or gone)
+   * had no place left: what is found of it now is judged as found for the first time.
+   */
+  withBaseline(step: Step, old: Opportunity | undefined, cur: Opportunity): Step {
+    const before = old && old.status !== 'validated' && !closedByAnalysis(old) ? old : undefined;
+    const byCode = this.addedByCode(old, before, cur);
+    const baseline = baselineAfter(before, cur, byCode);
+    const addedIn = addedInAfter(before, { ...cur, baseline }, byCode.some((n) => n > 0));
+    return { ...step, opportunity: { ...step.opportunity, baseline, ...(addedIn ? { added_in: addedIn } : {}) } };
+  }
+
   /** One the previous run had and that does not fire now. */
   noLongerFiring(old: Opportunity): Step {
     if (old.status === 'validated' || old.status === 'archived' || old.status === 'rejected') return { opportunity: old };
@@ -525,7 +578,7 @@ export function reconcileOpportunities(previous: readonly Opportunity[], current
   for (const cur of current) {
     const old = prev.get(cur.id);
     prev.delete(cur.id);
-    steps.push(old ? reconciliation.stillFiring(old, cur) : reconciliation.firstSeen(cur));
+    steps.push(reconciliation.withBaseline(old ? reconciliation.stillFiring(old, cur) : reconciliation.firstSeen(cur), old, cur));
   }
   // What is left of the previous run no longer fires
   for (const old of prev.values()) steps.push(reconciliation.noLongerFiring(old));

@@ -1693,6 +1693,13 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
         },
         "description": "Open opportunities that fail it, in rank order."
        },
+       "held": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/GateHit"
+        },
+        "description": "Open opportunities that would fail it had the code added them, and do not: all they have was there when they were first found. Held where they are: each fails the gate once the code adds to it. In rank order."
+       },
        "warnings": {
         "type": "array",
         "items": {
@@ -1729,6 +1736,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
        "analyzed_at",
        "verdict",
        "failing",
+       "held",
        "warnings",
        "reasons",
        "notes",
@@ -9314,6 +9322,37 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "rule"
     ],
     "description": "Where that threshold is stated."
+   },
+   "because": {
+    "type": "string",
+    "enum": [
+     "open",
+     "added"
+    ],
+    "description": "What reached the threshold: `added`, the places the code added to what was there when it was first found; `open`, the opportunity as it stands, whenever it came."
+   },
+   "places": {
+    "type": "object",
+    "properties": {
+     "now": {
+      "type": "number"
+     },
+     "were": {
+      "type": "number"
+     },
+     "in": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "now",
+     "were",
+     "in"
+    ],
+    "description": "Of `added`: how many places it has at the threshold's severity or above, how many of them were there, and the files that hold what was added."
    }
   },
   "required": [
@@ -9323,7 +9362,8 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "category",
    "rule",
    "threshold",
-   "stated_by"
+   "stated_by",
+   "because"
   ]
  },
  "GateLevels": {
@@ -9339,7 +9379,19 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "info",
      "none"
     ],
-    "description": "At or above this severity an open opportunity fails the gate."
+    "description": "At or above this severity an open opportunity fails the gate, whenever it came."
+   },
+   "fail_on_added": {
+    "type": "string",
+    "enum": [
+     "critical",
+     "high",
+     "medium",
+     "low",
+     "info",
+     "none"
+    ],
+    "description": "At or above this severity what the code added to an opportunity fails the gate. Left out beside a `fail_on`: that one."
    },
    "warn_on": {
     "type": "string",
@@ -9367,8 +9419,18 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "low",
      "info",
      "none"
-    ],
-    "description": "At or above this severity an open opportunity fails the gate (default `high`)."
+    ]
+   },
+   "fail_on_added": {
+    "type": "string",
+    "enum": [
+     "critical",
+     "high",
+     "medium",
+     "low",
+     "info",
+     "none"
+    ]
    },
    "warn_on": {
     "type": "string",
@@ -9380,7 +9442,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "info",
      "none"
     ],
-    "description": "At or above this severity, and below `fail_on`, an open opportunity warns (default `medium`)."
+    "description": "At or above this severity an open opportunity that does not fail warns (default `medium`)."
    },
    "categories": {
     "type": "object",
@@ -9443,6 +9505,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   },
   "required": [
    "fail_on",
+   "fail_on_added",
    "warn_on",
    "categories",
    "rules"
@@ -10527,6 +10590,41 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     },
     "description": "The files this was found in, each with the hash of its content when the opportunity was last built. The next analysis tells from it whether the code at its place changed: one the rule no longer reports is a fix when it did, and only \"no longer detected\" when it did not. Absent on one built before this was recorded."
    },
+   "baseline": {
+    "type": "object",
+    "properties": {
+     "critical": {
+      "type": "number"
+     },
+     "high": {
+      "type": "number"
+     },
+     "medium": {
+      "type": "number"
+     },
+     "low": {
+      "type": "number"
+     },
+     "info": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "critical",
+     "high",
+     "medium",
+     "low",
+     "info"
+    ],
+    "description": "What was there: how many of its places, at each severity or above, the code has not added since it was first found. All of them at a project's first analysis, and whenever nothing shows that the code added one (a rule or a version that sees more, an advisory published on a package the project already had, a history that moved); fewer once some are fixed, and never more by a change to the code. The gate fails on what the places exceed it by. Absent on one kept before this was recorded: all it has was there."
+   },
+   "added_in": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "Where what the code added is: the files that held more of its places than they had, in the analyses that saw the code add to it. Kept while it has more places than were there, so that what fails a gate is shown where it is, and not at the first of hundreds of places that were there."
+   },
    "decision_reason": {
     "type": "string",
     "description": "Human- or agent-authored reason for acceptance/rejection."
@@ -10671,6 +10769,13 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "$ref": "#/components/schemas/Evidence"
     },
     "description": "What it rests on besides the places: the commits a rule counted, a measurement."
+   },
+   "added": {
+    "type": "boolean",
+    "enum": [
+     true
+    ],
+    "description": "Among what the code added to the opportunity: it has a place in a file that holds more of it than it did."
    }
   },
   "required": [

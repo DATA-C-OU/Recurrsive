@@ -1049,27 +1049,62 @@ says what every surface shows of a place:
 One primitive answers "may this project be said to pass?" on every surface:
 `evaluateGate()` over the project's opportunities as they stand.
 
-- It reads the **open** opportunities: one at or above the failing threshold
-  fails the gate, one at or above the warning threshold warns. A recorded
-  decision (rejected, with its reason) or a verified fix closes an
+- It reads the **open** opportunities and asks two things of each. Whether
+  the code **added** to what was there when it was first found: what it
+  added fails the gate at one threshold (`fail_on_added`, `high`). And how
+  severe it is, whenever it came: at another (`fail_on`, `critical`) it
+  fails as it stands, and at `warn_on` (`medium`) it warns. An opportunity
+  that would fail had the code added it, and of which everything was there,
+  is **held** where it is and listed as such: it fails once the code adds
+  to it. So a codebase that existed before anybody looked is not failed for
+  all it holds (in production, nine of ten projects were, one of them for
+  1,550 hours of refactoring), and is held to holding no more of it: the
+  judgment a change gets (`change.ts`), asked of the whole project. A
+  recorded decision (rejected, with its reason) or a verified fix closes an
   opportunity and so clears it; nothing else does. It replaced two things
   that did the same job apart: `--fail-on`, which looked at findings and so
   could not be cleared by a decision, and "policies", five built-in rule sets
   whose verdicts prevented nothing.
-- The rules are thresholds, not expressions: `fail_on` and `warn_on` for the
-  project (default `high` and `medium`), and for any category or rule its
-  own. The most specific statement of each threshold wins (the rule's, then
-  the category's, then the project's). They are a project's, kept in its
-  repository under `gate` in its configuration (`.recurrsive/config.json` or
-  `.yaml`), validated by `GateRulesSchema` (`core/src/types/gate.ts`): a key
-  it does not know is an error, since a misspelled rule would gate nothing.
+- **What was there** is kept on the opportunity (`baseline`: its places at
+  each severity or above that the code has not added), by the reconciliation
+  of an analysis with the one before (`opportunities/src/baseline.ts`,
+  `outcomes.ts`). The measure is the one a change is judged by: places at
+  each severity or above, so a place made more severe is added at that
+  severity and a new place of low severity is not as grave as the
+  opportunity it joins. Everything a first analysis finds was there. Later,
+  what is found more of was added by the code only when the same rule, by
+  the same version, ran both times on all it reads; a count that rose for
+  another reason (a version or a rule that sees more) raises the baseline
+  with it. A rule that reads the git history never shows an addition (its
+  count moves with time), and one that reads what is outside the repository
+  (the advisories on a package) shows it in the files that changed: an
+  advisory published on a package the project already had was there, a
+  package installed with a known vulnerability was added. Fixing takes from
+  what was added first, then lowers the baseline, which never rises by a
+  change to the code. Where no analysis is kept before this one (a fresh
+  checkout in CI), nothing can be said to have been added: `change` is what
+  judges a pull request there.
+- The rules are thresholds, not expressions: `fail_on`, `fail_on_added` and
+  `warn_on` for the project, and for any category or rule its own. The most
+  specific statement of each threshold wins (the rule's, then the
+  category's, then the project's). A `fail_on` stated alone, at any of the
+  three, is the one threshold for everything it covers, added or not: so
+  `fail_on: high` is the gate that holds a project to all it holds,
+  `--fail-on` is that for one run, and a rule spared with `fail_on: none`
+  is spared whole. They are a project's, kept in its repository under
+  `gate` in its configuration (`.recurrsive/config.json` or `.yaml`),
+  validated by `GateRulesSchema` (`core/src/types/gate.ts`): a key it does
+  not know is an error, since a misspelled rule would gate nothing. Rules
+  kept with an analysis made before `fail_on_added` are read as in force
+  now: the defaults of the code that judges where the project stated none,
+  its one threshold where it stated its own.
 - `analyzeProject()` returns the rules in force (`run.gate`), reading the
   file at the project's root (`gateRulesOf`), so an analysis of a clone on
   the server is judged by the rules of the analyzed commit. The CLI passes
   the configuration it loaded (it searches upward, and takes `--fail-on` as
   the project's threshold for one run).
-- Three things fail it, each said apart in `reasons`: open opportunities at
-  the threshold; an analysis in which an analyzer failed (its silence cannot
+- Four things fail it, each said apart in `reasons`: open opportunities at
+  the threshold of what stands; open opportunities the code added to; an analysis in which an analyzer failed (its silence cannot
   pass anything); rules that could not be read (the defaults would pass what
   the project meant to stop). A rule the project names and the analysis does
   not have gates nothing, and is said in `notes`.

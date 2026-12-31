@@ -86,7 +86,11 @@ describe('GET /api/v1/inbox', () => {
     expect(now.sections[0]).toMatchObject({ key: 'fails_gate', title: 'Fails the gate' });
     expect(now.sections[0]!.items.map((i) => i.id)).toEqual(gate.failing.map((h) => h.id));
     expect(now.next).toEqual(now.sections[0]!.items[0]);
-    expect(now.next!.why).toMatch(/^The gate fails at "high" or above\. Rank 1 of \d+: /);
+    expect(now.next!.why).toMatch(/^The gate fails at "critical" or above\. Rank 1 of \d+: /);
+    // What is as severe as what fails, and was there when first found, says why it does not fail
+    const held = now.sections.flatMap((s) => s.items).filter((i) => gate.held.some((h) => h.id === i.id));
+    expect(held.length).toBeGreaterThan(1);
+    for (const item of held) expect(item.why).toMatch(/^Nobody has decided on it yet\. It was there when it was first found, so the gate holds it where it is: it fails once the code adds to it\. /);
     const ids = now.sections.flatMap((s) => s.items.map((i) => i.id));
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toHaveLength(gate.open);

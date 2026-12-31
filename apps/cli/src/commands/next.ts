@@ -17,7 +17,7 @@ import { casesOf, isClosed, type InboxItem, type OpportunityCases } from '#oppor
 import { gateOf, loadConfig } from '../config/loader.js';
 import { OTHER_ENGINE_NOTE, loadOpportunityManager, madeByAnotherEngine, outputDirOf, readAnalysisSummary, readFindings } from '../local/analysis-output.js';
 import { printCode, printSteps } from '../output/cases.js';
-import { bold, cyan, dim, error, header, info, severityBadge, success, warning, withCode } from '../output/terminal.js';
+import { bold, cyan, dim, error, header, info, severityBadge, success, warning, withCode, yellow } from '../output/terminal.js';
 
 /** How many of a section are listed before the rest are counted. */
 const ITEMS_SHOWN = 10;
@@ -35,7 +35,9 @@ function printNext(item: InboxItem, { steps, cases, case_count }: OpportunityCas
   console.log(`  ${severityBadge(item.severity)} ${bold(item.title)}  ${dim(item.id.slice(0, 8))}`);
   const [first] = cases;
   if (first) {
-    console.log(`\n  ${withCode(first.statement)}`);
+    // What the code added stands first: it is what the gate fails on, and the rest was there
+    if (first.added) console.log(`\n  ${yellow('Added since this was first found:')}`);
+    console.log(`${first.added ? '' : '\n'}  ${withCode(first.statement)}`);
     const [place] = first.locations;
     if (place) {
       const { name, note } = placeShown(place);

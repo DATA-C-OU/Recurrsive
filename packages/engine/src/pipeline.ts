@@ -374,6 +374,20 @@ function foundIn(locations: ReadonlyArray<{ file?: string | undefined }>, hashOf
 /** The rules that count commits in a window of the git history: what they reported leaves when the window moves, with no change to the code. */
 const LEAVE_WITH_TIME: ReadonlySet<string> = new Set(allRules().filter((rule) => (rule.needs ?? []).some((need) => need.startsWith('git.history'))).map((rule) => rule.id));
 
+/** The rules that read what is outside the repository (the advisories on a package): what they report can grow with no change to the code. */
+const READ_OUTSIDE: ReadonlySet<string> = new Set(allRules().filter((rule) => (rule.needs ?? []).some((need) => !need.startsWith('code') && !need.startsWith('git.history'))).map((rule) => rule.id));
+
+/**
+ * The rules an analysis ran on all they read, to be kept with it: what one of
+ * them finds in the next analysis and did not find in this one, the code
+ * added. A rule that ran on less (a history shorter than its window) is left
+ * out, since what it did not find was not checked.
+ */
+export function ranInFull(run: Pick<AnalysisRun, 'rulesRun' | 'coverage'>): string[] {
+  const partial = new Set((run.coverage.evidencePartial ?? []).map((p) => p.ruleId));
+  return run.rulesRun.filter((rule) => !partial.has(rule));
+}
+
 /** Every rule of this version, and for each one that is gone the title of the rule that took its place. */
 const RULES: ReadonlySet<string> = new Set(allRules().map((rule) => rule.id));
 const REPLACED_BY: ReadonlyMap<string, string> = new Map(allRules().flatMap((rule) => (rule.replaces ?? []).map((id): [string, string] => [id, rule.title])));
@@ -388,6 +402,8 @@ export function reconcileScopeOf(
   suppressedBefore?: Readonly<Record<string, number>>,
   /** The engine that made the analysis before (its `engineVersion`); left out or null when that was not recorded. */
   madeBefore?: string | null,
+  /** The rules the analysis before ran on all they read (`ranInFull`); left out or null when there was none, or it was not recorded. */
+  ranBefore?: readonly string[] | null,
 ): { scope: ReconcileScope; suppressedByRule: Record<string, number> } {
   const suppressedByRule = suppressedCounts(run.suppressions.applied);
   return {
@@ -395,6 +411,8 @@ export function reconcileScopeOf(
       // What each file holds now: with what an opportunity records of the files it was found in, whether its code changed
       ...(run.facts ? { files: new Map(run.facts.files.map((f) => [f.path, { hash: f.hash, ours: f.role !== 'generated' && f.role !== 'vendored' }])) } : {}),
       leaveWithTime: LEAVE_WITH_TIME,
+      readOutside: READ_OUTSIDE,
+      ...(ranBefore ? { ranBefore: new Set(ranBefore) } : {}),
       // The two analyses compare as a before and an after of the code only when one engine made both
       sameEngine: madeBefore != null && madeBefore === run.engineVersion,
       rulesRun: new Set(run.rulesRun),

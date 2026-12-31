@@ -63,7 +63,7 @@ export default function ExamplePage() {
             <a href={project.repository} target="_blank" rel="noopener noreferrer">{project.name}</a> is {project.what}, so its flaws are there on purpose and nobody is told on.
             This is all of one analysis, on {dated(MADE.on)}, at commit <code className="inline-code">{project.commit.slice(0, 10)}</code>: {EXAMPLE.findings} findings, {opportunities.length} things to do, the most risk removed for an hour of work first. No language model took part.
           </p>
-          <p><strong>The gate fails</strong>: {EXAMPLE.gate.says}</p>
+          <p><strong>{EXAMPLE.gate.verdict === 'fail' ? 'The gate fails' : 'The gate passes'}</strong>: {EXAMPLE.gate.says}</p>
           <p className="small">The same analysis as <a href="/example/report.html">the report the product writes</a>, to share or to print.</p>
         </header>
 

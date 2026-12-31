@@ -13,7 +13,7 @@ import { createGraphClient, type ExtendedGraphClient } from '#graph';
 import { InvalidTransitionError, NothingToUndoError, OpportunityManager, OpportunityNotFoundError } from '#opportunities';
 import { llmFromEnvironment, reasonOverAnalysis, type ReasoningInput } from '#reasoning';
 import type { BriefSource, ReasoningRecord } from '#reasoning';
-import { describeCoverage, reconcileScopeOf, healthIndex, healthOfWeight, scoreFindings, sizeFactor, SEVERITY_WEIGHT, storedCoverage, type AnalysisCoverage, type ProductionSignals, type SuppressedLocation } from '#engine';
+import { describeCoverage, ranInFull, reconcileScopeOf, healthIndex, healthOfWeight, scoreFindings, sizeFactor, SEVERITY_WEIGHT, storedCoverage, type AnalysisCoverage, type ProductionSignals, type SuppressedLocation } from '#engine';
 import { analyzeBeside } from './analysis-job.js';
 import type { AnalysisRequest, AnalysisResult, RunGraph, ServedRun as PipelineRun } from './analysis-messages.js';
 import { readProduction, summarizeRun, type ProductionRunSummary } from './production.js';
@@ -178,6 +178,8 @@ export interface AnalysisCache {
   runId?: string;
   /** The engine that made this analysis (its `engineVersion`); absent on one cached before it was kept. */
   engineVersion?: string;
+  /** The rules it ran on all they read: what one of them finds next and did not find here, the code added. Absent on one cached before it was kept. */
+  ranInFull?: string[];
   /** Raw findings from analyzers. */
   findings: Finding[];
   /** Ranked opportunities from the deterministic pipeline (optionally with LLM explanations). */
@@ -457,7 +459,7 @@ export class ServerState {
         const { run, graph } = await this.runPipeline(laps, analyzers, previousCache?.opportunities ?? [], production.signals, { lookup, keepCode: defaults.keep_code !== false, isRead: reasoning && llmFromEnvironment() !== null });
         await this.storeGraph(run, graph);
         // Judged now, for the model to read what stands; and settled when the reading ends, by what was decided meanwhile
-        const { scope, suppressedByRule } = reconcileScopeOf(run, previousCache?.suppressions.byRule ?? {}, previousCache?.engineVersion);
+        const { scope, suppressedByRule } = reconcileScopeOf(run, previousCache?.suppressions.byRule ?? {}, previousCache?.engineVersion, previousCache?.ranInFull);
         const judged = judgeRun(this.latestOpportunities(previousCache), run.opportunities, nowISO(), scope);
         laps.begin('the explanations');
         const read = await this.readOpportunities(run, judged.opportunities, previousCache, reasoning);
@@ -620,6 +622,7 @@ export class ServerState {
       analyzedAt: nowISO(),
       durationMs: Date.now() - started.start,
       engineVersion: run.engineVersion,
+      ranInFull: ranInFull(run),
       ...(run.facts.commit ? { commit: run.facts.commit } : {}),
       stats: run.facts.stats,
       coverage: run.coverage,

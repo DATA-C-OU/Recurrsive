@@ -9,7 +9,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { analyzeChange, leadsNowhereLine, headDescription, notJudgedLine, toCheckYourself, type SideAnalysis } from '../change.js';
-import { DEFAULT_GATE } from '../gate.js';
+import { DEFAULT_GATE, withFailOn } from '../gate.js';
 import { analyzeProject } from '../pipeline.js';
 import { coverageReport } from '../coverage.js';
 import { PRODUCT } from '#core';
@@ -76,7 +76,7 @@ describe('what a change does', () => {
     expect(report.introduced.find((c) => c.rule === 'performance.sequential-await-in-loop')?.gate).toBeUndefined();
     expect(report.verdict).toBe('fail');
     expect(report.summary).toMatch(/^This change introduces \d+ findings \(\d+ the gate fails on, \d+ it warns on\), fixes 2 findings and suppresses 1 finding\. 3 findings can no longer be judged \(not counted as fixed\)\. It does not pass: It introduces \d+ findings the gate fails on\.$/);
-    expect(report.rules).toContain('Fails on an open opportunity at "high" or above');
+    expect(report.rules).toContain('Fails on what the code added to an open opportunity at "high" or above');
 
     // Rules that read the history are named as not judged, with why
     expect(report.notJudged.rules).toEqual(expect.arrayContaining(['reliability.defect-prone-file']));
@@ -159,7 +159,9 @@ describe('what a change does', () => {
     const before = await readFile(server, 'utf8');
     await writeFile(server, `import { gone } from './gone.js';\n${before}`);
     git('commit', '--quiet', '-am', 'one that led nowhere already');
-    await writeFile(server, `import { gone } from './gone.js';\nimport { made } from './made-up.js';\nimport './styles.css';\n${before}`);
+    // What a build makes is not written: a path the repository ignores is there when the code runs
+    await writeFile(join(dir, '.gitignore'), 'build-output/\n');
+    await writeFile(server, `import { gone } from './gone.js';\nimport { made } from './made-up.js';\nimport { built } from '../build-output/index.js';\nimport './styles.css';\n${before}`);
     await writeFile(join(dir, 'src/styles.css'), 'a {}\n');
     const report = await analyzeChange(dir, { base: 'HEAD' });
     expect(report.leadsNowhere).toEqual([{ file: 'src/server.ts', specifier: './made-up.js' }]);
@@ -181,7 +183,7 @@ describe('what a change does', () => {
 
   it('judges what it introduces by the rules in force: a project that fails on critical only warns on high', async () => {
     await cp(join(dir, 'src/server.ts'), join(dir, 'src/server-copy.ts'));
-    const rules = { ...DEFAULT_GATE, rules: { ...DEFAULT_GATE.rules, fail_on: 'critical' as const }, source: 'run' as const };
+    const rules = withFailOn(DEFAULT_GATE, 'critical');
     const report = await analyzeChange(dir, { base: 'HEAD', analyze: { gate: rules } });
     expect(report.introduced.find((c) => c.rule === 'security.sql-built-from-input')?.gate).toBe('warn');
     expect(report.verdict).toBe('pass');

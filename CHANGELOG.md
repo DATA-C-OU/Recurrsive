@@ -12,6 +12,20 @@ they remain in the git history.
 
 ### The product
 
+- A gate that a codebase which was there before anybody looked can pass, and
+  that holds it there. Every opportunity keeps how many of its places were
+  there when it was first found (`baseline`). What the code adds to it fails
+  the gate at `high` (`fail_on_added`); anything open fails it at `critical`
+  (`fail_on`); and what is as severe and was there is listed as held: it fails
+  once the code adds to it. A first analysis no longer fails on all a
+  repository holds. What fails says the file the addition is in, its case
+  comes first on every surface, and fixing it clears the gate. A project that
+  states `fail_on` keeps that one threshold for everything, and `--fail-on` is
+  that for one run. A rule that reads the git history never counts as added
+  to; an advisory published on a package the project already had was there,
+  and a package installed with a known vulnerability was added.
+- `change` no longer says that an import of a path the repository ignores (a
+  build's output) leads to no file: it is made, not written.
 - A server fetches the history its rules read by the window's dates, and a
   clone that begins before the window counts as holding all of it: the rules
   that read history run conclusively on busy repositories, where one did not

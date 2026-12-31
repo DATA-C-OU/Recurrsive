@@ -168,8 +168,8 @@ describe('local tools on a real analysis', () => {
     const gate = JSON.parse((await callTool('check_gate_here')).text) as GateVerdict & { summary: string; rules_summary: string };
     expect(gate).toEqual({ summary: describeGateVerdict(verdict), rules_summary: describeGateRules(cache.gate), ...verdict });
     expect(gate.verdict).toBe('fail');
-    expect(gate.summary).toBe(`The gate fails: ${gate.failing.length} open opportunities fail the gate (at or above "high").`);
-    expect(gate.rules_summary).toBe('Fails on an open opportunity at "high" or above, warns at "medium" or above (the default rules).');
+    expect(gate.summary).toBe(`The gate fails: ${gate.failing.length} open opportunities fail the gate (at or above "critical").`);
+    expect(gate.rules_summary).toBe('Fails on what the code added to an open opportunity at "high" or above, and on any open opportunity at "critical" or above; warns at "medium" or above (the default rules).');
     expect(gate.failing.length).toBeGreaterThan(0);
     expect(gate.warnings.length).toBeGreaterThan(0);
   });
@@ -192,7 +192,7 @@ describe('local tools on a real analysis', () => {
       await writeFile(join(own, PRODUCT.folder, 'config.json'), JSON.stringify({ version: '1', project: { name: 'sample' }, gate: { fail_on: 'none', warn_on: 'critical' } }));
       expect((await callTool('analyze_here', { path: own })).isError).toBe(false);
       const gate = JSON.parse((await callTool('check_gate_here')).text) as GateVerdict & { summary: string; rules_summary: string };
-      expect(gate.in_force).toEqual({ rules: { fail_on: 'none', warn_on: 'critical', categories: {}, rules: {} }, source: 'repository', file: `${PRODUCT.folder}/config.json` });
+      expect(gate.in_force).toEqual({ rules: { fail_on: 'none', fail_on_added: 'none', warn_on: 'critical', categories: {}, rules: {} }, source: 'repository', file: `${PRODUCT.folder}/config.json` });
       expect(gate).toMatchObject({ verdict: 'pass', failing: [] });
       expect(gate.warnings.every((h) => h.severity === 'critical')).toBe(true);
       expect(gate.summary).toBe(`The gate passes, with ${gate.warnings.length} warnings.`);

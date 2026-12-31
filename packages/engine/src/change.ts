@@ -19,7 +19,7 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
-import { VERSION, inTextOrder, keepCode, knownName, placeNames, placesShownWith, plural, whyNoCode, type CodePlace, type Finding, type GateRulesInForce, type KeptCode, type KnownName, type ProjectFacts, type Severity, counted } from '#core';
+import { VERSION, inTextOrder, keepCode, knownName, levelAdded, placeNames, placesAtOrAbove, placesShownWith, plural, whyNoCode, type CodePlace, type Finding, type GateRulesInForce, type KeptCode, type KnownName, type ProjectFacts, type Severity, counted } from '#core';
 import { allRules } from '#analyzers';
 import { caseOf, type OpportunityCase } from '#opportunities';
 import { atCommit } from './at-commit.js';
@@ -144,12 +144,12 @@ const placesOf = (f: Finding): FindingChange['locations'] =>
   f.locations.slice(0, 20).map((l) => ({ file: l.file, ...(l.start_line !== undefined ? { line: l.start_line } : {}) }));
 
 /** How many places a finding has at each severity or above, the most severe first. */
-function placesAtOrAbove(f: Finding | undefined): number[] {
+function placesOfFinding(f: Finding | undefined): number[] {
   if (!f) return SEVERITIES.map(() => 0);
   const of = f.locations.map((l) => l.severity ?? f.severity);
   // What it counts beyond the places it names is as severe as it is
   for (let more = occurrencesOf(f) - of.length; more > 0; more--) of.push(f.severity);
-  return SEVERITIES.map((_, level) => of.filter((s) => severityRank(s) <= level).length);
+  return placesAtOrAbove(of);
 }
 
 /**
@@ -158,8 +158,9 @@ function placesAtOrAbove(f: Finding | undefined): number[] {
  * Undefined when it has as many at every level.
  */
 function moved(base: Finding | undefined, head: Finding | undefined): { severity: Severity; before: number; after: number; grew: boolean } | undefined {
-  const [was, now] = [placesAtOrAbove(base), placesAtOrAbove(head)];
-  const grew = now.findIndex((n, level) => n > was[level]!);
+  const [was, now] = [placesOfFinding(base), placesOfFinding(head)];
+  const added = levelAdded(was, now);
+  const grew = added ? SEVERITIES.indexOf(added) : -1;
   const level = grew >= 0 ? grew : now.findIndex((n, at) => n < was[at]!);
   return level < 0 ? undefined : { severity: SEVERITIES[level]!, before: was[level]!, after: now[level]!, grew: grew >= 0 };
 }
@@ -217,7 +218,7 @@ export function compareChange(base: SideAnalysis, head: SideAnalysis, gate: Gate
       continue;
     }
     // Judged at the severity of what it added, not of what the finding already had
-    const judgedLevel = gateLevelOf(gate.rules, { rule: ruleOfFinding(f), category: f.category, severity: at.severity });
+    const judgedLevel = gateLevelOf(gate.rules, { rule: ruleOfFinding(f), category: f.category, severity: at.severity }, 'added');
     introduced.push({ ...changeOf(f, at, f), ...(judgedLevel ? { gate: judgedLevel.level } : {}) });
   }
   const fixed: FindingChange[] = [];
@@ -310,6 +311,24 @@ export async function changeBase(root: string, base?: string): Promise<{ ref: st
   return { ref: 'HEAD', commit: await gitLine(root, ['rev-parse', 'HEAD']) };
 }
 
+/**
+ * Of imports that lead to no file, those the repository does not ignore. A
+ * path it ignores (a build's output, a generated client) is made, not
+ * written: it is there when the code runs, and nobody's to commit.
+ */
+async function notMade(dir: string, nowhere: ImportOfNothing[]): Promise<ImportOfNothing[]> {
+  const target = (i: ImportOfNothing): string => posix.join(posix.dirname(i.file), i.specifier);
+  // Git answers for paths inside the work tree only, and refuses the whole list for one outside it
+  const inside = [...new Set(nowhere.map(target).filter((path) => !path.startsWith('..')))];
+  if (inside.length === 0) return nowhere;
+  try {
+    const ignored = new Set((await git(dir, ['check-ignore', '-z', '--stdin'], inside.join('\0'))).split('\0').filter(Boolean));
+    return nowhere.filter((i) => !ignored.has(target(i)));
+  } catch {
+    return nowhere; // none is ignored (git says so by failing), or this is no work tree
+  }
+}
+
 /** The key a base analysis is kept under: the commit, and the rules that analyzed it (another build of the rules analyzes again). */
 function cacheKey(commit: string, options: ChangeOptions['analyze']): string {
   const rules = allRules().map((r) => [r.id, r.severity, r.precision, r.basis]);
@@ -320,7 +339,7 @@ function cacheKey(commit: string, options: ChangeOptions['analyze']): string {
 async function analyzeSide(dir: string, options: ChangeOptions['analyze']): Promise<SideAnalysis & { gate: GateRulesInForce; codeOff: KeptCode['off'] }> {
   const run = await analyzeProject(dir, { ...options, gitHistory: false, vulnerabilities: false });
   const notAssessed = Object.fromEntries((run.coverage.notAssessed ?? []).map((n) => [n.ruleId, n.files]));
-  return { findings: run.findings, suppressions: run.suppressions.applied, notAssessed, failed: run.analyzers.failed.map((f) => f.id), nowhere: importsOfNothing(run.facts), gate: run.gate, codeOff: run.code.off };
+  return { findings: run.findings, suppressions: run.suppressions.applied, notAssessed, failed: run.analyzers.failed.map((f) => f.id), nowhere: await notMade(dir, importsOfNothing(run.facts)), gate: run.gate, codeOff: run.code.off };
 }
 
 /** A commit of the repository at `root` as a change's base is analyzed: the analysis kept of it, or one made now and kept. */
