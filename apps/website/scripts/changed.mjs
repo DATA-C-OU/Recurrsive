@@ -69,5 +69,5 @@ if (process.argv.includes('--check')) {
   // A page a line, in the order of their addresses: a change to the record reads as the pages that changed
   const lines = Object.entries(pages).map(([path, kept]) => `  ${JSON.stringify(path)}: ${JSON.stringify(kept)}`);
   writeFileSync(RECORD, `{\n "since": ${JSON.stringify(before.since)},\n "pages": {\n${lines.join(',\n')}\n }\n}\n`);
-  console.log(`${twins.length} pages; ${moved.length} changed and are dated ${today}${gone.length > 0 ? `; ${gone.length} no longer there` : ''} → ${relative(process.cwd(), RECORD)}`);
+  console.log(`${twins.length} pages; ${moved.length} changed, dated ${today}${gone.length > 0 ? `; ${gone.length} no longer there` : ''} → ${relative(process.cwd(), RECORD)}`);
 }

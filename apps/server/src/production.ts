@@ -124,6 +124,9 @@ export async function latestProductionSignals(projectId: string): Promise<Produc
  * Read the project's metrics now and keep the result as its latest read.
  * Null when the project has no source. Never throws for a failed read.
  */
+/** Whether a project has a source of production metrics: most have none, and nothing is then read or said of it. */
+export const hasProductionSource = async (projectId: string): Promise<boolean> => (await store.get<StoredSource>(SOURCES, projectId)) !== null;
+
 export async function readProduction(projectId: string): Promise<ProductionSignals | null> {
   const source = await store.get<StoredSource>(SOURCES, projectId);
   if (!source) return null;

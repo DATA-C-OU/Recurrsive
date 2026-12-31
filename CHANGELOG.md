@@ -24,6 +24,11 @@ they remain in the git history.
   that for one run. A rule that reads the git history never counts as added
   to; an advisory published on a package the project already had was there,
   and a package installed with a known vulnerability was added.
+- The first project added to an empty workspace opens when it is analyzed, as
+  the page says; while it is analyzed the page shows only what is happening.
+  What an analysis is doing is said in plain words on every surface ("Reading
+  the code", "Checking security"), and production metrics are named only for a
+  project that has a source of them.
 - The website says when a page last changed, from a record of each page's own
   words kept with the site: in the sitemap, the structured data, the Markdown
   twin and under a page of the documentation. A page that is as it was when

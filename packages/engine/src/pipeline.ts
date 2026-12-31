@@ -214,9 +214,13 @@ async function codeOf(facts: ProjectFacts, ranked: readonly Opportunity[], byWor
   return { ...code, ...(absent.length > 0 ? { absent } : {}) };
 }
 
+/** A name as it stands inside a sentence: its words small, but for those said letter by letter ("AI systems", "API contracts"). */
+const inASentence = (name: string): string => name.split(' ').map((word) => (/^[A-Z]{2,}$/.test(word) ? word : word.toLowerCase())).join(' ');
+
 /** The project's facts, reading again only the files that changed since the cache was kept (when one is given), and saying so. */
 async function extractStage(root: string, options: AnalyzeOptions, stage: (stage: PipelineStage, detail: string) => void): Promise<ProjectFacts> {
-  stage('extract', 'Extracting facts');
+  // What a stage says is what is happening, in the words of whoever waits for it: every surface shows it as it is
+  stage('extract', 'Reading the code');
   const kept = !options.cache && options.factCacheFile ? await FileFactCache.open(options.factCacheFile) : undefined;
   let facts: ProjectFacts;
   try {
@@ -227,7 +231,8 @@ async function extractStage(root: string, options: AnalyzeOptions, stage: (stage
   }
   const unchanged = kept && kept.reused > 0 ? ` (${plural(kept.reused, 'file')} unchanged since the last analysis, not read again)` : '';
   const notKept = kept?.notKept ? ` (what was read is not kept, so the next analysis reads every file again: ${kept.notKept})` : '';
-  stage('extract', `${plural(facts.stats.files, 'file')}, ${plural(facts.symbols.length, 'symbol')}, ${plural(facts.endpoints.length, 'endpoint')}, ${plural(facts.llmCalls.length, 'LLM call')}${unchanged}${notKept}`);
+  const held = [...(facts.endpoints.length > 0 ? [plural(facts.endpoints.length, 'route')] : []), ...(facts.llmCalls.length > 0 ? [plural(facts.llmCalls.length, 'model call')] : [])];
+  stage('extract', `Read ${plural(facts.stats.files, 'file')}${held.length > 0 ? `, with ${held.join(' and ')}` : ''}${unchanged}${notKept}`);
   return facts;
 }
 
@@ -250,7 +255,7 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
     facts.vulnerabilities = { ...found, ...await whyThere(found.advisories, facts.lockedPackages, facts.packages, (path) => readFile(join(facts.root, path), 'utf8')) };
   }
 
-  stage('graph', 'Building knowledge graph');
+  stage('graph', 'Mapping what depends on what');
   const { entities, relationships } = factsToGraph(facts, startedAt);
   const graph = new InMemoryGraph(entities, relationships);
 
@@ -281,7 +286,7 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
   };
   // recurrsive-ignore performance.sequential-await-in-loop -- the rules are synchronous work on one thread: awaiting the analyzers together would not run them at once, and each stage is reported as it starts
   for (const a of analyzers) {
-    stage('analyze', a.name);
+    stage('analyze', `Checking ${inASentence(a.name)}`);
     try {
       await a.initialize(ctx);
       appendAll(findings, await a.analyze(ctx));
@@ -297,7 +302,7 @@ export async function analyzeProject(root: string, options: AnalyzeOptions = {})
   findings.length = 0;
   appendAll(findings, suppressed.findings);
 
-  stage('opportunities', plural(findings.length, 'finding'));
+  stage('opportunities', `Turning ${plural(findings.length, 'finding')} into what to do`);
   // Each opportunity keeps what the files it was found in held: the next analysis tells from it whether the code there changed
   const hashOf = new Map(facts.files.map((f) => [f.path, f.hash]));
   const opportunities = rankOpportunities(buildOpportunities(findings, {

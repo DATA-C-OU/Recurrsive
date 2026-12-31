@@ -297,7 +297,7 @@ describe('what the pages do with it', () => {
 describe('an analysis started elsewhere', () => {
   it('shows its progress on a page that was idle, follows it, and reads the result when it ends', async () => {
     const idle = { phase: 'complete', progress: 100, message: 'Analysis complete', startedAt: null, completedAt: '2026-12-08T09:00:00.000Z', error: null, project_id: 'p1', running: null, queued: 0 };
-    const running = { ...idle, phase: 'analyzing', progress: 40, message: 'Running analyzers', completedAt: null, running: { projectId: 'p1', name: 'app', trigger: 'schedule' } };
+    const running = { ...idle, phase: 'analyzing', progress: 40, message: 'Checking security', completedAt: null, running: { projectId: 'p1', name: 'app', trigger: 'schedule' } };
     let now: typeof idle | typeof running = idle;
     let statusReads = 0;
     const plain = fetchMock.getMockImplementation()!;
@@ -332,7 +332,8 @@ describe('an analysis started elsewhere', () => {
     now = running;
     Socket.opened[0]!.says('analysis:started');
     await pass(300);
-    expect(screen.getByRole('status')).toHaveTextContent('Analysis analyzing: Running analyzers (40%)');
+    // What the server says it is doing, as it says it: no word of ours in front
+    expect(screen.getByRole('status')).toHaveTextContent(/^Checking security \(40%\)$/);
 
     // While it runs the page follows it by itself
     now = { ...running, progress: 80, message: 'Ranking opportunities' };

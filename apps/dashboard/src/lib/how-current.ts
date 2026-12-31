@@ -40,7 +40,7 @@ const REST = { asks: false, busy: false, progress: null } as const;
 
 /** While its analysis runs or waits. */
 export function underWay(status: AnalysisStatus): HowCurrent {
-  if (!status.waiting) return { ...REST, short: `Analyzing, ${status.progress}%`, says: `Analysis ${status.phase}: ${status.message}`, tone: 'info', busy: true, progress: status.progress };
+  if (!status.waiting) return { ...REST, short: `Analyzing, ${status.progress}%`, says: status.message, tone: 'info', busy: true, progress: status.progress };
   const behind = status.running && status.running.projectId !== status.project_id ? `, behind ${status.running.name}` : '';
   return { ...REST, short: 'Waits its turn', says: `Waiting for its turn to be analyzed${behind}. ${placeInLine(status.waiting.ahead)}; one analysis runs at a time.`, tone: 'info', busy: true };
 }
