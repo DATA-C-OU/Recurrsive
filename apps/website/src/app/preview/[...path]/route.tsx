@@ -37,7 +37,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ pat
             {PRODUCT.name}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
-            <div style={{ fontSize: title.length > 48 ? 50 : 62, fontWeight: 700, letterSpacing: '-0.03em', lineHeight: 1.12 }}>{title}</div>
+            <div style={{ fontSize: title.length > 72 ? 42 : title.length > 48 ? 50 : 62, fontWeight: 700, letterSpacing: '-0.03em', lineHeight: 1.12 }}>{title}</div>
             <div style={{ color: PRINT['text-secondary'], fontSize: 27, lineHeight: 1.42, lineClamp: 3 }}>{page.says}</div>
           </div>
           <div style={{ color: PRINT['text-tertiary'], fontSize: 24 }}>{`${PRODUCT.domain}${page.path === '/' ? '' : page.path}`}</div>

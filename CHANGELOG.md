@@ -24,6 +24,11 @@ they remain in the git history.
   that for one run. A rule that reads the git history never counts as added
   to; an advisory published on a package the project already had was there,
   and a package installed with a known vulnerability was added.
+- On the website, a rule's page is titled by the name the world gives what it
+  finds, before the rule's own ("SQL injection: SQL built from request
+  input"): in the tab, a shared link, its Markdown twin and `/llms.txt`. A page
+  that names nothing of its own says the home page's promise, and the page for
+  a missing address is called what it says.
 - The gate's panel on a project's Overview says the severity at which what it
   holds is held, and counts the warnings once.
 - `change` no longer says that an import of a path the repository ignores (a
