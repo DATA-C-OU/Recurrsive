@@ -32,8 +32,57 @@ describe('file roles', () => {
     ['types/index.d.ts', 'typescript', 'generated'],
     ['docs/guide.md', 'markdown', 'docs'],
     ['Dockerfile', 'dockerfile', 'build'],
+    // A test by the name its own ecosystem's runner gives it, in languages whose code is not read too
+    ['gateway/src/http/tests.rs', 'rust', 'test'],
+    ['gateway/src/mcp/guardrails_tests.rs', 'rust', 'test'],
+    ['gateway/src/retry_test.rs', 'rust', 'test'],
+    ['gateway/src/commands/test.rs', 'rust', 'source'],
+    ['gateway/src/attests.rs', 'rust', 'source'],
+    ['app/src/main/java/shop/OrderTest.java', 'java', 'test'],
+    ['app/src/main/java/shop/CheckoutIT.java', 'java', 'test'],
+    ['app/src/main/java/shop/Contest.java', 'java', 'source'],
+    ['app/src/main/java/shop/KeySpec.java', 'java', 'source'],
+    ['app/src/main/scala/shop/OrderSpec.scala', 'scala', 'test'],
+    ['Shop/OrderTests.cs', 'csharp', 'test'],
+    ['Sources/Shop/OrderTests.swift', 'swift', 'test'],
+    ['src/OrderTest.php', 'php', 'test'],
+    ['lib/order_spec.rb', 'ruby', 'test'],
+    ['lib/order_test.exs', 'elixir', 'test'],
+    ['lib/order_test.dart', 'dart', 'test'],
+    ['src/order_unittest.cc', 'cpp', 'test'],
+    ['web/src/cart.cy.ts', 'typescript', 'test'],
+    // What measures or watches the product is not the product: benchmarks, load tests, a monitor's checks
+    ['web/src/cart.bench.ts', 'typescript', 'test'],
+    ['shop/proxy/scripts/benchmark_router_perf.py', 'python', 'test'],
+    ['shop/router_bench.py', 'python', 'test'],
+    ['crates/core/benches/parse.rs', 'rust', 'test'],
+    ['packages/load/benchmarks/checkout.js', 'javascript', 'test'],
+    ['__checks__/home.check.js', 'javascript', 'test'],
+    ['shop/benchmarking/report.py', 'python', 'source'],
+    // A component shown in its states for a person to look at is an example of it
+    ['web/src/Button/Button.stories.tsx', 'typescript', 'example'],
+    ['web/src/Button/Button.story.vue', 'vue', 'example'],
+    ['web/src/stories.ts', 'typescript', 'source'],
+    // What a bundler wrote of a library, kept to be served as it is
+    ['backend/static/swagger-ui/swagger-ui-bundle.js', 'javascript', 'generated'],
+    ['backend/static/vendor.bundle.js', 'javascript', 'generated'],
+    ['web/src/bundle.ts', 'typescript', 'source'],
   ] as const)('%s → %s', (path, language, role) => {
     expect(roleOf(path, language)).toBe(role);
+  });
+
+  it('takes a file for a test by what it is written with: a load test, a benchmark, a story\'s own tools', () => {
+    expect(roleOf('load/booking.js', 'javascript', "import http from 'k6/http';\nimport { check } from 'k6';\nexport default function () { check(http.get('https://shop.example'), {}); }\n")).toBe('test');
+    expect(roleOf('perf/parse.mjs', 'javascript', "import { Bench } from 'tinybench';\nconst bench = new Bench();\n")).toBe('test');
+    expect(roleOf('web/src/decorators.tsx', 'typescript', "import { fn } from 'storybook/test';\nexport const withTheme = fn();\n")).toBe('test');
+    expect(roleOf('load/locustfile.py', 'python', 'from locust import HttpUser, task\n\nclass Shopper(HttpUser):\n    pass\n')).toBe('test');
+    // a type of a tool is no use of it, and a word in the text is no import
+    expect(roleOf('web/src/meta.ts', 'typescript', "import type { Meta } from '@storybook/react';\nexport const about = 'k6 and tinybench';\n")).toBe('source');
+  });
+
+  it('takes what a bundler wrote for no code of the project, by the line it leaves at the top', () => {
+    expect(roleOf('public/viewer.js', 'javascript', '/*! For license information please see viewer.js.LICENSE.txt */\n!(function (e, t) { return t(); })(this, () => 1);\n')).toBe('generated');
+    expect(roleOf('src/licenses.ts', 'typescript', "export const NOTE = 'For license information please see viewer.js.LICENSE.txt';\n")).toBe('source');
   });
 
   it('does not treat names that merely contain "example" as examples', () => {

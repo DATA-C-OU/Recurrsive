@@ -20,6 +20,8 @@ const UNDOES = /decode|unescape/i;
 const NAMED_SAFE = /^(sanitize|purify|escape)(_?(html|markup|svg|xml|entities))?$/i;
 /** Calls that give a number, or text without a `<`. */
 const GIVES_NO_MARKUP = /^(Number|parseInt|parseFloat|encodeURI|encodeURIComponent|Math\.\w+)$/;
+/** A setting of the deployment, read where the program runs: a name under `process.env`, or under `import.meta.env`. */
+const FROM_SETTINGS = /^(process\.env|import\.meta\.env)\.\w+$/;
 /** Methods that give the same text again. */
 const GIVES_SAME_TEXT = new Set(['trim', 'trimStart', 'trimEnd', 'toString', 'valueOf']);
 
@@ -28,6 +30,22 @@ function replacesTags(method: string, [what]: readonly ts.Expression[]): boolean
   if (!what || (method !== 'replace' && method !== 'replaceAll')) return false;
   if (ts.isRegularExpressionLiteral(what)) return /^\/(<|\[[^\]^]*<[^\]]*\])\/[a-z]*g/.test(what.text);
   return method === 'replaceAll' && stringValue(what) === '<';
+}
+
+/** A pattern that finds what an escape wrote, to put the character back: `&lt;`, `&#60;`, `\u003c`. */
+const FINDS_ESCAPED = /&(lt|#0*60|#x0*3c)\b|\\u003c/i;
+
+/**
+ * Whether a call replaces something else in a text and leaves it as safe as
+ * it was: the second step of an escape written out (`.replace(/</g, '&lt;')
+ * .replace(/>/g, '&gt;')`), a line break made a `<br>`. What it puts in is
+ * asked like any other value; what puts a `<` back where an escape took one
+ * out is not this.
+ */
+function replacesElsewhere(method: string, [what, by]: readonly ts.Expression[], reading: Reading): boolean {
+  if (!what || !by || (method !== 'replace' && method !== 'replaceAll')) return false;
+  const found = ts.isRegularExpressionLiteral(what) ? what.text : stringValue(what);
+  return found !== undefined && !FINDS_ESCAPED.test(found) && safe(by, reading);
 }
 
 /** The function a name of this file stands for: declared, or kept by a `const`. */
@@ -59,7 +77,7 @@ function safeCall(x: ts.CallExpression, reading: Reading): boolean {
   if (ts.isPropertyAccessExpression(callee)) {
     const method = callee.name.text;
     if (replacesTags(method, x.arguments)) return true;
-    if (GIVES_SAME_TEXT.has(method)) return safe(callee.expression, reading);
+    if (GIVES_SAME_TEXT.has(method) || replacesElsewhere(method, x.arguments, reading)) return safe(callee.expression, reading);
   }
   const root = rootOf(callee);
   const from = root && takenFrom(root);
@@ -95,6 +113,8 @@ function safe(e: ts.Expression, reading: Reading): boolean {
   }
   if (ts.isConditionalExpression(x)) return part(x.whenTrue) && part(x.whenFalse);
   if (ts.isCallExpression(x)) return safeCall(x, reading);
+  // What the deployment's own settings hold is whoever runs it's to write, and no visitor's
+  if (FROM_SETTINGS.test(chainText(x) ?? '')) return true;
   // `hljs.highlight(code).value`; a length is a number
   if (ts.isPropertyAccessExpression(x)) return x.name.text === 'length' || (x.name.text === 'value' && part(x.expression) && ts.isCallExpression(unwrap(x.expression)));
   if (!ts.isIdentifier(x)) return false;
@@ -139,7 +159,12 @@ export function markupHanded(value: ts.Expression): ts.Expression[] | undefined 
 /** The element an `innerHTML` is of, where the file makes it: `const css = document.createElement('style')`. */
 export function elementMade(target: ts.Expression): string | undefined {
   const x = unwrap(target);
-  const made = ts.isIdentifier(x) ? constantOf(x) : undefined;
+  const made = ts.isIdentifier(x) ? constantOf(x) : x;
   const call = made && unwrap(made);
-  return call && ts.isCallExpression(call) && /(^|\.)createElement$/.test(chainText(call.expression) ?? '') ? stringValue(call.arguments[0])?.toLowerCase() : undefined;
+  if (!call || !ts.isCallExpression(call)) return undefined;
+  const callee = chainText(call.expression) ?? '';
+  if (/(^|\.)createElement$/.test(callee)) return stringValue(call.arguments[0])?.toLowerCase();
+  // `head.appendChild(document.createElement('style'))` gives the element it was handed
+  const [handed] = call.arguments;
+  return handed !== undefined && /\.(appendChild|insertBefore|replaceChild)$/.test(callee) ? elementMade(handed) : undefined;
 }

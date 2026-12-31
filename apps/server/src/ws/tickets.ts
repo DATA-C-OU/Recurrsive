@@ -67,6 +67,7 @@ export async function principalIsCurrent(principal: SocketPrincipal): Promise<bo
   return true;
 }
 
+// recurrsive-ignore architecture.unused-export -- a seam for the tests: what it resets or shows is this module's own state, which nothing else reaches
 /** Forget every waiting ticket (tests). */
 export function clearSocketTickets(): void {
   pending.clear();

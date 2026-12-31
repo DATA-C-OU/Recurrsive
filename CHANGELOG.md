@@ -12,6 +12,20 @@ they remain in the git history.
 
 ### The product
 
+- A first analysis of a repository in two languages, or of a workspace of many
+  packages, no longer fails its gate on what is not wrong. A manifest governs
+  the code of its own ecosystem (a `pyproject.toml` beside a `package.json`); a
+  file is a test, a benchmark or an example by its ecosystem's own naming
+  (`tests.rs`, `*Test.java`, `*.stories.tsx`, `benches/`), and a bundled
+  library is nobody's code to fix; an import of a package of the same
+  repository leads to its file; a value under `example` or `examples` is no
+  credential by its name; HTML escaped in steps or made of the program's own
+  text is not found; a hand-written description of part of an API is one
+  question, not a finding per route. `dependency.undeclared-import` is high
+  where nothing in the repository installs the package, and medium where
+  another package of it does.
+- `ws` 8.23.4 and `minimatch` 11.0.31, for vulnerabilities published since the
+  last release was cut (found by the product on itself).
 - The product's name is said once (`packages/core/src/product.ts`) and every
   page, message, command, setting and header reads it; `node scripts/rename.mjs`
   gives it another one. What is stored no longer carries it, once, by hand,

@@ -202,6 +202,7 @@ export async function listApiKeys(userId?: string): Promise<ApiKeyInfo[]> {
   return entries;
 }
 
+// recurrsive-ignore architecture.unused-export -- a seam for the tests: what it resets or shows is this module's own state, which nothing else reaches
 /**
  * Clear all stored API keys.
  *

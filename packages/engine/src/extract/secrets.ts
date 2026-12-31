@@ -83,6 +83,86 @@ function itemEnd(s: string, from: number): number {
   return s.length;
 }
 
+/** The name a file gives what it shows for an example, as an API's description does (OpenAPI's `example` and `examples`), before what it holds. */
+const SAID_AN_EXAMPLE = /(?:^|[\s{,(["'])(?:x-)?examples?["']?[ \t]*[:=][ \t]*(?:([{[])|(?:[|>][+-]?)?[ \t]*$)/gm;
+/** How far an example is read for its end: one longer than this is no example of a value. */
+const LONGEST_EXAMPLE = 20_000;
+
+/**
+ * Where a file itself says that what it holds is an example: under a key
+ * `example` or `examples`, in a description of an API (`examples:` in
+ * OpenAPI), in what code hands to one (`@ApiProperty({ example: … })`,
+ * `Field(examples=[…])`) or in a list kept under that name. To the end of
+ * the braces or brackets that open there, or of the lines indented under
+ * the key. A value given to a secret's name there is shown, not used.
+ */
+export function exampleRegions(content: string): Array<readonly [number, number]> {
+  if (!/examples?["']?[ \t]*[:=]/.test(content)) return [];
+  const regions: Array<readonly [number, number]> = [];
+  SAID_AN_EXAMPLE.lastIndex = 0;
+  for (let m = SAID_AN_EXAMPLE.exec(content); m; m = SAID_AN_EXAMPLE.exec(content)) {
+    const from = m.index + m[0].length;
+    const end = m[1] ? closeOf(content, from - 1) : indentedUnder(content, m.index + (/^\s/.test(m[0]) ? 1 : 0));
+    if (end > from) regions.push([from, end]);
+    SAID_AN_EXAMPLE.lastIndex = Math.max(end, from);
+  }
+  return regions;
+}
+
+/** Where the brace or bracket at `open` closes, text between quotes skipped. */
+function closeOf(s: string, open: number): number {
+  let depth = 0;
+  const until = Math.min(s.length, open + LONGEST_EXAMPLE);
+  for (let i = open; i < until; i++) {
+    const c = s[i]!;
+    if (c === '"' || c === "'" || c === '`') { for (i++; i < until && s[i] !== c; i++) if (s[i] === '\\') i++; continue; }
+    if (c === '{' || c === '[') depth++;
+    else if ((c === '}' || c === ']') && --depth === 0) return i + 1;
+  }
+  return open;
+}
+
+/** Where the lines indented under the line that holds `at` end. */
+function indentedUnder(s: string, at: number): number {
+  const lineStart = s.lastIndexOf('\n', at - 1) + 1;
+  const indent = /^[ \t]*(?:- )?/.exec(s.slice(lineStart, lineStart + 200))![0].replace('- ', '').length;
+  let end = s.indexOf('\n', at);
+  if (end < 0) return at;
+  const until = Math.min(s.length, at + LONGEST_EXAMPLE);
+  for (let next = end + 1; next < until;) {
+    const stop = s.indexOf('\n', next);
+    const line = s.slice(next, stop < 0 ? s.length : stop);
+    if (line.trim() !== '' && /^[ \t]*/.exec(line)![0].length <= indent) break;
+    end = stop < 0 ? s.length : stop;
+    next = end + 1;
+  }
+  return end;
+}
+
+/** The credentials given to a name, but for those the file itself says are examples; a key in a provider's format is one wherever it stands. */
+function notShown(found: SecretFact[], content: string): SecretFact[] {
+  if (!found.some((s) => s.kind === 'password_assignment')) return found;
+  const examples = exampleRegions(content);
+  if (examples.length === 0) return found;
+  const lineStarts = [0];
+  for (let i = 0; i < content.length; i++) if (content.charCodeAt(i) === 10) lineStarts.push(i + 1);
+  return found.filter((s) => {
+    const at = (lineStarts[s.loc.line - 1] ?? 0) + (s.loc.column ?? 1) - 1;
+    return s.kind !== 'password_assignment' || !examples.some(([from, to]) => at >= from && at < to);
+  });
+}
+
+/**
+ * A file's credentials once its code was read: those its extractor found
+ * given to a secret's name, and those a provider's format shows, without
+ * what the file says is an example.
+ */
+export function settleSecrets(found: SecretFact[], path: string, content: string): void {
+  const all = notShown([...found, ...scanSecrets(path, content)], content);
+  found.length = 0;
+  appendAll(found, all);
+}
+
 export function scanSecrets(path: string, content: string): SecretFact[] {
   const out: SecretFact[] = [];
   const tests = testRegions(path, content);
@@ -110,7 +190,7 @@ export function scanSecrets(path: string, content: string): SecretFact[] {
     }
   }
   // The password in a connection string is one wherever it is written, in code too
-  if (content.includes('://') || /\b(?:password|pwd)\s*=/i.test(content)) appendAll(out, written(path, content, isConfiguration(path), (found) => found.name === null));
+  if (content.includes('://') || /\b(?:password|pwd)\s*=/i.test(content)) appendAll(out, notShown(written(path, content, isConfiguration(path), (found) => found.name === null), content));
   return out;
 }
 
@@ -121,7 +201,7 @@ export function scanSecrets(path: string, content: string): SecretFact[] {
  * core, which redacts the same ones wherever the file is shown).
  */
 export function scanWrittenCredentials(path: string, content: string): SecretFact[] {
-  return written(path, content, isConfiguration(path), (found, text) => found.name !== null && !COMMENTED.test(text));
+  return notShown(written(path, content, isConfiguration(path), (found, text) => found.name !== null && !COMMENTED.test(text)), content);
 }
 
 /** A line that is a comment, in any language: what it gives a name is an explanation, or a default nobody uses. */

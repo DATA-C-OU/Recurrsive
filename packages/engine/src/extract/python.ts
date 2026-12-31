@@ -6,7 +6,7 @@ import { posix } from 'node:path';
 import { stableId, appendAll } from '#core';
 import type { CarriedValue, DangerousCallFact, EnvVarFact, FactLocation, LlmProvider, Presence, SymbolFact } from '#core';
 import { noFacts, type FileFacts } from './file-facts.js';
-import { assignsSecret, redact } from './secrets.js';
+import { assignsSecret, redact, settleSecrets } from './secrets.js';
 import { awaitsParallelWork } from './python-loops.js';
 import { holdsSql, runsAsSql } from './sql-text.js';
 import type { SyntaxNode } from './syntax-tree.js';
@@ -24,7 +24,6 @@ import { withoutPassedOn } from './env-given.js';
 import type { CallReading } from './python-sinks.js';
 import { classIn, declaredTypes, dependencyOf, handedParameters, isPlain } from './python-types.js';
 import type { Declared } from './python-types.js';
-import { scanSecrets } from './secrets.js';
 import { asksForUnchecked, MOST_BEFORE, offersUnchecked } from './tls-choice.js';
 import { UrlGuards } from './url-guard.js';
 import { readDjango } from './python-django.js';
@@ -282,7 +281,7 @@ class PythonFile {
     }
     Object.assign(this.out, readDjango(this.path, root));
     appendAll(this.out.savedOver, pythonSavedOver(root, this.content, (n) => this.loc(n)));
-    appendAll(this.out.secrets, scanSecrets(this.path, this.content));
+    settleSecrets(this.out.secrets, this.path, this.content);
     this.out.envVars = withoutPassedOn(this.out.envVars, this.workedOut);
     return this.out;
   }

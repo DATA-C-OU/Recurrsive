@@ -111,6 +111,7 @@ export interface DeliveryReference {
   formats: Array<{ format: string; name: string; sends: string }>;
 }
 
+// recurrsive-ignore architecture.unused-export -- a seam for the tests: what it resets or shows is this module's own state, which nothing else reaches
 /** What webhooks are sent: the events, and what each form is sent when nobody says. */
 export function buildDeliveries(): DeliveryReference {
   return {

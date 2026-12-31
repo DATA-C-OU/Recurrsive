@@ -414,6 +414,7 @@ export async function getAuditEvents(filters?: AuditEventFilter): Promise<{
   return { events, total };
 }
 
+// recurrsive-ignore architecture.unused-export -- a seam for the tests: what it resets or shows is this module's own state, which nothing else reaches
 /**
  * Clear all audit events from the buffer.
  *
@@ -424,6 +425,7 @@ export async function clearAuditEvents(): Promise<void> {
   await store.clear(READS_TABLE);
 }
 
+// recurrsive-ignore architecture.unused-export -- a seam for the tests: what it resets or shows is this module's own state, which nothing else reaches
 /**
  * Every stored event, changes and reads, in no particular order.
  *

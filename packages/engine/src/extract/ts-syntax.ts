@@ -355,6 +355,9 @@ export function constantOf(name: ts.Identifier): ts.Expression | undefined {
   return binding.parent.flags & ts.NodeFlags.Const ? initialOf(binding) : undefined;
 }
 
+/** A file of the project's own that an import gives as its text: by a path, a stylesheet or what a bundler is asked to hand over as it is. */
+const OWN_TEXT = /^\.{1,2}\/.*(\.(css|scss|sass|less|styl)(\?[\w&=-]*)?|\?(inline|raw))$/;
+
 /** What a name another file gives is called here: `SCRIPT`, `texts.SCRIPT`; undefined for a name of this file, or what is computed. */
 export function givenByImport(x: ts.Expression): string | undefined {
   let root: ts.Expression = x;
@@ -379,13 +382,34 @@ export function isWrittenText(e: ts.Expression, elsewhere?: Set<string>, depth =
   if (ts.isTemplateExpression(x)) return x.templateSpans.every((s) => written(s.expression));
   if (ts.isBinaryExpression(x) && x.operatorToken.kind === ts.SyntaxKind.PlusToken) return written(x.left) && written(x.right);
   if (ts.isConditionalExpression(x)) return written(x.whenTrue) && written(x.whenFalse);
-  // The same text, written another way
-  if (ts.isCallExpression(x)) return x.arguments.length === 1 && /^(JSON\.stringify|String)$/.test(chainText(x.expression) ?? '') && written(x.arguments[0]!);
+  // The same text, written another way; of a value written out in the code (`JSON.stringify({ a: 1 })`), the text of it
+  if (ts.isCallExpression(x)) {
+    const callee = chainText(x.expression) ?? '';
+    const [of, ...more] = x.arguments;
+    if (of === undefined || !/^(JSON\.stringify|String)$/.test(callee)) return false;
+    return more.length === 0 ? written(of) || (callee === 'JSON.stringify' && isWrittenValue(of, elsewhere, depth)) : callee === 'JSON.stringify' && isWrittenValue(of, elsewhere, depth) && more.every((m) => isWrittenValue(m, elsewhere, depth));
+  }
   const value = ts.isIdentifier(x) && depth < 4 ? constantOf(x) : undefined;
   if (value && isWrittenText(value, elsewhere, depth + 1)) return true;
+  // A file of the project's own taken as the text it holds (`import css from './embed.css?inline'`) is written in the repository
+  const imported = ts.isIdentifier(x) ? declarationOf(x) : undefined;
+  if (imported && OWN_TEXT.test(moduleOf(imported) ?? '')) return true;
   const given = elsewhere && givenByImport(x);
   if (given !== undefined) elsewhere?.add(given);
   return given !== undefined;
+}
+
+/** Whether a value is written out in the code: text, a number, a truth value, nothing, or a list or an object of such, under names written there too. */
+function isWrittenValue(e: ts.Expression, elsewhere: Set<string> | undefined, depth: number): boolean {
+  const x = unwrap(e);
+  const written = (part: ts.Expression): boolean => isWrittenValue(part, elsewhere, depth);
+  if (x.kind === ts.SyntaxKind.TrueKeyword || x.kind === ts.SyntaxKind.FalseKeyword || x.kind === ts.SyntaxKind.NullKeyword) return true;
+  if (ts.isPrefixUnaryExpression(x)) return ts.isNumericLiteral(x.operand);
+  if (ts.isArrayLiteralExpression(x)) return x.elements.every((el) => !ts.isSpreadElement(el) && written(el));
+  if (ts.isObjectLiteralExpression(x)) return x.properties.every((p) => ts.isPropertyAssignment(p) && !ts.isComputedPropertyName(p.name) && written(p.initializer));
+  const kept = ts.isIdentifier(x) && depth < 4 ? constantOf(x) : undefined;
+  if (kept && !isWrittenText(kept, undefined, depth + 1)) return isWrittenValue(kept, elsewhere, depth + 1);
+  return isWrittenText(x, elsewhere, depth);
 }
 
 /** The text of a string written without parts (`'x'`, a template with no substitution), or undefined. */

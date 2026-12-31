@@ -101,6 +101,7 @@ export function clearFailures(accountId: string): void {
   for (const key of failures.keys()) if (key === `account:${subject}` || key.startsWith(`pair:${subject}|`)) failures.delete(key);
 }
 
+// recurrsive-ignore architecture.unused-export -- a seam for the tests: what it resets or shows is this module's own state, which nothing else reaches
 /** Forget every counter (tests, which share one client address). */
 export function clearLoginThrottle(): void {
   failures.clear();

@@ -85,11 +85,23 @@ export function languageOf(path: string): Language {
 }
 
 const TEST_PATTERNS = [
-  // A directory of tests by any name that says so (`smoke-tests`, `unit_test`, `e2e-auth-server`), and a model's evaluations (`evals`)
-  /(^|\/)(__tests__|tests?|spec|specs|e2e|e2e[-_][\w.-]+|[\w.-]+[-_]e2e|cypress|playwright|evals?|[\w.]+[-_]tests?|(unit|functional|integration|system|acceptance|api|ui)tests?)\//i,
+  // A directory of tests by any name that says so (`smoke-tests`, `unit_test`, `e2e-auth-server`), a model's evaluations (`evals`),
+  // and what measures or watches the product instead of being it: benchmarks (Cargo's `benches`), load tests, a monitor's checks (Checkly's `__checks__`)
+  /(^|\/)(__tests__|tests?|spec|specs|e2e|e2e[-_][\w.-]+|[\w.-]+[-_]e2e|cypress|playwright|evals?|[\w.]+[-_]tests?|(unit|functional|integration|system|acceptance|api|ui|load)tests?|__benchmarks__|benchmarks?|benches|bench|__checks__)\//i,
   // As .NET and Swift name them: `Shop.Tests/`, `ShopTests/`, `ShopUITests/`
   /(^|\/)[\w.-]*[\w.]Tests?\//,
-  /\.(test|spec|e2e)\.[cm]?[jt]sx?$/i,
+  // A file its ecosystem's own runner takes for a test, by its name. JavaScript: Jest, Vitest (and its benchmarks), Playwright, Cypress
+  /\.(test|spec|e2e|cy|bench)\.[cm]?[jt]sx?$/i,
+  // Rust: the module `mod tests;` names, compiled for tests alone, and its like (`guardrails_tests.rs`)
+  /(^|[\/_])tests\.rs$|_test\.rs$/,
+  // The JVM: JUnit and Maven's integration tests; Spock and ScalaTest write specifications
+  /[a-z0-9](Tests?|IT|ITCase)\.(java|kt|scala|groovy)$|[a-z0-9]Spec\.(scala|groovy)$/,
+  // .NET (xUnit, NUnit), Swift (XCTest) and PHP (PHPUnit) name a test's class, and its file, for what it tests
+  /[a-z0-9]Tests?\.(cs|fs|vb|swift|php)$/,
+  // Ruby (RSpec, Minitest), Elixir (ExUnit), Dart and C++ (GoogleTest) put it after a line
+  /_(test|spec)\.(rb|exs|dart)$|_(unit)?test\.(cc|cpp|cxx)$/,
+  // A benchmark by its name, in the languages that have no runner's convention for one
+  /(^|\/)(bench(mark)?_[^/]+|[^/]+_bench(mark)?)\.(py|rb|go|rs)$/,
   // What tests are set up and written with, kept beside the source by convention (Testing Library's `test-utils`, Create React App's `setupTests`, a runner's setup file)
   /(^|\/)(test[-_.]?(utils?|helpers?|setup)|setup[-_.]?tests?|(jest|vitest|mocha|playwright|cypress)[-_.]setup)\.[cm]?[jt]sx?$/i,
   /(^|\/)test_[^/]+\.py$/i,
@@ -106,11 +118,15 @@ const FIXTURE_PATTERNS = [
 ];
 const EXAMPLE_PATTERNS = [
   /(^|\/)\.?(examples?|samples?|demos?)\//i,
+  // A component shown in each of its states, for a person to look at: Storybook's and Ladle's stories, Histoire's
+  /\.(stories|story)\.([cm]?[jt]sx?|mdx|svelte|vue)$/i,
   // Go builds nothing in a directory whose name starts with a line: what is there is to be read (`_examples/`)
   /(^|\/)_[^/]+\/(.+\/)?[^/]+\.go$/,
 ];
 const GENERATED_PATTERNS = [
   /\.min\.(js|css)$/i,
+  // What a bundler wrote of a library, kept to be served as it is: `swagger-ui-bundle.js`, `vendor.bundle.js`
+  /[.-]bundle\.(js|css)$/i,
   /\.generated\.[a-z]+$/i,
   /(^|\/)generated\//i,
   /\.pb\.go$/i,
@@ -573,9 +589,13 @@ function withoutProductPackageName(path: string, productPackages: ReadonlySet<st
 /** A function of Go handed the test it runs in: what tests are written with, wherever the file is. */
 const TAKES_A_GO_TEST = /\btesting\.(TB|[TBFM])\b/;
 
-/** The packages JavaScript's tests are written with: runners, and what calls or renders the product to look at it. */
+/**
+ * The packages JavaScript's tests are written with: runners, what calls or
+ * renders the product to look at it, and what measures it or shows it off
+ * (a load test's k6, a benchmark's harness, Storybook's own modules).
+ */
 const JS_RUNNERS = 'vitest|@jest/globals|node:test|bun:test|mocha|ava|uvu|tap|@playwright/test';
-const JS_TEST_TOOLS = String.raw`${JS_RUNNERS}|@testing-library/[\w-]+|@vue/test-utils|@angular/core/testing|@nestjs/testing|enzyme|supertest`;
+const JS_TEST_TOOLS = String.raw`${JS_RUNNERS}|@testing-library/[\w-]+|@vue/test-utils|@angular/core/testing|@nestjs/testing|enzyme|supertest|k6(?:/[\w/-]+)?|tinybench|benchmark|mitata|autocannon|@storybook/[\w-]+|storybook/[\w/-]+`;
 const JS_RUNNER = new RegExp(`^(?:${JS_RUNNERS})$`);
 const JS_TEST_TOOL = new RegExp(`^(?:${JS_TEST_TOOLS})$`);
 /** The import of one: what is taken of it, and its name. */
@@ -583,11 +603,11 @@ const IMPORTS_JS_TEST_TOOL = new RegExp(String.raw`(?:^|[;\n])[ \t]*import\s+(?!
 /** Names taken of a runner that are all types: its functions have small letters (`vi`, `expect`), and a type is often taken without the word (`{ Mocked }`). */
 const TYPES_ALONE = /^\{\s*(?:(?:type\s+)?[A-Z]\w*(?:\s+as\s+\w+)?\s*,?\s*)+\}\s*from\s*$/;
 /**
- * The same in Python: pytest or Django's client imported at the top of a
- * module, or a case of `unittest` written in it. What only imports
+ * The same in Python: pytest, Django's client or a load test's Locust
+ * imported at the top of a module, or a case of `unittest` written in it. What only imports
  * `unittest` may be a program that runs tests, or take a double from it.
  */
-const PYTHON_TESTS_WITH = /^(?:import|from)[ \t]+(pytest|django\.test)\b|^class[ \t]+\w+\([^)\n]*\b(unittest)\.\w*TestCase\b/m;
+const PYTHON_TESTS_WITH = /^(?:import|from)[ \t]+(pytest|django\.test|locust)\b|^class[ \t]+\w+\([^)\n]*\b(unittest)\.\w*TestCase\b/m;
 
 /** What a file's tests are written with, by what it imports: it is one, or helps one, wherever it is and whatever it is called. */
 function testToolOf(language: Language, text: string): string | undefined {
@@ -617,7 +637,7 @@ function madeWith(path: string, tool: string, { packageRoots, madeWithTestTools 
 const RUN_BY_ITSELF = /^\/\/(?:go:build|[ \t]*\+build)[ \t]+(?:ignore|mage|tools?)\b/m;
 
 /** What a tool writes at the top of its output. Without the hyphen the words are said of much else (the commands in a migration, a name made up for a user): then only of the file itself. */
-const GENERATED_BANNER = /@generated|DO NOT EDIT|auto-?generated|\bthis (?:file|code|content|module) (?:is|was|has been) auto(?:matically)? generated\b/i;
+const GENERATED_BANNER = /@generated|DO NOT EDIT|auto-?generated|\bFor license information please see \S+\.LICENSE\.txt|\bthis (?:file|code|content|module) (?:is|was|has been) auto(?:matically)? generated\b/i;
 /** How a comment starts a line in the languages read, and how a line inside a block comment goes on. */
 const COMMENT_LINE = /^\s*(\/\/|\/\*|\*|#|--|<!--|;|%)/;
 /** The triple quotes a text starts a line with, as a Python module's docstring does. */
