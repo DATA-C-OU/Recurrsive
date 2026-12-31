@@ -6,6 +6,7 @@
  * page or the site for a person too, and comes from the same list.
  */
 
+import { changedOn } from './changed';
 import { isDocumentation, listedOn, pageAt, PREVIEW, previewPath, shownTitle, type Page } from './pages';
 import { PROMISE } from './site';
 import { PRODUCT } from '@/lib/product';
@@ -43,6 +44,7 @@ function subject(page: Page): Thing | Thing[] {
 export function structured(page: Page): Thing {
   const url = address(page.path);
   const crumbs = trail(page);
+  const changed = changedOn(page.path);
   return {
     '@context': 'https://schema.org',
     '@graph': [
@@ -51,6 +53,8 @@ export function structured(page: Page): Thing {
         '@type': isDocumentation(page) ? 'TechArticle' : 'WebPage', '@id': `${url}#page`, url, name: shownTitle(page), headline: shownTitle(page), description: page.says,
         inLanguage: 'en', isPartOf: SITE, publisher: MAKER, image: { '@type': 'ImageObject', url: `${PRODUCT.site}${previewPath(page.path)}`, ...PREVIEW },
         about: subject(page),
+        // The day its words last changed, where the record shows one: the page says the same day to whoever reads it
+        ...(changed ? { dateModified: changed } : {}),
       },
       ...(crumbs.length === 0 ? [] : [{
         '@type': 'BreadcrumbList',

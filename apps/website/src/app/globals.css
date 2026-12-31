@@ -1955,3 +1955,11 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
     display: none;
   }
 }
+
+/* When a page of the documentation last changed: said of the page, under what it says */
+.doc-changed {
+  margin: 0;
+  padding-top: var(--rc-space-5);
+  color: var(--rc-text-tertiary);
+  font-size: 0.875rem;
+}

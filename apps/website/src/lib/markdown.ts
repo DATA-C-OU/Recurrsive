@@ -55,6 +55,8 @@ function drawn(node: ReactNode): { tag: string; props: Props } | 'children' | nu
   if (type === Link) return { tag: 'a', props };
   if (typeof type !== 'string') return null;
   // What leads around the site, or does something on it, is not what the page says, and the picture for the other theme is the same picture
+  // What is said about the page (the day it last changed) stands before the twin's words, not among them
+  if (props['data-about-page'] !== undefined) return null;
   if (type === 'nav' || type === 'button' || props['aria-hidden'] === true || props['aria-hidden'] === 'true' || text(props['className']).split(' ').includes('only-dark')) return null;
   return { tag: type, props };
 }
