@@ -44,27 +44,32 @@ import { PushDeliveries } from '@/components/push-deliveries';
 import { DASH, formatBytes, formatDateTime, formatMinutes, formatDuration, plural } from '@/lib/format';
 import { providerName } from '@/lib/model-provider';
 import { PRODUCT } from '@/lib/product';
+import { sent, type Held } from '@/lib/sent';
 
 function RepositoryAccessPanel() {
   const creds = useApi(() => getGitCredentials(), []);
   const [host, setHost] = useState('github.com');
   const [username, setUsername] = useState('');
   const [token, setToken] = useState('');
+  const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
 
-  async function save(e: FormEvent) {
-    e.preventDefault();
+  async function save(held: Held) {
+    const [where, who, secret] = [held('host', setHost), held('username', setUsername), held('token', setToken)];
+    setSaving(true);
     setResult(null);
     try {
       // Accept a pasted URL (https://github.com/org/repo): only its host is used
-      const h = host.trim().replace(/^[a-z]+:\/\//i, '').split('/')[0] ?? '';
-      const saved = await setGitCredential(h, token, username.trim() || undefined);
+      const h = where.trim().replace(/^[a-z]+:\/\//i, '').split('/')[0] ?? '';
+      const saved = await setGitCredential(h, secret, who.trim() || undefined);
       setToken('');
       setUsername('');
       setResult({ ok: true, message: `Token saved for ${saved.host}. It is stored encrypted and cannot be shown again.` });
       creds.reload();
     } catch (err) {
       setResult({ ok: false, message: errorMessage(err) });
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -83,22 +88,22 @@ function RepositoryAccessPanel() {
       title="Repository access"
       description="Read-only tokens for cloning private repositories by URL, one per git host. Use a token limited to reading the repositories you analyze (for GitHub: a fine-grained token with Contents: read)."
     >
-      <form onSubmit={save} className="mb-4 grid gap-2 @3xl/page:grid-cols-4 @3xl/page:items-end" aria-label="Add a repository token">
+      <form onSubmit={(e) => sent(e, save)} className="mb-4 grid gap-2 @3xl/page:grid-cols-4 @3xl/page:items-end" aria-label="Add a repository token">
         <label className="text-xs text-muted">
           <span className="mb-1 block">Host</span>
-          <input required value={host} onChange={(e) => setHost(e.target.value)} className={inputClass} placeholder="github.com" />
+          <input name="host" required value={host} onChange={(e) => setHost(e.target.value)} className={inputClass} placeholder="github.com" />
         </label>
         <label className="text-xs text-muted">
           <span className="mb-1 block">User name (optional)</span>
-          <input value={username} onChange={(e) => setUsername(e.target.value)} className={inputClass} placeholder="x-access-token" autoComplete="off" />
+          <input name="username" value={username} onChange={(e) => setUsername(e.target.value)} className={inputClass} placeholder="x-access-token" autoComplete="off" />
         </label>
         <label className="text-xs text-muted">
           <span className="mb-1 block">Token</span>
-          <input required type="password" value={token} onChange={(e) => setToken(e.target.value)} className={inputClass} autoComplete="new-password" minLength={8} />
+          <input name="token" required type="password" value={token} onChange={(e) => setToken(e.target.value)} className={inputClass} autoComplete="new-password" minLength={8} />
         </label>
-        <button type="submit" disabled={!host.trim() || token.length < 8} className={buttonClass('primary')}>
+        <button type="submit" disabled={saving} className={buttonClass('primary')}>
           <Plus className="h-4 w-4" aria-hidden="true" />
-          Save token
+          {saving ? 'Saving…' : 'Save token'}
         </button>
       </form>
       <Feedback result={result} />

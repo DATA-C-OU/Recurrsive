@@ -78,7 +78,7 @@ describe('project settings', () => {
     auth.user = { userId: 'u1', username: 'ada', role: 'admin' };
   });
 
-  it('deletes the project only once its name is typed, then returns to all projects', async () => {
+  it('deletes the project only when the form holds its name, whatever sends it, then returns to all projects', async () => {
     let deleted = false;
     serve((url, init) => {
       if (url.startsWith(`/api/v1/projects/${PROJECT.id}`) && init?.method === 'DELETE') {
@@ -89,10 +89,18 @@ describe('project settings', () => {
     });
     renderProjectPage(<ProjectSettingsPage />, '/settings');
     const button = await screen.findByRole('button', { name: 'Delete project' });
-    expect(button).toBeDisabled();
-    fireEvent.change(screen.getByLabelText(/to confirm/), { target: { value: 'werhythm' } });
-    expect(button).toBeDisabled();
-    fireEvent.change(screen.getByLabelText(/to confirm/), { target: { value: PROJECT.slug } });
+    const field = screen.getByLabelText<HTMLInputElement>(/to confirm/);
+    // Nothing typed: the browser answers at the field
+    fireEvent.click(button);
+    expect(field.validity.valueMissing).toBe(true);
+    // Another name: the form says what it waits for, pressed or sent without its button
+    fireEvent.change(field, { target: { value: 'another-project' } });
+    fireEvent.click(button);
+    expect(await screen.findByText(`Type ${PROJECT.slug} exactly as it is written to delete this project.`)).toBeInTheDocument();
+    fireEvent.submit(screen.getByRole('form', { name: 'Delete this project' }));
+    expect(deleted).toBe(false);
+    // Its own name, put there without a word to the page
+    field.value = PROJECT.slug;
     fireEvent.click(button);
     await waitFor(() => expect(deleted).toBe(true));
     await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/'));

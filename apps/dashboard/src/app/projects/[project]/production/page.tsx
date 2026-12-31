@@ -8,7 +8,7 @@
  * measured, how the analysis uses them, and every series read.
  */
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, BellRing, CheckCircle2, RefreshCw, Trash2 } from "lucide-react";
 import { More } from "@/components/opens";
@@ -30,6 +30,7 @@ import { useAuth } from "@/lib/auth-context";
 import { hasRole } from "@/lib/navigation";
 import { formatCount, formatDateTime, plural } from "@/lib/format";
 import { useProjectHref } from '@/lib/projects-context';
+import { sent, type Held } from '@/lib/sent';
 
 const SHOWN_SERIES = 200;
 
@@ -56,12 +57,12 @@ function SourceForm({ current, onSaved, onResult }: { current: Production["sourc
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function save(e: FormEvent) {
-    e.preventDefault();
+  async function save(held: Held) {
+    const [address, secret] = [held("url", setUrl).trim(), held("token", setToken)];
     setBusy(true);
     onResult(null);
     try {
-      const saved = await setProductionSource({ url: url.trim(), ...(token ? { token } : {}) });
+      const saved = await setProductionSource({ url: address, ...(secret ? { token: secret } : {}) });
       setToken("");
       onResult(
         saved.signals?.ok
@@ -76,10 +77,11 @@ function SourceForm({ current, onSaved, onResult }: { current: Production["sourc
   }
 
   return (
-    <form onSubmit={save} aria-label="Production metrics source" className="grid gap-2 @3xl/page:grid-cols-[2fr_1fr_auto] @3xl/page:items-end">
+    <form onSubmit={(e) => sent(e, save)} aria-label="Production metrics source" className="grid gap-2 @3xl/page:grid-cols-[2fr_1fr_auto] @3xl/page:items-end">
       <label className="text-xs text-muted">
         <span className="mb-1 block">Metrics URL</span>
         <input
+          name="url"
           required
           type="url"
           value={url}
@@ -91,9 +93,9 @@ function SourceForm({ current, onSaved, onResult }: { current: Production["sourc
       </label>
       <label className="text-xs text-muted">
         <span className="mb-1 block">Token {current?.has_token ? "(empty keeps the saved one)" : "(if it asks for one; it need only read metrics)"}</span>
-        <input type="password" value={token} onChange={(e) => setToken(e.target.value)} className={inputClass} autoComplete="new-password" />
+        <input name="token" type="password" value={token} onChange={(e) => setToken(e.target.value)} className={inputClass} autoComplete="new-password" />
       </label>
-      <button type="submit" disabled={busy || url.trim().length < 8} className={buttonClass("primary")}>
+      <button type="submit" disabled={busy} className={buttonClass("primary")}>
         {busy ? "Reading…" : current ? "Save and read" : "Connect and read"}
       </button>
     </form>

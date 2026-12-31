@@ -8,13 +8,14 @@
  * of the page once it is decided.
  */
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { buttonClass } from '@/components/button-class';
 import { inputClass } from '@/components/page';
 import { undoDecisions, type Opportunity, type OpportunityStatus } from '@/lib/api';
 import { dataChanged } from '@/lib/data-changed';
 import { humanize, plural } from '@/lib/format';
 import { say } from '@/lib/said';
+import { sent, type Held } from '@/lib/sent';
 
 /** What a person sees for each move, by where it starts: going back is said as going back. */
 export function moveLabel(from: OpportunityStatus, to: OpportunityStatus): string {
@@ -65,6 +66,9 @@ export function sayDecided(status: OpportunityStatus, decided: ReadonlyArray<Pic
   else say({ text: `${DONE[status]}: ${what}.${left ? ` ${left}` : ''}`, undo: () => takeBack(decided.map((o) => o.id), then) });
 }
 
+/** The answer that says the rule was wrong here. */
+const WRONG = 'wrong';
+
 /** Why it is rejected, which says whether the rule was wrong. */
 export function RejectForm({ saving, onReject, onCancel, children }: { saving: boolean; onReject: (falsePositive: boolean, reason: string) => void; onCancel: () => void; children?: React.ReactNode }) {
   const [falsePositive, setFalsePositive] = useState<boolean | null>(null);
@@ -82,23 +86,23 @@ export function RejectForm({ saving, onReject, onCancel, children }: { saving: b
     at?.addEventListener('keydown', onKeyDown);
     return () => at?.removeEventListener('keydown', onKeyDown);
   }, []);
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    if (falsePositive !== null) onReject(falsePositive, reason);
+  function submit(held: Held) {
+    const why = held('why');
+    if (why !== '') onReject(why === WRONG, held('reason', setReason));
   }
   return (
-    <form ref={form} onSubmit={submit} className="mt-3 space-y-3 rounded-lg border border-line bg-canvas/60 p-3">
+    <form ref={form} onSubmit={(e) => sent(e, submit)} className="mt-3 space-y-3 rounded-lg border border-line bg-canvas/60 p-3">
       <fieldset className="space-y-1.5 text-sm">
         <legend className="mb-1 text-xs text-muted">Why reject it?</legend>
         <label className="flex items-start gap-2 text-ink">
-          <input type="radio" name="why" checked={falsePositive === true} onChange={() => setFalsePositive(true)} className="mt-1" />
+          <input type="radio" name="why" value={WRONG} required checked={falsePositive === true} onChange={() => setFalsePositive(true)} className="mt-1" />
           <span>
             The finding is wrong here (false positive)
             <span className="block text-xs text-muted">Lowers this rule&apos;s confidence for the project.</span>
           </span>
         </label>
         <label className="flex items-start gap-2 text-ink">
-          <input type="radio" name="why" checked={falsePositive === false} onChange={() => setFalsePositive(false)} className="mt-1" />
+          <input type="radio" name="why" value="real" required checked={falsePositive === false} onChange={() => setFalsePositive(false)} className="mt-1" />
           <span>
             It is real, but not worth doing
             <span className="block text-xs text-muted">The rule&apos;s confidence is unchanged.</span>
@@ -107,10 +111,10 @@ export function RejectForm({ saving, onReject, onCancel, children }: { saving: b
       </fieldset>
       <label className="block text-xs text-muted">
         <span className="mb-1 block">Reason (optional)</span>
-        <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={2000} placeholder="e.g. generated code; checked by hand" className={inputClass} />
+        <input name="reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={2000} placeholder="e.g. generated code; checked by hand" className={inputClass} />
       </label>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="submit" disabled={falsePositive === null || saving} className={buttonClass('danger', 'sm')}>
+        <button type="submit" disabled={saving} className={buttonClass('danger', 'sm')}>
           {saving ? 'Saving…' : 'Reject'}
         </button>
         <button type="button" onClick={onCancel} className={buttonClass('secondary', 'sm')}>

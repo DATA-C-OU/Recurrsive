@@ -8,20 +8,19 @@
  * together. An address that is refused stays in the form with the reason, for
  * whoever pasted it to correct.
  *
- * The button waits for nothing: what the field holds is read when the form is
- * sent, whoever or whatever put it there (a paste, a password manager, an
- * agent that drives the browser and sets the value without a key), and an
- * empty field is answered by the browser, at the field, in the person's own
- * language.
+ * The button waits for nothing: the form is sent as every form is
+ * (lib/sent.ts), with what its fields hold then, whoever or whatever put it
+ * there.
  */
 
-import { useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Play } from 'lucide-react';
 import { buttonClass } from '@/components/button-class';
 import { inputClass } from '@/components/page';
 import { triggerAnalyses, type AnalyzeStarted } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { plural } from '@/lib/format';
+import { sent, type Held } from '@/lib/sent';
 
 /** What the server clones, rather than a directory it reads. */
 const isGitUrl = (address: string): boolean => /^(https?|ssh|git):\/\/|^git@/i.test(address);
@@ -44,28 +43,22 @@ export function AnalyzeRepositories({ onAsked, disabled = false, children }: {
   const [branch, setBranch] = useState('');
   const [asking, setAsking] = useState(false);
   const [refused, setRefused] = useState<Array<{ address: string; why: string }>>([]);
-  const field = useRef<HTMLTextAreaElement>(null);
   const addresses = addressesIn(text);
   const [only] = addresses.length === 1 ? addresses : [];
   const off = disabled || asking;
 
-  async function ask(): Promise<void> {
-    // What the field holds now: it may have been filled without a word to this component
-    const entered = addressesIn(field.current?.value ?? text);
+  async function ask(held: Held): Promise<void> {
+    const entered = addressesIn(held('addresses', setText));
+    const on = held('branch', setBranch).trim();
     if (entered.length === 0) return;
     setAsking(true);
     setRefused([]);
-    const came = await triggerAnalyses(entered.map((address) => repositoryAt(address, entered.length === 1 ? branch.trim() : '')));
+    const came = await triggerAnalyses(entered.map((address) => repositoryAt(address, entered.length === 1 ? on : '')));
     const not = came.refused.map(({ request, why }) => ({ address: 'path' in request ? request.path : request.gitUrl, why: errorMessage(why) }));
     setRefused(not);
     setText(not.map((r) => r.address).join('\n'));
     setAsking(false);
     if (came.asked.length > 0) onAsked(came.asked, not.length);
-  }
-
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    void ask();
   }
 
   // Enter analyzes, as in any field with one button; a new line is Shift and Enter, or comes with what is pasted
@@ -77,11 +70,11 @@ export function AnalyzeRepositories({ onAsked, disabled = false, children }: {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3 text-left" aria-label="Analyze repositories">
+    <form onSubmit={(e) => sent(e, ask)} className="space-y-3 text-left" aria-label="Analyze repositories">
       <label className="block text-xs text-muted">
         <span className="mb-1 block">Repository: its git URL. For several, one per line</span>
         <textarea
-          ref={field}
+          name="addresses"
           required
           rows={Math.min(10, Math.max(1, text.split('\n').length))}
           value={text}
@@ -97,7 +90,7 @@ export function AnalyzeRepositories({ onAsked, disabled = false, children }: {
       {only && isGitUrl(only) && (
         <label className="block text-xs text-muted">
           <span className="mb-1 block">Branch (its default one when empty)</span>
-          <input value={branch} onChange={(e) => setBranch(e.target.value)} autoComplete="off" spellCheck={false} disabled={off} className={`${inputClass} max-w-xs`} />
+          <input name="branch" value={branch} onChange={(e) => setBranch(e.target.value)} autoComplete="off" spellCheck={false} disabled={off} className={`${inputClass} max-w-xs`} />
         </label>
       )}
       {refused.length > 0 && (

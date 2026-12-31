@@ -7,7 +7,7 @@
  * People, and can revoke any of them.
  */
 
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { KeyRound, Plus, Trash2 } from 'lucide-react';
 import { buttonClass } from '@/components/button-class';
 import { Section, inputClass } from '@/components/page';
@@ -19,6 +19,7 @@ import { ShownOnce } from '@/components/callout';
 import { Feedback, type Result } from '@/components/feedback';
 import { formatDateTime } from '@/lib/format';
 import { PRODUCT } from '@/lib/product';
+import { sent, type Held } from '@/lib/sent';
 
 /** Lifetimes offered for a new key; a key that never expires is a choice, not the default. */
 const LIFETIMES = [
@@ -77,13 +78,13 @@ export function YourApiKeys() {
   const [created, setCreated] = useState<{ name: string; key: string } | null>(null);
   const [result, setResult] = useState<Result | null>(null);
 
-  async function create(e: FormEvent) {
-    e.preventDefault();
+  async function create(held: Held) {
+    const called = held('name', setName).trim();
     setResult(null);
     setCreating(true);
     try {
       const expiresAt = days > 0 ? new Date(Date.now() + days * 86_400_000).toISOString() : null;
-      const r = await createApiKey(name.trim(), expiresAt);
+      const r = await createApiKey(called, expiresAt);
       setCreated({ name: r.info.name, key: r.key });
       setName('');
       keys.reload();
@@ -110,10 +111,10 @@ export function YourApiKeys() {
       title="API keys"
       description={`For CI, scripts and the CLI (${PRODUCT.setting('API_KEY')}); a coding agent needs none, see Agents. A key acts as you: never above your current role, and not at all if your account is disabled.`}
     >
-      <form onSubmit={create} className="mb-4 flex flex-wrap items-end gap-2">
+      <form onSubmit={(e) => sent(e, create)} className="mb-4 flex flex-wrap items-end gap-2" aria-label="Create an API key">
         <label className="text-xs text-muted">
           <span className="mb-1 block">Name</span>
-          <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="CI, my editor…" className={`${inputClass} w-56`} />
+          <input name="name" required maxLength={200} value={name} onChange={(e) => setName(e.target.value)} placeholder="CI, my editor…" autoComplete="off" className={`${inputClass} w-56`} />
         </label>
         <label className="text-xs text-muted">
           <span className="mb-1 block">Expires after</span>
@@ -123,7 +124,7 @@ export function YourApiKeys() {
             ))}
           </select>
         </label>
-        <button type="submit" disabled={creating || !name.trim()} className={buttonClass('primary')}>
+        <button type="submit" disabled={creating} className={buttonClass('primary')}>
           <Plus className="h-4 w-4" aria-hidden="true" />
           {creating ? 'Creating…' : 'Create key'}
         </button>
