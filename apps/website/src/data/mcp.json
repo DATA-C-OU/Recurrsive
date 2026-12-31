@@ -268,7 +268,7 @@
   },
   {
    "name": "check_gate_here",
-   "says": "Whether the analyzed project passes its gate as it stands: the verdict `recurrsive analyze --gate` exits with. An open opportunity at or above the failing threshold fails it, one at or above the warning threshold warns; the thresholds are the project's own (gate in its .recurrsive/config.json) or the defaults (fail on high, warn on medium). Lists what fails it and what warns, each with what judged it. A fix the next analysis checks clears it, or a suppression written in the repository with its reason; a decision `recurrsive opportunities` recorded in the project's directory counts here as it does for `recurrsive gate`.",
+   "says": "Whether the analyzed project passes its gate as it stands: the verdict `recurrsive analyze --gate` exits with. What the code added to an open opportunity since it was first found fails it at one severity, an open opportunity as it stands at another, and one at or above the warning threshold warns; the thresholds are the project's own (gate in its .recurrsive/config.json) or the defaults (fail on what was added at high and on anything critical, warn on medium). Lists what fails it, what it holds where it is (there when first found: it fails once the code adds to it) and what warns, each with what judged it. A fix the next analysis checks clears it, or a suppression written in the repository with its reason; a decision `recurrsive opportunities` recorded in the project's directory counts here as it does for `recurrsive gate`.",
    "where": "this machine",
    "does": "reads",
    "takes": []
@@ -356,7 +356,7 @@
   },
   {
    "name": "check_gate",
-   "says": "Read from the Recurrsive server: whether a project passes its gate as it stands. Its open opportunities, with the decisions recorded on the server, are judged by the rules in force at its latest analysis: the project's own (gate in its .recurrsive/config.json, read from the analyzed commit) or the defaults (fail on high, warn on medium). Gives the verdict, what fails it and what warns, and why. A verified fix or a recorded decision clears it.",
+   "says": "Read from the Recurrsive server: whether a project passes its gate as it stands. Its open opportunities, with the decisions recorded on the server, are judged by the rules in force at its latest analysis: the project's own (gate in its .recurrsive/config.json, read from the analyzed commit) or the defaults (fail on what the code added at high and on anything critical, warn on medium). Gives the verdict, what fails it, what it holds where it is (there when first found: it fails once the code adds to it) and what warns, and why. A verified fix or a recorded decision clears it.",
    "where": "server",
    "role": "viewer",
    "does": "reads",

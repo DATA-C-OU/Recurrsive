@@ -16,7 +16,8 @@ const HITS_SHOWN = 10;
  * verdict's sentence and the rules' sentence already name).
  */
 export function gateHitLine(hit: GateHit): string {
-  const judged = hit.stated_by === 'project' ? '' : `  (at ${gateThresholdText(hit)})`;
+  // What the code added to says its counts, whoever stated the threshold: they are why it fails
+  const judged = hit.stated_by === 'project' && hit.because !== 'added' ? '' : `  (at ${gateThresholdText(hit)})`;
   return `${hit.severity.padEnd(8)} ${hit.id.slice(0, 8)}  ${hit.title}${judged}`;
 }
 

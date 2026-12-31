@@ -10,10 +10,10 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PRODUCT, DEFAULT_GATE_RULES, GateRulesSchema, ProjectConfigSchema, type Opportunity, type Severity } from '#core';
+import { PRODUCT, DEFAULT_GATE_RULES, GateRulesSchema, ProjectConfigSchema, plural, type Opportunity, type Severity } from '#core';
 import { ANALYZER_DEFINITIONS } from '#analyzers';
-import { ruleOf } from '#opportunities';
-import { analyzeProject, coverageOf, describeGateRules, evaluateGate, fullCoverage, gateRulesOf, withFailOn } from '../index.js';
+import { placesOf, ruleOf } from '#opportunities';
+import { analyzeProject, coverageOf, describeGateRules, describeGateVerdict, evaluateGate, fullCoverage, gateRulesOf, withFailOn } from '../index.js';
 import type { AnalysisRun } from '../index.js';
 
 const FIXTURE = join(__dirname, 'fixtures', 'sample-app');
@@ -48,20 +48,23 @@ afterAll(async () => {
 });
 
 describe('the gate, with the default rules', () => {
-  it('a project that states no rules is judged by the defaults: fail on high, warn on medium', () => {
+  it('a project that states no rules is judged by the defaults: fail on anything critical and on what the code added at high, warn on medium', () => {
     expect(run.gate).toEqual({ rules: DEFAULT_GATE_RULES, source: 'default' });
-    expect(DEFAULT_GATE_RULES).toEqual({ fail_on: 'high', warn_on: 'medium', categories: {}, rules: {} });
+    expect(DEFAULT_GATE_RULES).toEqual({ fail_on: 'critical', fail_on_added: 'high', warn_on: 'medium', categories: {}, rules: {} });
   });
 
-  it('fails on the open opportunities at or above high, in rank order, and warns about the medium ones', () => {
+  it('a first analysis fails on what is critical, holds what is high where it is, and warns about the medium ones', () => {
     const verdict = evaluateGate({ opportunities: run.opportunities, coverage: run.coverage, inForce: run.gate });
     expect(verdict.verdict).toBe('fail');
-    expect(verdict.failing.map((h) => h.id)).toEqual(ids(run.opportunities, AT_OR_ABOVE.high));
+    expect(verdict.failing.map((h) => h.id)).toEqual(ids(run.opportunities, ['critical']));
+    // Everything a first analysis finds was there: nothing of it was added, so what is high does not fail
+    expect(verdict.held.map((h) => h.id)).toEqual(ids(run.opportunities, ['high']));
     expect(verdict.warnings.map((h) => h.id)).toEqual(ids(run.opportunities, ['medium']));
-    expect(verdict.failing.length).toBeGreaterThan(2);
+    expect(verdict.failing.length).toBeGreaterThan(0);
+    expect(verdict.held.length).toBeGreaterThan(1);
     expect(verdict.warnings.length).toBeGreaterThan(2);
     expect(verdict.open).toBe(run.opportunities.length);
-    expect(verdict.reasons).toEqual([`${verdict.failing.length} open opportunities fail the gate (at or above "high").`]);
+    expect(verdict.reasons).toEqual([`${plural(verdict.failing.length, 'open opportunity fails', 'open opportunities fail')} the gate (at or above "critical").`]);
     expect(verdict.notes).toHaveLength(1);
     expect(verdict.notes[0]).toContain('The gate did not assess');
     // Each hit says what judged it
@@ -69,8 +72,39 @@ describe('the gate, with the default rules', () => {
     const opportunity = run.opportunities.find((o) => o.id === first.id)!;
     expect(first).toEqual({
       id: opportunity.id, title: opportunity.title, severity: opportunity.severity, category: opportunity.category,
-      rule: ruleOf(opportunity), threshold: 'high', stated_by: 'project',
+      rule: ruleOf(opportunity), threshold: 'critical', stated_by: 'project', because: 'open',
     });
+    expect(verdict.held[0]).toMatchObject({ threshold: 'high', stated_by: 'project', because: 'open' });
+  });
+
+  it('fails on what the code added to what was there, at the severity of the places it added', () => {
+    const decided = run.opportunities.map((o): Opportunity => (o.severity === 'critical' ? { ...o, status: 'rejected' } : o));
+    const high = decided.find((o) => o.severity === 'high' && o.locations.length > 0)!;
+    const [place] = high.locations;
+    const were = placesOf(high);
+    const baseline = { critical: were[0]!, high: were[1]!, medium: were[2]!, low: were[3]!, info: were[4]! };
+    const withMore = (added: Opportunity['locations'][number]): Opportunity[] => decided.map((o) => (o.id === high.id ? { ...o, baseline, locations: [...o.locations, added] } : o));
+    // All of it was there: the gate passes, and says what it holds
+    const there = evaluateGate({ opportunities: decided.map((o) => (o.id === high.id ? { ...o, baseline } : o)), coverage: run.coverage });
+    expect(there.verdict).toBe('pass');
+    expect(describeGateVerdict(there)).toBe(`The gate passes: ${there.held.length} open opportunities (at or above "high") were there when first found, and the code has added to none. ${there.warnings.length} warnings.`);
+    // One place more, as severe as the opportunity: the code added to it
+    const more = evaluateGate({ opportunities: withMore({ ...place!, severity: 'high' }), coverage: run.coverage });
+    expect(more.verdict).toBe('fail');
+    expect(more.failing).toEqual([expect.objectContaining({ id: high.id, threshold: 'high', because: 'added', places: { now: were[1]! + 1, were: were[1]!, in: [] } })]);
+    // Where what was added is, when the analyses that saw it said so
+    const where = evaluateGate({ opportunities: withMore({ ...place!, severity: 'high' }).map((o) => (o.id === high.id ? { ...o, added_in: ['src/new.ts'] } : o)), coverage: run.coverage });
+    expect(where.failing[0]!.places).toEqual({ now: were[1]! + 1, were: were[1]!, in: ['src/new.ts'] });
+    expect(more.reasons).toEqual(['The code added to 1 open opportunity since it was first found (at or above "high").']);
+    expect(more.held.map((h) => h.id)).not.toContain(high.id);
+    // One place more of low severity: added, and below what fails
+    const low = evaluateGate({ opportunities: withMore({ ...place!, severity: 'low' }), coverage: run.coverage });
+    expect(low.verdict).toBe('pass');
+    expect(low.held.map((h) => h.id)).toContain(high.id);
+    // A project that holds itself to all it holds says so with one threshold, and what was there fails too
+    const all = evaluateGate({ opportunities: decided, coverage: run.coverage, inForce: withFailOn(run.gate, 'high') });
+    expect(all.failing.map((h) => h.id)).toEqual(ids(decided.filter((o) => o.status !== 'rejected'), ['high']));
+    expect(all.held).toEqual([]);
   });
 
   it('is cleared by decisions and verified fixes, and by nothing else: it reads open opportunities', () => {
@@ -90,7 +124,7 @@ describe('the gate, with the default rules', () => {
 
   it('passes a project with nothing open, and says nothing', () => {
     expect(evaluateGate({ opportunities: [], coverage: fullCoverage() })).toEqual({
-      verdict: 'pass', failing: [], warnings: [], reasons: [], notes: [], open: 0, in_force: { rules: DEFAULT_GATE_RULES, source: 'default' },
+      verdict: 'pass', failing: [], held: [], warnings: [], reasons: [], notes: [], open: 0, in_force: { rules: DEFAULT_GATE_RULES, source: 'default' },
     });
   });
 
@@ -121,23 +155,29 @@ describe('the gate, with the default rules', () => {
     expect(evaluateGate({ opportunities: run.opportunities, coverage: incomplete }).reasons).toHaveLength(2);
   });
 
-  it('--fail-on replaces the project threshold for one run', () => {
+  it('--fail-on is the one threshold of a run, for what was there and for what was added', () => {
     const critical = withFailOn(run.gate, 'critical');
-    expect(critical).toEqual({ rules: { ...DEFAULT_GATE_RULES, fail_on: 'critical' }, source: 'run' });
+    expect(critical).toEqual({ rules: { ...DEFAULT_GATE_RULES, fail_on: 'critical', fail_on_added: 'critical' }, source: 'run' });
     const verdict = evaluateGate({ opportunities: run.opportunities, coverage: run.coverage, inForce: critical });
     expect(verdict.failing.map((h) => h.id)).toEqual(ids(run.opportunities, ['critical']));
     expect(verdict.failing.every((h) => h.threshold === 'critical')).toBe(true);
     // Below the failing threshold, the warning one still applies
     expect(verdict.warnings.map((h) => h.id)).toEqual(ids(run.opportunities, ['high', 'medium']));
+    expect(verdict.held).toEqual([]);
+    // At "high" it is the gate that holds a project to all it holds, in rank order
+    const high = evaluateGate({ opportunities: run.opportunities, coverage: run.coverage, inForce: withFailOn(run.gate, 'high') });
+    expect(high.failing.map((h) => h.id)).toEqual(ids(run.opportunities, AT_OR_ABOVE.high));
+    expect(high.reasons).toEqual([`${high.failing.length} open opportunities fail the gate (at or above "high").`]);
   });
 
   it('says in one sentence what the rules in force do', () => {
-    expect(describeGateRules(run.gate)).toBe('Fails on an open opportunity at "high" or above, warns at "medium" or above (the default rules).');
-    expect(describeGateRules(withFailOn(run.gate, 'low'))).toBe('Fails on an open opportunity at "low" or above, warns at "medium" or above (this run\'s threshold).');
+    expect(describeGateRules(run.gate)).toBe('Fails on what the code added to an open opportunity at "high" or above, and on any open opportunity at "critical" or above; warns at "medium" or above (the default rules).');
+    expect(describeGateRules(withFailOn(run.gate, 'low'))).toBe('Fails on an open opportunity at "low" or above; warns at "medium" or above (this run\'s threshold).');
+    expect(describeGateRules({ rules: GateRulesSchema.parse({ fail_on: 'none', fail_on_added: 'medium' }), source: 'repository' })).toBe('Fails on what the code added to an open opportunity at "medium" or above; warns at "medium" or above (the rules in the repository).');
     expect(describeGateRules({
       rules: GateRulesSchema.parse({ fail_on: 'critical', warn_on: 'none', categories: { security: { fail_on: 'medium' } }, rules: { 'security.sql-injection': { fail_on: 'low' } } }),
       source: 'repository', file: `${PRODUCT.folder}/config.json`,
-    })).toBe(`Fails on an open opportunity at "critical" or above, warns at nothing; security, security.sql-injection have their own thresholds (the rules in ${PRODUCT.folder}/config.json).`);
+    })).toBe(`Fails on an open opportunity at "critical" or above; warns at nothing; security, security.sql-injection have their own thresholds (the rules in ${PRODUCT.folder}/config.json).`);
   });
 });
 
@@ -151,7 +191,8 @@ describe('the gate, with the project\'s own rules', () => {
       rules: { [ruleOf(spared)]: { fail_on: 'none' } },
     };
     const own = await analysedWith(`${PRODUCT.folder}/config.json`, JSON.stringify({ version: '1', project: { name: 'sample' }, gate: rules }));
-    expect(own.gate).toEqual({ rules, source: 'repository', file: `${PRODUCT.folder}/config.json` });
+    // A stated `fail_on` is the project's one threshold, for what the code added too
+    expect(own.gate).toEqual({ rules: { ...rules, fail_on_added: 'critical' }, source: 'repository', file: `${PRODUCT.folder}/config.json` });
     // The same findings: the rules judge, they do not change what is found
     expect(own.opportunities.map((o) => o.id)).toEqual(run.opportunities.map((o) => o.id));
 
@@ -178,7 +219,7 @@ describe('the gate, with the project\'s own rules', () => {
 
   it('reads YAML as it reads JSON', async () => {
     const own = await analysedWith(`${PRODUCT.folder}/config.yaml`, 'version: "1"\nproject:\n  name: sample\ngate:\n  fail_on: none\n  warn_on: critical\n');
-    expect(own.gate).toEqual({ rules: { fail_on: 'none', warn_on: 'critical', categories: {}, rules: {} }, source: 'repository', file: `${PRODUCT.folder}/config.yaml` });
+    expect(own.gate).toEqual({ rules: { fail_on: 'none', fail_on_added: 'none', warn_on: 'critical', categories: {}, rules: {} }, source: 'repository', file: `${PRODUCT.folder}/config.yaml` });
     const verdict = evaluateGate({ opportunities: own.opportunities, coverage: own.coverage, inForce: own.gate });
     // Nothing fails a gate that fails on nothing
     expect(verdict).toMatchObject({ verdict: 'pass', failing: [] });
@@ -187,7 +228,7 @@ describe('the gate, with the project\'s own rules', () => {
 
   it('a file may state its gate rules and nothing else', async () => {
     const own = await analysedWith(`${PRODUCT.folder}/config.json`, JSON.stringify({ gate: { fail_on: 'critical' } }));
-    expect(own.gate).toEqual({ rules: { ...DEFAULT_GATE_RULES, fail_on: 'critical' }, source: 'repository', file: `${PRODUCT.folder}/config.json` });
+    expect(own.gate).toEqual({ rules: { ...DEFAULT_GATE_RULES, fail_on: 'critical', fail_on_added: 'critical' }, source: 'repository', file: `${PRODUCT.folder}/config.json` });
     expect(own.facts.name).toBe(run.facts.name);
   });
 

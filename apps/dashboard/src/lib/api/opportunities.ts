@@ -188,6 +188,8 @@ export interface OpportunityCase {
   locations: PlaceWithCode[];
   /** What it rests on besides the places: the commits a rule counted. */
   evidence: Evidence[];
+  /** Among what the code added to the opportunity since it was first found: such cases come first. */
+  added?: true;
 }
 
 /** One change that settles several findings of an opportunity, or that one command makes. */

@@ -15,7 +15,7 @@ import { describeGateRules, describeGateVerdict } from '#engine';
 import { stepIsFor } from '#opportunities';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 import {
-  BRIEF_ATTRIBUTION, closedLine, debateLine, detailedLine, effortLine, EXPLANATION_ATTRIBUTION, gateThresholdText, healthLine, impactLines,
+  BRIEF_ATTRIBUTION, closedLine, debateLine, detailedLine, effortLine, EXPLANATION_ATTRIBUTION, GATE_HELD_SAYS, gateThresholdText, healthLine, impactLines,
   LOCATIONS_SHOWN, priorityLine, problemStatements, projectLine, verdictWords,
 } from './wording.js';
 import type { ReportSection } from './sections.js';
@@ -69,12 +69,14 @@ function gate(report: AnalysisReport): string {
   const g = report.gate;
   const rows = [
     ...g.failing.map((h) => ['fails', esc(h.title), esc(h.severity), esc(gateThresholdText(h))]),
+    ...g.held.map((h) => ['held', esc(h.title), esc(h.severity), esc(gateThresholdText(h))]),
     ...g.warnings.map((h) => ['warns', esc(h.title), esc(h.severity), esc(gateThresholdText(h))]),
   ];
   return `<h2>Gate</h2>
 <p><span class="label">${esc(describeGateVerdict(g))}</span> ${esc(describeGateRules(g.in_force))}</p>
 ${g.notes.map((n) => `<p class="muted">${esc(n)}</p>`).join('\n')}
-${rows.length > 0 ? table(['Verdict', 'Opportunity', 'Severity', 'Judged at'], rows) : ''}`;
+${rows.length > 0 ? table(['Verdict', 'Opportunity', 'Severity', 'Judged at'], rows) : ''}
+${g.held.length > 0 ? `<p class="muted">${esc(GATE_HELD_SAYS)}</p>` : ''}`;
 }
 
 function findings(report: AnalysisReport): string {

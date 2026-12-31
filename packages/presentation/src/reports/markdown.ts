@@ -13,7 +13,7 @@ import { describeGateRules, describeGateVerdict } from '#engine';
 import { caseLines, stepLines } from '../cases.js';
 import type { AnalysisReport, ReportOpportunity } from './model.js';
 import {
-  BRIEF_ATTRIBUTION, closedLine, debateLine, detailedLine, effortLine, EXPLANATION_ATTRIBUTION, gateThresholdText, healthLine, impactLines,
+  BRIEF_ATTRIBUTION, closedLine, debateLine, detailedLine, effortLine, EXPLANATION_ATTRIBUTION, GATE_HELD_SAYS, gateThresholdText, healthLine, impactLines,
   labelledStatements, LOCATIONS_SHOWN, priorityLine, projectLine, readingLine,
 } from './wording.js';
 import type { ReportSection } from './sections.js';
@@ -39,11 +39,13 @@ function gate(report: AnalysisReport): string[] {
   const g = report.gate;
   const lines = ['## Gate', '', `**${describeGateVerdict(g)}** ${describeGateRules(g.in_force)}`, ''];
   for (const note of g.notes) lines.push(note, '');
-  if (g.failing.length + g.warnings.length > 0) {
+  if (g.failing.length + g.held.length + g.warnings.length > 0) {
     lines.push('| Verdict | Opportunity | Severity | Judged at |', '|---|---|---|---|');
     for (const h of g.failing) lines.push(`| fails | ${cell(h.title)} | ${h.severity} | ${gateThresholdText(h)} |`);
+    for (const h of g.held) lines.push(`| held | ${cell(h.title)} | ${h.severity} | ${gateThresholdText(h)} |`);
     for (const h of g.warnings) lines.push(`| warns | ${cell(h.title)} | ${h.severity} | ${gateThresholdText(h)} |`);
     lines.push('');
+    if (g.held.length > 0) lines.push(GATE_HELD_SAYS, '');
   }
   return lines;
 }

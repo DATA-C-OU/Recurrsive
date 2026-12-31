@@ -6,8 +6,8 @@
   "debatable": 41
  },
  "made": {
-  "on": "2026-12-27",
-  "by": "00be8c62fb",
+  "on": "2026-12-31",
+  "by": "32e61b17bd",
   "cores": 4
  },
  "example": {
@@ -18,7 +18,7 @@
    "repository": "https://github.com/OWASP/NodeGoat",
    "commit": "c5cb68a7084e4ae7dcc60e6a98768720a81841e8"
   },
-  "analyzed_at": "2026-12-27T04:21:41.995Z",
+  "analyzed_at": "2026-12-31T17:54:37.673Z",
   "findings": 8,
   "rules": 55,
   "left_out": [
@@ -29,9 +29,9 @@
   ],
   "gate": {
    "verdict": "fail",
-   "says": "3 open opportunities fail the gate (at or above \"high\")."
+   "says": "2 open opportunities fail the gate (at or above \"critical\")."
   },
-  "next": "── Do This Next ──────────────────────────────────────\n\n  ⬤ Dynamic code evaluation (3)  ffc71c2a\n\n  3 dynamic evaluations in app/routes/contributions.js. Request data is in all of them.\n     app/routes/contributions.js:32–34\n         29  \n         30          /*jslint evil: true */\n         31          // Insecure use of eval() to parse inputs\n     ▌   32          const preTax = eval(req.body.preTax);\n     ▌   33          const afterTax = eval(req.body.afterTax);\n     ▌   34          const roth = eval(req.body.roth);\n         35  \n         36          /*\n         37          //Fix for A1 -1 SSJS Injection attacks - uses alternate method to eval\n\n  Why first: The gate fails at \"high\" or above. Rank 1 of 5: severity 120 (3 locations) × confidence 90% ÷ 7 hours of effort = 15.43.\n  What to do: Decide: accept it, or reject it with the reason.\n     recurrsive opportunities --accept ffc71c2a\n     recurrsive opportunities --reject ffc71c2a --reason \"<why>\"",
+  "next": "── Do This Next ──────────────────────────────────────\n\n  ⬤ Dynamic code evaluation (3)  ffc71c2a\n\n  3 dynamic evaluations in app/routes/contributions.js. Request data is in all of them.\n     app/routes/contributions.js:32–34\n         29  \n         30          /*jslint evil: true */\n         31          // Insecure use of eval() to parse inputs\n     ▌   32          const preTax = eval(req.body.preTax);\n     ▌   33          const afterTax = eval(req.body.afterTax);\n     ▌   34          const roth = eval(req.body.roth);\n         35  \n         36          /*\n         37          //Fix for A1 -1 SSJS Injection attacks - uses alternate method to eval\n\n  Why first: The gate fails at \"critical\" or above. Rank 1 of 5: severity 120 (3 locations) × confidence 90% ÷ 7 hours of effort = 15.43.\n  What to do: Decide: accept it, or reject it with the reason.\n     recurrsive opportunities --accept ffc71c2a\n     recurrsive opportunities --reject ffc71c2a --reason \"<why>\"",
   "opportunities": [
    {
     "id": "ffc71c2a-30bc-5538-aaeb-001970f639fb",
@@ -1813,7 +1813,7 @@
    "commit": "c5cb68a708",
    "files": 111,
    "lines": 1837,
-   "seconds": 2,
+   "seconds": 1.7,
    "findings": 8,
    "opportunities": 5,
    "holds": [
@@ -1851,7 +1851,7 @@
    "repository": "https://github.com/Contrast-Security-OSS/go-test-bench",
    "commit": "9244570082",
    "files": 162,
-   "lines": 3064,
+   "lines": 2858,
    "seconds": 1.4,
    "findings": 9,
    "opportunities": 8,
@@ -2005,13 +2005,13 @@
    "commit": "2ce4a9b3f6",
    "files": 1500,
    "lines": 71304,
-   "seconds": 9,
+   "seconds": 7.6,
    "findings": 122,
    "opportunities": 29,
    "holds": [
     {
      "title": "Packages imported but not declared (12 in 5 files)",
-     "severity": "high",
+     "severity": "medium",
      "findings": 1
     },
     {
@@ -2038,11 +2038,6 @@
      "title": "Same route registered twice (9)",
      "severity": "medium",
      "findings": 3
-    },
-    {
-     "title": "API description out of sync with the code (278 in 10 files)",
-     "severity": "medium",
-     "findings": 1
     },
     {
      "title": "Work that holds the server's thread (5 in 2 files)",
@@ -2145,6 +2140,11 @@
      "findings": 1
     },
     {
+     "title": "API description out of sync with the code",
+     "severity": "low",
+     "findings": 1
+    },
+    {
      "title": "Code only one person changes",
      "severity": "low",
      "findings": 1
@@ -2161,17 +2161,17 @@
    "what": "this product, by itself",
    "language": "TypeScript",
    "repository": "https://github.com/DATA-C-OU/Recurrsive",
-   "commit": "00be8c62fb",
-   "files": 1310,
-   "lines": 104591,
-   "seconds": 17.7,
-   "findings": 4,
+   "commit": "32e61b17bd",
+   "files": 1375,
+   "lines": 106766,
+   "seconds": 12.4,
+   "findings": 3,
    "opportunities": 2,
    "holds": [
     {
-     "title": "Files that keep needing fixes (3 in 3 files)",
+     "title": "Files that keep needing fixes (2 in 2 files)",
      "severity": "medium",
-     "findings": 3
+     "findings": 2
     },
     {
      "title": "Same dependency at different versions across packages (3 in 3 files)",

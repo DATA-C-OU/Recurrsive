@@ -41,11 +41,11 @@
     ],
     [
      "--gate",
-     "Exit with code 2 when the gate fails: an open opportunity at or above the project's threshold (gate in the config; \"high\" by default), or an analyzer that failed"
+     "Exit with code 2 when the gate fails: what the code added to an open opportunity at \"high\" or above, any open opportunity at \"critical\" (gate in the config states other thresholds), or an analyzer that failed"
     ],
     [
      "--fail-on <severity>",
-     "As --gate, with this severity as the failing threshold for this run"
+     "As --gate, with this severity as the one failing threshold for this run: for what was there and for what the code added"
     ],
     [
      "--no-graph",
@@ -249,7 +249,7 @@
    "options": [
     [
      "--fail-on <severity>",
-     "Judge with this severity as the failing threshold, over the project's"
+     "Judge with this severity as the one failing threshold, for what was there and what the code added, over the project's"
     ],
     [
      "--json",

@@ -548,6 +548,24 @@ export const OpportunitySchema = z.object({
    * built before this was recorded.
    */
   found_in: z.record(z.string(), z.string()).optional(),
+  /**
+   * What was there: how many of its places, at each severity or above, the
+   * code has not added since it was first found. All of them at a project's
+   * first analysis, and whenever nothing shows that the code added one (a rule
+   * or a version that sees more, an advisory published on a package the
+   * project already had, a history that moved); fewer once some are fixed,
+   * and never more by a change to the code. The gate fails on what the
+   * places exceed it by. Absent on one kept before this was recorded: all it
+   * has was there.
+   */
+  baseline: z.record(SeveritySchema, z.number().int().nonnegative()).optional(),
+  /**
+   * Where what the code added is: the files that held more of its places
+   * than they had, in the analyses that saw the code add to it. Kept while
+   * it has more places than were there, so that what fails a gate is shown
+   * where it is, and not at the first of hundreds of places that were there.
+   */
+  added_in: z.array(z.string()).optional(),
   /** Human- or agent-authored reason for acceptance/rejection. */
   decision_reason: z.string().optional(),
   /**

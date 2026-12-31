@@ -19,7 +19,7 @@ export { extractTypeScript } from './extract/typescript.js';
 export { packageNameOf } from './extract/frameworks.js';
 export { extractPython } from './extract/python.js';
 export { scanSecrets } from './extract/secrets.js';
-export { analyzeProject, InMemoryGraph, reconcileScopeOf, suppressedCounts } from './pipeline.js';
+export { analyzeProject, InMemoryGraph, ranInFull, reconcileScopeOf, suppressedCounts } from './pipeline.js';
 export type { AnalyzeOptions, AnalysisRun, PipelineStage } from './pipeline.js';
 export { factsToGraph, entityId } from './graph.js';
 export type { GraphData } from './graph.js';

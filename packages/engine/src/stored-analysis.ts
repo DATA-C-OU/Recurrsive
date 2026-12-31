@@ -20,6 +20,8 @@ export interface StoredAnalysis {
   suppressedByRule: Record<string, number>;
   /** The engine that made it (its `engineVersion`); undefined when it was kept before that was recorded. */
   engineVersion: string | undefined;
+  /** The rules it ran on all they read; undefined when it was kept before that was recorded. */
+  ranInFull: string[] | undefined;
 }
 
 /**
@@ -62,8 +64,12 @@ export async function readStoredAnalysis(outputDir: string): Promise<StoredAnaly
   } catch {
     return null;
   }
-  const summary = await readJson(join(outputDir, 'analysis.json')) as { suppressions?: { applied?: Array<{ rule_id: string }> }; engine_version?: string } | null;
+  const summary = await readJson(join(outputDir, 'analysis.json')) as { suppressions?: { applied?: Array<{ rule_id: string }> }; engine_version?: string; ran_in_full?: unknown } | null;
   const suppressedByRule: Record<string, number> = {};
   for (const applied of summary?.suppressions?.applied ?? []) suppressedByRule[applied.rule_id] = (suppressedByRule[applied.rule_id] ?? 0) + 1;
-  return { opportunities: manager.list(), suppressedByRule, engineVersion: summary?.engine_version };
+  const ran = summary?.ran_in_full;
+  return {
+    opportunities: manager.list(), suppressedByRule, engineVersion: summary?.engine_version,
+    ranInFull: Array.isArray(ran) ? ran.filter((rule): rule is string => typeof rule === 'string') : undefined,
+  };
 }

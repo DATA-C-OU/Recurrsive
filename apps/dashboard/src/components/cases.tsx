@@ -136,7 +136,10 @@ export function Cases({ cases, count, note, readings, all = false, beneath }: {
   const readingOf = (place: PlaceWithCode) => byPlace.get(`${place.file}:${place.start_line ?? ''}`);
   const body = (c: OpportunityCase) => (
     <>
-      <p className="break-words text-sm text-ink"><Inline text={c.statement} /></p>
+      <p className="break-words text-sm text-ink">
+        {c.added && <Tag tone="warning" className="mr-2" title="The code added this since the opportunity was first found: what was there does not fail the gate, this does.">Added</Tag>}
+        <Inline text={c.statement} />
+      </p>
       <Places places={c.locations} readingOf={readingOf} all={all} />
       {c.evidence.map((ev) => (
         <div key={ev.id} className="text-sm text-muted">

@@ -134,6 +134,8 @@ export {
   GateLevelsSchema,
   GateRulesSchema,
   DEFAULT_GATE_RULES,
+  placesAtOrAbove,
+  levelAdded,
   type GateThreshold,
   type GateLevels,
   type GateRules,

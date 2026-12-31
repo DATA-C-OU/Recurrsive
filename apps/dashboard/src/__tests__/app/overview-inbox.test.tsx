@@ -24,9 +24,9 @@ const item = (id: string, title: string, overrides: Partial<InboxItem> = {}): In
 
 const section = (key: InboxSection['key'], title: string, items: InboxItem[]): InboxSection => ({ key, title, says: `About ${title}.`, items });
 
-const RULES = 'Fails on an open opportunity at "high" or above, warns at "medium" or above (the default rules).';
+const RULES = 'Fails on what the code added to an open opportunity at "high" or above, and on any open opportunity at "critical" or above; warns at "medium" or above (the default rules).';
 const GATE: Gate = {
-  verdict: 'fail', failing: [], warnings: [], reasons: [], notes: [], open: 3, in_force: { source: 'default' },
+  verdict: 'fail', failing: [], held: [], warnings: [], reasons: [], notes: [], open: 3, in_force: { source: 'default' },
   summary: 'The gate fails: 1 open opportunity fails the gate.', rules_summary: RULES, analyzed_at: '2026-12-08T07:00:30.000Z',
 };
 
@@ -196,9 +196,10 @@ describe('Overview: the gate', () => {
 
   it('the rules it is judged by are a row the verdict opens: what they say, what they warn about and where they come from', async () => {
     const note = 'The gate\'s rules name "security.no-such-rule", which is no rule of this analysis: it gates nothing.';
-    const warnings = [1, 2].map((n) => ({ id: `w${n}`, title: `W${n}`, severity: 'medium' as const, category: 'security', rule: `r${n}`, threshold: 'medium' as const, stated_by: 'project' as const }));
+    const warnings = [1, 2].map((n) => ({ id: `w${n}`, title: `W${n}`, severity: 'medium' as const, category: 'security', rule: `r${n}`, threshold: 'medium' as const, stated_by: 'project' as const, because: 'open' as const }));
+    const held = [1, 2, 3].map((n) => ({ ...warnings[0]!, id: `h${n}`, title: `H${n}`, severity: 'high' as const, threshold: 'high' as const }));
     serve(makeInbox([section('fails_gate', 'Fails the gate', [item(SQL, 'SQL built from request input')])]), {
-      gate: { ...GATE, notes: [note], warnings, failing: warnings.slice(0, 1) },
+      gate: { ...GATE, notes: [note], warnings, held, failing: warnings.slice(0, 1) },
     });
     renderProjectPage(<OverviewPage />);
     const rules = await screen.findByTestId('gate-rules') as HTMLDetailsElement;
@@ -206,6 +207,8 @@ describe('Overview: the gate', () => {
     window.location.hash = '#gate';
     await waitFor(() => expect(rules.open).toBe(true));
     expect(rules).toHaveTextContent(`${GATE.summary} ${RULES}`);
+    // What is as severe and was there is said, with what that means: a failing gate is not all there is, and a pass is not nothing to do
+    expect(rules).toHaveTextContent('3 more opportunities as severe were there when first found. What was there does not fail the gate: the project is held to adding no more of it, and each fails once the code adds to it.');
     expect(rules).toHaveTextContent('2 opportunities warn without failing it.');
     expect(rules).toHaveTextContent(note);
     expect(rules).toHaveTextContent(/A verified fix or a recorded decision clears it\. These are the default rules/);

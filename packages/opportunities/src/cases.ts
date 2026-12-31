@@ -25,6 +25,8 @@ export interface OpportunityCase {
   locations: PlaceWithCode[];
   /** What it rests on besides the places: the commits a rule counted, a measurement. */
   evidence: Evidence[];
+  /** Among what the code added to the opportunity: it has a place in a file that holds more of it than it did. */
+  added?: true;
 }
 
 /** One change that settles several findings of an opportunity, or that one command makes. */
@@ -98,14 +100,22 @@ export function stepIsFor({ about, finding_count: its, run, severity }: Opportun
   return `For ${its === of ? `${of === 2 ? 'both' : `all ${counted(of)}`} findings` : `${counted(its)} of the ${plural(of, 'finding')}`}, up to ${severity}${names}.`;
 }
 
-/** An opportunity's cases in the analysis that made these findings. */
-export function casesOf(opportunity: Pick<Opportunity, 'tags' | 'reasoning'>, findings: readonly Finding[], source: CodeSource, { cases: most = 100, withCode = 100 }: CasesSize = {}): OpportunityCases {
-  const group = findingsOfRule(findings, ruleOf(opportunity));
+/**
+ * An opportunity's cases in the analysis that made these findings. What the
+ * code added to it comes first, among those as severe: it is what a gate
+ * fails on and what its author can still undo, and it would otherwise stand
+ * behind everything that was there.
+ */
+export function casesOf(opportunity: Pick<Opportunity, 'tags' | 'reasoning' | 'added_in'>, findings: readonly Finding[], source: CodeSource, { cases: most = 100, withCode = 100 }: CasesSize = {}): OpportunityCases {
+  const addedIn = new Set(opportunity.added_in ?? []);
+  const isAdded = (f: Finding): boolean => f.locations.some((l) => addedIn.has(l.file));
+  const found = findingsOfRule(findings, ruleOf(opportunity));
+  const group = addedIn.size > 0 ? [...found.filter(isAdded), ...found.filter((f) => !isAdded(f))] : found;
   let room = withCode;
   const cases = group.slice(0, most).map((f): OpportunityCase => {
     const one = caseOf(f, source, room);
     room = Math.max(0, room - one.locations.length);
-    return one;
+    return isAdded(f) ? { ...one, added: true } : one;
   });
   return { steps: stepsOf(group), cases, case_count: group.length, code_note: whyNoCode(cases.flatMap((c) => c.locations), source.kept, withCode) };
 }

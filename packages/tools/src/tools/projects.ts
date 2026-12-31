@@ -132,8 +132,8 @@ export function registerProjectTools(box: Toolbox): void {
     ofProject('viewer'),
     `Read from the ${PRODUCT.name} server: whether a project passes its gate as it stands. ` +
     'Its open opportunities, with the decisions recorded on the server, are judged by the rules in force at its latest analysis: ' +
-    `the project's own (gate in its ${PRODUCT.folder}/config.json, read from the analyzed commit) or the defaults (fail on high, warn on medium). ` +
-    'Gives the verdict, what fails it and what warns, and why. A verified fix or a recorded decision clears it.',
+    `the project's own (gate in its ${PRODUCT.folder}/config.json, read from the analyzed commit) or the defaults (fail on what the code added at high and on anything critical, warn on medium). ` +
+    'Gives the verdict, what fails it, what it holds where it is (there when first found: it fails once the code adds to it) and what warns, and why. A verified fix or a recorded decision clears it.',
     {},
     async () => {
       try {

@@ -185,10 +185,14 @@ export function debateSummary(d: { debated: number; reused: number; upheld: numb
   return `Debate: ${parts.join('; ')}.${d.error ? ` First failure: ${d.error}` : ''}`;
 }
 
-/** What judged a gate hit: `"high", the project's threshold`. */
-export function gateThresholdText(hit: Pick<GateHit, 'threshold' | 'stated_by' | 'category' | 'rule'>): string {
+/** What judged a gate hit: `"high", the project's threshold`; of one the code added to, with how many places it has and had. */
+export function gateThresholdText(hit: Pick<GateHit, 'threshold' | 'stated_by' | 'category' | 'rule' | 'because' | 'places'>): string {
   const by = hit.stated_by === 'rule' ? `the threshold of ${hit.rule ?? 'its rule'}`
     : hit.stated_by === 'category' ? `the threshold of ${hit.category}`
       : "the project's threshold";
-  return `"${hit.threshold}", ${by}`;
+  const added = hit.because === 'added' && hit.places ? ` for what the code added: ${plural(hit.places.now, 'place')} where ${hit.places.were === 1 ? '1 was' : `${hit.places.were} were`} there` : '';
+  return `"${hit.threshold}", ${by}${added}`;
 }
+
+/** What the gate says of what it holds where it is, in a line under its lists. */
+export const GATE_HELD_SAYS = 'Held: it was there when it was first found, and fails the gate once the code adds to it.';

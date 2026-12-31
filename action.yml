@@ -11,9 +11,11 @@ inputs:
     default: '.'
   gate:
     description: >-
-      "true" fails the step when the gate fails. Without base, the repository's gate: an open opportunity at or above its
-      failing threshold (gate in .recurrsive/config.json; "high" by default), or an analyzer that failed. With base, the
-      change's: a finding the change introduces at or above that threshold, so what was there before does not stop it.
+      "true" fails the step when the gate fails. Without base, the repository's gate as a fresh checkout can judge it: an
+      open opportunity at or above its failing threshold (gate in .recurrsive/config.json; "critical" by default, since
+      nothing there can be said to have been added), or an analyzer that failed. With base, the change's: a finding the
+      change introduces at or above the threshold of what is added ("high" by default), so what was there before does
+      not stop it.
     default: 'false'
   base:
     description: >-
@@ -22,7 +24,7 @@ inputs:
       and gate judges the change. The checkout needs the base's history (actions/checkout with fetch-depth: 0).
     default: ''
   fail-on:
-    description: As gate, with this severity (critical, high, medium, low or info) as the failing threshold. Empty leaves the threshold to the repository.
+    description: As gate, with this severity (critical, high, medium, low or info) as the one failing threshold, for what was there and for what is added. Empty leaves the thresholds to the repository.
     default: ''
   sarif:
     description: Where to write the SARIF 2.1.0 report (upload it with github/codeql-action/upload-sarif).

@@ -57,7 +57,10 @@ describe('ProjectConfigSchema', () => {
       version: '1', analyzers: { enabled: ['*'], disabled: [] }, output: { format: 'markdown', directory: PRODUCT.folder, code: true },
     });
     // Its gate rules alone, say: the thresholds it leaves out are the defaults
-    expect(ProjectConfigSchema.parse({ gate: { fail_on: 'critical' } }).gate).toEqual({ fail_on: 'critical', warn_on: 'medium', categories: {}, rules: {} });
+    expect(ProjectConfigSchema.parse({ gate: { fail_on: 'critical' } }).gate).toEqual({ fail_on: 'critical', fail_on_added: 'critical', warn_on: 'medium', categories: {}, rules: {} });
+    // A project that states no threshold is held to anything critical, and to what the code added at high
+    expect(ProjectConfigSchema.parse({ gate: {} }).gate).toEqual({ fail_on: 'critical', fail_on_added: 'high', warn_on: 'medium', categories: {}, rules: {} });
+    expect(ProjectConfigSchema.parse({ gate: { fail_on_added: 'medium' } }).gate).toMatchObject({ fail_on: 'critical', fail_on_added: 'medium' });
   });
 
   it('the lookup of known vulnerabilities is asked for, never assumed, and a misspelled key is refused', () => {

@@ -293,8 +293,17 @@ in rank order. Commands that need the server (`projects`, `webhooks`, `audit`, â
 One answer to "may this be said to pass?", the same from the CLI's exit code,
 the API (`GET /api/v1/gate`), MCP (`check_gate`, `check_gate_here`) and each
 project's Overview.
-It reads the **open** opportunities: one at `high` or above fails it, one at
-`medium` warns, and an analysis in which an analyzer failed cannot pass. A rule whose
+It reads the **open** opportunities and asks two things of each. What the code
+**added** to it since it was first found fails the gate at `high` or above; the
+opportunity as it stands, whenever it came, fails it at `critical` and warns at
+`medium`. So a codebase that was there before anybody looked is not failed for
+all it holds: its first analysis says what is critical, holds the rest where it
+is, and from then on the project is held to adding no more of it. What was
+added is known where one analysis follows another: on a server, and in a
+directory `recurrsive analyze` has written to before. A fresh checkout (a CI
+job) has no analysis before it: there `recurrsive change` judges what a pull
+request adds, and `--fail-on high` holds the repository to all it holds.
+An analysis in which an analyzer failed cannot pass. A rule whose
 required evidence is unavailable is not treated as clean: it is left unassessed
 and named in the gate's notes. So only two things clear an open opportunity:
 a fix the next analysis checks (fix it and analyze again: nothing has to be
@@ -312,7 +321,8 @@ does not know is an error, never ignored:
 ```json
 {
   "gate": {
-    "fail_on": "high",
+    "fail_on": "critical",
+    "fail_on_added": "high",
     "warn_on": "medium",
     "categories": { "security": { "fail_on": "medium" } },
     "rules": { "docs.missing-readme": { "fail_on": "none", "warn_on": "none" } }
@@ -320,8 +330,10 @@ does not know is an error, never ignored:
 }
 ```
 
-That is `.recurrsive/config.json` (or `.yaml`); `--fail-on <severity>` replaces
-the project's threshold for one run.
+That is `.recurrsive/config.json` (or `.yaml`), with the defaults said out. A
+`fail_on` stated alone is the one threshold for everything, added or not:
+`"fail_on": "high"` holds a project to all it holds, and `--fail-on <severity>`
+does that for one run.
 
 ### GitHub Action
 

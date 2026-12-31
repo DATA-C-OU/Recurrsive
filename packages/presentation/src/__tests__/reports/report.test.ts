@@ -5,7 +5,7 @@
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import { resolve } from 'node:path';
-import { PRODUCT, GateRulesSchema, inCode, inlinePieces, OpportunitySchema, placeName, renderExcerpt, rulePage, type Opportunity } from '#core';
+import { PRODUCT, GateRulesSchema, inCode, inlinePieces, OpportunitySchema, placeName, plural, renderExcerpt, rulePage, type Opportunity } from '#core';
 import { analyzeProject, COVERAGE_NOT_RECORDED, describeGateRules, describeGateVerdict, evaluateGate, scoreFindings, type AnalysisRun } from '#engine';
 import { rankingOf } from '#opportunities';
 import { buildReport, generateReport, type ReportInput } from '../../reports/index.js';
@@ -296,20 +296,29 @@ describe('the report of an analysis', () => {
     const md = generateReport(input(run, { gate: run.gate }), 'markdown');
     expect(md).toContain(`## Gate\n\n**${sentence}** ${rules}`);
     const first = expected.failing[0]!;
-    expect(md).toContain(`| fails | ${first.title} | ${first.severity} | "high", the project's threshold |`);
+    expect(md).toContain(`| fails | ${first.title} | ${first.severity} | "critical", the project's threshold |`);
+    // What is high in a first analysis was there: held where it is, and said so under the table
+    expect(md).toContain(`| held | ${expected.held[0]!.title} | high | "high", the project's threshold |`);
+    expect(md).toContain('Held: it was there when it was first found, and fails the gate once the code adds to it.');
     expect(md).toContain(`| warns | ${expected.warnings[0]!.title} |`);
     const page = generateReport(input(run, { gate: run.gate }), 'html');
     expect(page).toContain(`<h2>Gate</h2>\n<p><span class="label">${html(sentence)}</span> ${html(rules)}</p>`);
     expect(page).toContain(`<td>fails</td><td>${html(first.title)}</td>`);
+    expect(page).toContain(`<td>held</td><td>${html(expected.held[0]!.title)}</td>`);
+    // What the code added to says how many places it has and had
+    const grown = run.opportunities.map((o): Opportunity => (o.id === expected.held[0]!.id ? { ...o, baseline: { critical: 0, high: 0, medium: 0, low: 0, info: 0 } } : o));
+    const places = run.opportunities.find((o) => o.id === expected.held[0]!.id)!.locations.filter((l) => (l.severity ?? 'high') === 'high').length;
+    expect(generateReport(input(run, { opportunities: grown, gate: run.gate }), 'markdown'))
+      .toContain(`| fails | ${expected.held[0]!.title} | high | "high", the project's threshold for what the code added: ${plural(places, 'place')} where 0 were there |`);
     expect((JSON.parse(generateReport(input(run, { gate: run.gate }), 'json')) as { gate: unknown }).gate).toEqual(expected);
 
-    // The gate reads open opportunities: with every failing one decided, it passes, and only says its warnings
+    // The gate reads open opportunities: with every failing one decided, it passes, and says what it holds and its warnings
     const failing = new Set(expected.failing.map((h) => h.id));
     const decided = run.opportunities.map((o): Opportunity => (failing.has(o.id) ? { ...o, status: 'rejected' } : o));
     const cleared = buildReport(input(run, { opportunities: decided, gate: run.gate }));
     expect(cleared.gate).toMatchObject({ verdict: 'pass', failing: [], reasons: [] });
     expect(generateReport(input(run, { opportunities: decided, gate: run.gate }), 'markdown'))
-      .toContain(`**The gate passes, with ${cleared.gate.warnings.length} warnings.**`);
+      .toContain(`**The gate passes: ${cleared.gate.held.length} open opportunities (at or above "high") were there when first found, and the code has added to none. ${cleared.gate.warnings.length} warnings.**`);
 
     // A project's own rules judge it, and the report says where they are from
     const own = { rules: GateRulesSchema.parse({ fail_on: 'none', warn_on: 'none', categories: { security: { fail_on: 'critical' } } }), source: 'repository' as const, file: `${PRODUCT.folder}/config.json` };

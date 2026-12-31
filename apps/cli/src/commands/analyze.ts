@@ -35,7 +35,7 @@ import type { Finding, ProjectBrief, Severity } from '#core';
 import { PRODUCT, durationSaid, effortSaid, SeveritySchema, plural, counted } from '#core';
 import {
   analyzeProject, describeCoverage, describeGateRules, describeGateVerdict, describeUnreadable, evaluateGate, healthIndex, healthOfWeight, productionEstimators,
-  readProductionMetrics, readStoredAnalysis, reconcileScopeOf, scoreFindings, sizeFactor, SEVERITY_WEIGHT, userFactCacheFile, withFailOn,
+  ranInFull, readProductionMetrics, readStoredAnalysis, reconcileScopeOf, scoreFindings, sizeFactor, SEVERITY_WEIGHT, userFactCacheFile, withFailOn,
   writeStoredCode,
 } from '#engine';
 import { notAskedLines } from '../output/not-asked.js';
@@ -68,8 +68,8 @@ export function registerAnalyzeCommand(program: Command): void {
     .option('--format <format>', `Report format: ${REPORT_FORMATS.join(', ')} (default: output.format in the config, else markdown)`)
     .option('--analyzers <list>', 'Comma-separated analyzer IDs to run (default: analyzers.enabled minus analyzers.disabled in the config, else all)')
     .option('--output <path>', 'Report file path (default: <output dir>/reports/analysis-report.<ext>)')
-    .option('--gate', 'Exit with code 2 when the gate fails: an open opportunity at or above the project\'s threshold (gate in the config; "high" by default), or an analyzer that failed')
-    .option('--fail-on <severity>', 'As --gate, with this severity as the failing threshold for this run')
+    .option('--gate', 'Exit with code 2 when the gate fails: what the code added to an open opportunity at "high" or above, any open opportunity at "critical" (gate in the config states other thresholds), or an analyzer that failed')
+    .option('--fail-on <severity>', 'As --gate, with this severity as the one failing threshold for this run: for what was there and for what the code added')
     .option('--no-graph', 'Do not persist the knowledge graph')
     .option('--metrics-url <url>', `Read the deployment's Prometheus metrics first (token from ${PRODUCT.setting('METRICS_TOKEN')})`)
     .option('--vulnerabilities', 'Ask an advisory database (osv.dev) which installed package versions have known vulnerabilities. It sends the names and versions in your lockfiles, never those under a scope your .npmrc keeps on another registry (vulnerabilities.lookup in the config asks in every run)')
@@ -195,7 +195,7 @@ async function analyze(request: Request, opts: AnalyzeFlags, previous: Previous,
     refuse(err instanceof Error ? err.message : String(err));
   }
   // Only rules that ran were checked, and a location suppressed in the repository is not a fix
-  const { scope } = reconcileScopeOf(run, previous.suppressedByRule, previous.engineVersion);
+  const { scope } = reconcileScopeOf(run, previous.suppressedByRule, previous.engineVersion, previous.ranInFull);
   const judged = judgeRun(previous.opportunities, run.opportunities, run.startedAt, scope);
   const { stats } = run.facts;
   spinner.succeed(`Analyzed ${bold(plural(stats.files, 'file'))} (${stats.sourceFiles} source, ${stats.testFiles} test) in ${durationSaid(run.durationMs)}`);
@@ -279,6 +279,7 @@ function summaryOf({ run, open, reasoned, production }: Result, explained: boole
   const { facts, findings } = run;
   return {
     engine_version: run.engineVersion,
+    ran_in_full: ranInFull(run),
     project: facts.name,
     commit: facts.commit,
     analyzed_at: run.startedAt,
@@ -379,7 +380,7 @@ function printProduction(production: ProductionSignals | null): void {
 /** The verdict of the gate, in its color, with the rules that judged. */
 function printGate(gate: Gate, run: Run): void {
   const said = describeGateVerdict(gate);
-  const colored = gate.verdict !== 'pass' ? red(said) : gate.warnings.length > 0 ? yellow(said) : green(said);
+  const colored = gate.verdict !== 'pass' ? red(said) : gate.warnings.length + gate.held.length > 0 ? yellow(said) : green(said);
   console.log(`  ${bold('Gate:')}           ${colored}`);
   console.log(dim(`                  ${describeGateRules(run.gate)}`));
   for (const note of gate.notes) warning(note);
@@ -478,7 +479,7 @@ function printBrief(brief: ProjectBrief, opportunities: readonly Opportunity[]):
 }
 
 /** The previous run: its opportunities (with their decisions and the model's readings), its findings, its brief and its suppressed locations per rule, when there is one. */
-async function readPrevious(outputDir: string): Promise<{ opportunities: Opportunity[]; findings: Finding[] | null; brief: ProjectBrief | null; suppressedByRule: Record<string, number>; engineVersion: string | undefined }> {
+async function readPrevious(outputDir: string): Promise<{ opportunities: Opportunity[]; findings: Finding[] | null; brief: ProjectBrief | null; suppressedByRule: Record<string, number>; engineVersion: string | undefined; ranInFull: string[] | undefined }> {
   const read = async (file: string): Promise<unknown> => {
     try {
       return JSON.parse(await readFile(join(outputDir, file), 'utf-8'));
@@ -492,7 +493,7 @@ async function readPrevious(outputDir: string): Promise<{ opportunities: Opportu
   const findings = await read('findings.json');
   return {
     opportunities: stored?.opportunities ?? [], findings: Array.isArray(findings) ? (findings as Finding[]) : null, brief: summary?.brief ?? null,
-    suppressedByRule: stored?.suppressedByRule ?? {}, engineVersion: stored?.engineVersion,
+    suppressedByRule: stored?.suppressedByRule ?? {}, engineVersion: stored?.engineVersion, ranInFull: stored?.ranInFull,
   };
 }
 

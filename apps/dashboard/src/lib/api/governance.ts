@@ -19,6 +19,10 @@ export interface GateHit {
   threshold: string;
   /** Where that threshold is stated: the project's rules, its category's or its rule's. */
   stated_by: 'project' | 'category' | 'rule';
+  /** What reached it: the places the code added to what was there when it was first found, or the opportunity as it stands. */
+  because?: 'added' | 'open';
+  /** Of `added`: how many places it has at the threshold's severity or above, how many of them were there, and the files that hold what was added. */
+  places?: { now: number; were: number; in: string[] };
 }
 
 /** Whether the project passes its gate as it stands (`GET /api/v1/gate`). */
@@ -26,6 +30,11 @@ export interface Gate {
   verdict: 'pass' | 'fail';
   /** Open opportunities that fail it, in rank order. */
   failing: GateHit[];
+  /**
+   * Open opportunities it would fail on had the code added them: all they have was there when they were first found.
+   * Absent from a server a version behind, which is deployed on its own.
+   */
+  held?: GateHit[];
   warnings: GateHit[];
   /** Why it does not pass; empty when it does. */
   reasons: string[];

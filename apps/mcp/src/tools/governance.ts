@@ -51,9 +51,9 @@ export function registerGovernanceTools(box: Toolbox): void {
     'check_gate_here',
     onThisMachine(),
     `Whether the analyzed project passes its gate as it stands: the verdict \`${PRODUCT.command} analyze --gate\` exits with. ` +
-    'An open opportunity at or above the failing threshold fails it, one at or above the warning threshold warns; ' +
-    `the thresholds are the project's own (gate in its ${PRODUCT.folder}/config.json) or the defaults (fail on high, warn on medium). ` +
-    'Lists what fails it and what warns, each with what judged it. A fix the next analysis checks clears it, or a suppression written in the repository with its reason; ' +
+    'What the code added to an open opportunity since it was first found fails it at one severity, an open opportunity as it stands at another, and one at or above the warning threshold warns; ' +
+    `the thresholds are the project's own (gate in its ${PRODUCT.folder}/config.json) or the defaults (fail on what was added at high and on anything critical, warn on medium). ` +
+    'Lists what fails it, what it holds where it is (there when first found: it fails once the code adds to it) and what warns, each with what judged it. A fix the next analysis checks clears it, or a suppression written in the repository with its reason; ' +
     `a decision \`${PRODUCT.command} opportunities\` recorded in the project's directory counts here as it does for \`${PRODUCT.command} gate\`.`,
     {},
     fromAnalysis(() => {

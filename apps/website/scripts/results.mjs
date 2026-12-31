@@ -22,6 +22,7 @@ import { tmpdir, cpus } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ANALYZER_DEFINITIONS } from '../../../packages/analyzers/dist/index.js';
+import { describeGateVerdict } from '../../../packages/engine/dist/index.js';
 import { placeShown } from '../../../packages/core/dist/index.js';
 import { codeLanguageOf } from '../../dashboard/src/lib/code-language.ts';
 import { highlightLines } from '../../dashboard/src/lib/highlight.ts';
@@ -139,8 +140,10 @@ try {
   const example = {
     project: EXAMPLE, analyzed_at: report.analyzed_at, findings: report.findings.total, rules: report.coverage.rules.run,
     left_out: [...report.coverage.not_run, ...report.coverage.not_asked].map(({ rule_id, reason }) => ({ rule: rule_id, reason })),
-    gate: { verdict: report.gate.verdict, says: report.gate.reasons[0] },
-    next: next.slice(next.indexOf('── Do This Next'), next.indexOf('── Fails the gate')).trimEnd(),
+    // The sentence every surface says, after its first words: why it fails, or what it holds where it is when it passes
+    gate: { verdict: report.gate.verdict, says: describeGateVerdict(report.gate).replace(/^The gate (fails|passes)[:,.] ?/, '') },
+    // The one thing to do next: up to the first section under it, whichever that is
+    next: next.slice(next.indexOf('── Do This Next'), next.indexOf('\n── ', next.indexOf('── Do This Next') + 1)).trimEnd(),
     opportunities, fixed: fixed(dir),
   };
   // What reviewers said of findings on code the rules had never run on: the last audit, as its labels were given

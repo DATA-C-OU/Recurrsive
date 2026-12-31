@@ -57,8 +57,10 @@ describe('the gate, from the command line', () => {
     expect(exitCode).toBe(0);
     const expected = evaluateGate({ opportunities: await stored(), coverage: fullCoverage() });
     expect(expected.verdict).toBe('fail');
-    expect(output).toContain(`Gate:           The gate fails: ${expected.failing.length} open opportunities fail the gate (at or above "high").`);
-    expect(output).toContain('Fails on an open opportunity at "high" or above, warns at "medium" or above (the default rules).');
+    // A first analysis: what is critical fails, and what is high was there
+    expect(output).toContain(`Gate:           The gate fails: ${expected.failing.length} open opportunities fail the gate (at or above "critical").`);
+    expect(output).toContain('Fails on what the code added to an open opportunity at "high" or above, and on any open opportunity at "critical" or above; warns at "medium" or above (the default rules).');
+    expect(expected.held.length).toBeGreaterThan(1);
   });
 
   it('analyze --gate exits 2 on a failing gate, naming what fails it and what clears it', async () => {
@@ -84,6 +86,8 @@ describe('the gate, from the command line', () => {
     const text = await run(dir, 'gate');
     expect(text.exitCode).toBe(2);
     expect(text.output).toContain(`Judging the ${expected.open} open of the ${(await stored()).length} opportunities`);
+    expect(text.output).toContain(`Held (${expected.held.length}): each was there when it was first found, and fails the gate once the code adds to it.`);
+    for (const hit of expected.held) expect(text.output).toContain(`${hit.id.slice(0, 8)}  ${hit.title}`);
     expect(text.output).toContain(`Warnings (${expected.warnings.length}):`);
     const json = await run(dir, 'gate', '--json');
     expect(json.exitCode).toBe(2);
@@ -98,14 +102,41 @@ describe('the gate, from the command line', () => {
     }
     const cleared = await run(dir, 'gate');
     expect(cleared.exitCode).toBe(0);
-    expect(cleared.output).toMatch(/The gate passes, with \d+ warnings\./);
+    const PASSES = /The gate passes: \d+ open opportunities \(at or above "high"\) were there when first found, and the code has added to none\. \d+ warnings\./;
+    expect(cleared.output).toMatch(PASSES);
     // The same code analyzed again: what was decided stays decided
     const again = await run(dir, 'analyze', dir, '--gate');
     expect(again.exitCode, again.output.slice(-400)).toBe(0);
-    expect(again.output).toMatch(/Gate: {11}The gate passes, with \d+ warnings\./);
-    // The one report says it too
+    expect(again.output).toMatch(new RegExp(`Gate: {11}${PASSES.source}`));
+    // The one report says it too, with what is held in its table
     const report = (await run(dir, 'report', '--format', 'markdown')).output;
-    expect(report).toMatch(/## Gate\n\n\*\*The gate passes, with \d+ warnings\.\*\*/);
+    expect(report).toMatch(new RegExp(`## Gate\\n\\n\\*\\*${PASSES.source}\\*\\*`));
+    expect(report).toContain('| held | ');
+    expect(report).toContain('Held: it was there when it was first found, and fails the gate once the code adds to it.');
+  });
+
+  it('holds the directory to adding no more: what the code adds since the analysis before fails the gate, and taking it out clears it', async () => {
+    const held = (await verdictOf()).held;
+    await cp(join(dir, 'src/server.ts'), join(dir, 'src/server-copy.ts'));
+    const more = await run(dir, 'analyze', dir, '--gate');
+    expect(more.exitCode, more.output.slice(-600)).toBe(2);
+    expect(more.output).toMatch(/Gate: The code added to \d+ open opportunit(y|ies) since (it was|they were) first found \(at or above "high"\)\./);
+    const verdict = await verdictOf();
+    expect(verdict.failing.length).toBeGreaterThan(0);
+    for (const hit of verdict.failing) {
+      expect(hit).toMatchObject({ because: 'added', threshold: 'high' });
+      expect(more.output).toContain(`${hit.id.slice(0, 8)}  ${hit.title}  (at "high", the project's threshold for what the code added: ${hit.places!.now} places where ${hit.places!.were === 1 ? '1 was' : `${hit.places!.were} were`} there)`);
+      // And where: in the file that was written, not in the hundreds of places that were there
+      expect(hit.places!.in).toEqual(['src/server-copy.ts']);
+    }
+    const next = (await run(dir, 'next')).output;
+    expect(next).toContain('Added since this was first found:');
+    expect(next).toMatch(/Why first: The code added to it, in src\/server-copy\.ts: \d+ places? at "high" or above/);
+    expect(next).toContain('What to do: Fix what the code added, then analyze again: the gate clears, and what was there stays held where it is. Or decide on all of it: accept it, or reject it with the reason.');
+    await rm(join(dir, 'src/server-copy.ts'));
+    const less = await run(dir, 'analyze', dir, '--gate');
+    expect(less.exitCode, less.output.slice(-600)).toBe(0);
+    expect((await verdictOf()).held.map((h) => h.id)).toEqual(held.map((h) => h.id));
   });
 
   it('a project\'s own rules, kept in its configuration, judge it wherever it is run', async () => {
@@ -113,7 +144,7 @@ describe('the gate, from the command line', () => {
     const config = { version: '1', project: { name: 'sample-app' }, gate: { fail_on: 'none', warn_on: 'none', categories: { accessibility: { fail_on: 'medium' } } } };
     await writeFile(join(dir, PRODUCT.folder, 'config.json'), JSON.stringify(config));
     const verdict = await verdictOf();
-    expect(verdict.in_force).toEqual({ rules: { ...config.gate, rules: {} }, source: 'repository', file: `${PRODUCT.folder}/config.json` });
+    expect(verdict.in_force).toEqual({ rules: { ...config.gate, fail_on_added: 'none', rules: {} }, source: 'repository', file: `${PRODUCT.folder}/config.json` });
     expect(verdict.verdict).toBe('fail');
     expect(verdict.failing.length).toBeGreaterThan(0);
     expect(verdict.failing.every((h) => h.category === 'accessibility' && h.stated_by === 'category')).toBe(true);

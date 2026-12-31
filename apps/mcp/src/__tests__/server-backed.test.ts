@@ -338,8 +338,8 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     const direct = await (await fetch(`${apiUrl}/api/v1/gate`, { headers: adminAuth })).json() as { data: unknown };
     expect(gate).toEqual(direct.data);
     expect(gate.verdict).toBe('fail');
-    expect(gate.summary).toMatch(/^The gate fails: \d+ open opportunit(y fails|ies fail) the gate \(at or above "high"\)\.$/);
-    expect(gate.rules_summary).toBe('Fails on an open opportunity at "high" or above, warns at "medium" or above (the default rules).');
+    expect(gate.summary).toMatch(/^The gate fails: \d+ open opportunit(y fails|ies fail) the gate \(at or above "critical"\)\.$/);
+    expect(gate.rules_summary).toBe('Fails on what the code added to an open opportunity at "high" or above, and on any open opportunity at "critical" or above; warns at "medium" or above (the default rules).');
     expect(gate.failing.length).toBeGreaterThan(0);
   });
 

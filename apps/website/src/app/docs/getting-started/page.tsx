@@ -28,7 +28,8 @@ jobs:
 
 const GATE_CONFIG = `{
   "gate": {
-    "fail_on": "high",
+    "fail_on": "critical",
+    "fail_on_added": "high",
     "warn_on": "medium",
     "categories": { "security": { "fail_on": "medium" } },
     "rules": { "docs.missing-readme": { "fail_on": "none", "warn_on": "none" } }
@@ -93,8 +94,13 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
         <Code label="GitHub Actions workflow">{CI_WORKFLOW}</Code>
         <p>
           <code>gate: true</code> fails the job when the repository&apos;s gate fails (the CLI&apos;s <code>analyze --gate</code>, exit
-          code 2). The gate reads the open opportunities: one at <code>high</code> or above fails it, one at <code>medium</code> warns,
-          and an analysis in which an analyzer failed cannot pass. A fix the next analysis checks clears it, and so does a suppression
+          code 2). The gate reads the open opportunities and asks two things of each: what the code added to it since it was first
+          found fails the gate at <code>high</code> or above, and the opportunity as it stands, whenever it came, fails it at{' '}
+          <code>critical</code> and warns at <code>medium</code>. So a codebase that was there before anybody looked is not failed for
+          all it holds, and is held to adding no more of it. What was added is known where one analysis follows another: on a server,
+          and in a directory <code>{PRODUCT.command} analyze</code> has written to before. A CI job starts from a fresh checkout, with no
+          analysis before it: there <code>base</code> (below) judges what a pull request adds, and <code>fail-on: high</code> holds the
+          repository to all it holds. An analysis in which an analyzer failed cannot pass. A fix the next analysis checks clears it, and so does a suppression
           written in the repository with its reason (a <code>{PRODUCT.ignoreMarker}</code> comment, or a line of{' '}
           <code>{PRODUCT.ignoreFile}</code>). A decision recorded with <code>{PRODUCT.command} opportunities --reject</code> stays in the checkout
           it was made in, so CI does not have it; a decision made on a server is everyone&apos;s. <code>{PRODUCT.command} gate</code> gives the verdict for the latest analysis, and the dashboard&apos;s Overview,
@@ -109,8 +115,9 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
         </p>
         <p>
           A repository states its own thresholds under <code>gate</code> in its configuration, committed with the code. The most
-          specific statement wins: a rule&apos;s, then its category&apos;s, then the project&apos;s. <code>fail-on: critical</code> on the
-          action (<code>--fail-on</code> on the CLI) replaces the project&apos;s threshold for one run.
+          specific statement wins: a rule&apos;s, then its category&apos;s, then the project&apos;s. The file below says
+          the defaults out. A <code>fail_on</code> stated alone is the one threshold for everything, added or not, and{' '}
+          <code>fail-on</code> on the action (<code>--fail-on</code> on the CLI) is that for one run.
         </p>
         <Code label={`${PRODUCT.folder}/config.json`}>{GATE_CONFIG}</Code>
       </Section>

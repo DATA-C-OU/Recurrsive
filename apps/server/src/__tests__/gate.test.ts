@@ -101,9 +101,12 @@ describe('GET /api/v1/gate', () => {
     expect(verdict).toMatchObject(expected);
     expect(verdict.verdict).toBe('fail');
     expect(verdict.in_force).toEqual({ rules: DEFAULT_GATE_RULES, source: 'default' });
-    expect(verdict.summary).toBe(`The gate fails: ${verdict.failing.length} open opportunities fail the gate (at or above "high").`);
-    expect(verdict.rules_summary).toBe('Fails on an open opportunity at "high" or above, warns at "medium" or above (the default rules).');
-    expect(verdict.failing.map((h) => h.id)).toEqual(all.filter((o) => o.severity === 'critical' || o.severity === 'high').map((o) => o.id));
+    expect(verdict.summary).toBe(`The gate fails: ${verdict.failing.length} open opportunities fail the gate (at or above "critical").`);
+    expect(verdict.rules_summary).toBe('Fails on what the code added to an open opportunity at "high" or above, and on any open opportunity at "critical" or above; warns at "medium" or above (the default rules).');
+    expect(verdict.failing.map((h) => h.id)).toEqual(all.filter((o) => o.severity === 'critical').map((o) => o.id));
+    // A first analysis: what is high was there, and is held where it is
+    expect(verdict.held.map((h) => h.id)).toEqual(all.filter((o) => o.severity === 'high').map((o) => o.id));
+    expect(verdict.held.length).toBeGreaterThan(1);
     // Anyone who may read the project may read its verdict
     expect((await get(`/api/v1/gate?project=${projectId}`, viewer)).json().data.verdict).toBe('fail');
   });
@@ -128,10 +131,45 @@ describe('GET /api/v1/gate', () => {
     expect(after).toMatchObject({ verdict: 'pass', failing: [], reasons: [] });
     expect(after.open).toBe(before.open - before.failing.length);
     expect(after.warnings).toEqual(before.warnings);
-    expect(after.summary).toBe(`The gate passes, with ${after.warnings.length} warnings.`);
+    expect(after.held).toEqual(before.held);
+    expect(after.summary).toBe(`The gate passes: ${after.held.length} open opportunities (at or above "high") were there when first found, and the code has added to none. ${after.warnings.length} warnings.`);
     // The next analysis of the same code keeps the decisions, and the gate stays clear
     await analyze();
     expect((await gate()).verdict).toBe('pass');
+  });
+
+  it('holds the project to adding no more of what was there: what the code adds fails it, and taking that out clears it', async () => {
+    const held = (await gate()).held;
+    // A second copy of a file holds again what the first one held
+    await cp(join(dir, 'src/server.ts'), join(dir, 'src/server-copy.ts'));
+    await analyze();
+    const verdict = await gate();
+    expect(verdict.verdict).toBe('fail');
+    const added = verdict.failing.filter((h) => h.because === 'added');
+    expect(added.length).toBeGreaterThan(0);
+    expect(verdict.failing).toEqual(added);
+    for (const hit of added) {
+      expect(hit.threshold).toBe('high');
+      expect(hit.places!.now, hit.title).toBeGreaterThan(hit.places!.were);
+    }
+    // What it added to is no longer merely held; the rest still is
+    expect(verdict.held.length).toBeLessThan(held.length + added.length);
+    expect(verdict.summary).toMatch(/^The gate fails: The code added to \d+ open opportunit(y|ies) since (it was|they were) first found \(at or above "high"\)\.$/);
+    const said = (await get(`/api/v1/inbox?project=${projectId}`)).json().data.sections[0] as { key: string; items: Array<{ id: string; why: string }> };
+    expect(said.key).toBe('fails_gate');
+    expect(said.items.find((i) => i.id === added[0]!.id)!.why).toMatch(/^The code added to it, in src\/server-copy\.ts: \d+ places? at "high" or above(, and none| where \d+ (was|were) there) when it was first found\. The gate fails on what is added at "high" or above\. /);
+    // Where it is: the file that was written. Its case comes first, and is told from what was there
+    for (const hit of added) expect(hit.places!.in).toEqual(['src/server-copy.ts']);
+    const shown = (await get(`/api/v1/opportunities/${added[0]!.id}?project=${projectId}`)).json().data as { cases: Array<{ added?: true; locations: Array<{ file: string }> }> };
+    expect(shown.cases[0]).toMatchObject({ added: true });
+    expect(shown.cases[0]!.locations.some((l) => l.file === 'src/server-copy.ts')).toBe(true);
+    expect(shown.cases.filter((c) => c.added).length).toBeLessThan(shown.cases.length);
+    // Taken out again, the project holds what it held, and passes
+    await rm(join(dir, 'src/server-copy.ts'));
+    await analyze();
+    const after = await gate();
+    expect(after.verdict).toBe('pass');
+    expect(after.held.map((h) => h.id)).toEqual(held.map((h) => h.id));
   });
 
   it('reads the project\'s own rules from the analyzed repository', async () => {
@@ -141,12 +179,13 @@ describe('GET /api/v1/gate', () => {
     expect((await gate()).in_force.source).toBe('default');
     await analyze();
     const verdict = await gate();
-    expect(verdict.in_force).toEqual({ rules, source: 'repository', file: `${PRODUCT.folder}/config.json` });
+    // Its `fail_on` alone is its one threshold, for what the code adds too
+    expect(verdict.in_force).toEqual({ rules: { ...rules, fail_on_added: rules.fail_on }, source: 'repository', file: `${PRODUCT.folder}/config.json` });
     expect(verdict.verdict).toBe('fail');
     expect(verdict.failing.length).toBeGreaterThan(0);
     expect(verdict.failing.every((h) => h.category === 'accessibility' && h.threshold === 'medium' && h.stated_by === 'category')).toBe(true);
     expect(verdict.warnings).toEqual([]);
-    expect(verdict.rules_summary).toBe(`Fails on an open opportunity at nothing, warns at nothing; accessibility has its own thresholds (the rules in ${PRODUCT.folder}/config.json).`);
+    expect(verdict.rules_summary).toBe(`Fails on an open opportunity at nothing; warns at nothing; accessibility has its own thresholds (the rules in ${PRODUCT.folder}/config.json).`);
   });
 
   it('keeps the rules across a restart', async () => {
