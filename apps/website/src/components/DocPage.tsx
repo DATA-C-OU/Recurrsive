@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { AboutPage } from '@/components/AboutPage';
+import { changedOn } from '@/lib/changed';
 import { contentsOf } from '@/lib/markdown';
 import { amongst, DOC_GROUPS, DOCS, markdownPath, pageAt, partAddress, type ListedPage, type Page } from '@/lib/pages';
+import { dated } from '@/lib/results';
 
 /** The documentation's pages by part, the one being read marked; so is the one that lists it, for a page that is listed on another. */
 function DocNav({ current }: { current: Page }) {
@@ -36,6 +38,7 @@ const READING = '.doc-contents ul{scroll-target-group:auto}.doc-contents a:targe
  */
 export function DocPage({ page, intro, children }: { page: Page; intro: ReactNode; children: ReactNode }) {
   const contents = contentsOf(children);
+  const changed = changedOn(page.path);
   const beside = amongst(page);
   const at = beside.findIndex((p) => p.path === page.path);
   const before = beside[at - 1];
@@ -61,6 +64,7 @@ export function DocPage({ page, intro, children }: { page: Page; intro: ReactNod
           <nav aria-label="This page for an assistant"><a href={markdownPath(page.path)}>This page as Markdown, for an assistant</a></nav>
         </header>
         <div className="doc-body">{children}</div>
+        {changed && <p className="doc-changed" data-about-page>Last changed <time dateTime={changed}>{dated(changed)}</time></p>}
         <nav className="doc-around" aria-label="Before and after this page">
           {before && <Link href={before.path}><span>Before</span>{before.title}</Link>}
           {after && <Link href={after.path} className="doc-after"><span>Next</span>{after.title}</Link>}

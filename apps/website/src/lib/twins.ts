@@ -8,6 +8,7 @@
 import { createElement, type ReactNode } from 'react';
 import { passagesOf, toMarkdown } from './markdown';
 import type { Entry } from './search';
+import { changedOn } from './changed';
 import { DOC_GROUPS, DOCS, listedOn, markdownPath, nameInFull, PAGES, WRITTEN, type Page, type PagePath } from './pages';
 import { AlternativePage } from '@/components/AlternativePage';
 import { RulePage } from '@/components/RulePage';
@@ -57,13 +58,23 @@ export function drawnPage(page: Page): ReactNode {
   return 'tool' in page ? createElement(AlternativePage, { page }) : createElement(PAGE[page.path]);
 }
 
+/**
+ * A page as Markdown: what is said of it first, with the day it last changed
+ * when one is given, then what it says. The day is a line of its own before
+ * the words, so the record's hash is of the twin without that line
+ * (`scripts/changed.mjs`): the day never changes what it is the day of.
+ */
+function written(page: Page, changed?: string): string {
+  const { path, says } = page;
+  const quoted = (words: string): string => JSON.stringify(words);
+  const about = [`title: ${quoted(nameInFull(page))}`, `description: ${quoted(says)}`, `url: ${PRODUCT.site}${path === '/' ? '' : path}`, ...(changed ? [`changed: ${changed}`] : [])];
+  return `---\n${about.join('\n')}\n---\n\n${toMarkdown(drawnPage(page))}`;
+}
+
 /** What a page says, as Markdown; none where the site has no such page. */
 export function twin(address: string): string | undefined {
   const page = PAGES.find((p) => p.path === address);
-  if (page === undefined) return undefined;
-  const { path, says } = page;
-  const quoted = (words: string): string => JSON.stringify(words);
-  return `---\ntitle: ${quoted(nameInFull(page))}\ndescription: ${quoted(says)}\nurl: ${PRODUCT.site}${path === '/' ? '' : path}\n---\n\n${toMarkdown(drawnPage(page))}`;
+  return page === undefined ? undefined : written(page, changedOn(page.path));
 }
 
 const listed = (pages: readonly Page[]): string => pages.map((p) => `- [${nameInFull(p)}](${PRODUCT.site}${markdownPath(p.path)}): ${p.says}`).join('\n');

@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import sitemap from '@/app/sitemap';
 import { PRODUCT } from '@/lib/product';
+import { changedOn } from '@/lib/changed';
 
 describe('Sitemap', () => {
   const entries = sitemap();
@@ -62,8 +63,12 @@ describe('Sitemap', () => {
     expect([...new Set(listed)].sort()).toEqual(pages.sort());
   });
 
-  it('claims no day a page changed: the only one at hand is the build\'s, and it would be said of every page at every build', () => {
-    expect(entries.filter((entry) => 'lastModified' in entry)).toEqual([]);
+  it('claims a day only of a page the record shows changed, never the build\'s, which would be said of every page at every build', () => {
+    for (const entry of entries.filter((e) => 'lastModified' in e)) {
+      const path = entry.url === PRODUCT.site ? '/' : entry.url.slice(PRODUCT.site.length);
+      expect(entry.lastModified, path).toBe(changedOn(path));
+      expect(entry.lastModified, path).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    }
   });
 
   it('homepage has priority 1.0', () => {
