@@ -225,17 +225,16 @@ describe('every submit button of the dashboard', () => {
         forms++;
         if (!opening.includes('onSubmit={(e) => sent(e, ')) wrong.push(`${name}: a form sent another way`);
       }
+      // A field is drawn as itself, or by the component the pages that sign a person in share
+      const fields = (within: string) => [...tags(within, 'input'), ...tags(within, 'textarea'), ...tags(within, 'AuthField')].map((tag) => ({ tag, field: /\bname(?:="|: ')([^"']+)["']/.exec(tag)?.[1] }));
       for (const match of text.matchAll(/<form\b/g)) {
         const form = text.slice(match.index, text.indexOf('</form>', match.index));
-        // A field is drawn as itself, or by the component the pages that sign a person in share
-        for (const tag of [...tags(form, 'input'), ...tags(form, 'textarea'), ...tags(form, 'AuthField')]) {
-          const field = /\bname(?:="|: ')([^"']+)["']/.exec(tag)?.[1];
-          const chosen = /type="(checkbox|radio)"/.test(tag);
-          // A written field has a name; a choice may be kept by the component, which hears every press
-          if (!field && !chosen) wrong.push(`${name}: a field without a name: ${tag.slice(0, 60)}`);
-          if (field && !text.includes(`held('${field}'`) && !text.includes(`held("${field}"`)) wrong.push(`${name}: ${field} is never read from the form`);
-        }
+        // A written field has a name; a choice may be kept by the component, which hears every press
+        for (const { tag, field } of fields(form)) if (!field && !/type="(checkbox|radio)"/.test(tag)) wrong.push(`${name}: a field without a name: ${tag.slice(0, 60)}`);
       }
+      // And a named field is read from the form, wherever in the file it is drawn: in the form, or in a part of it
+      if (!text.includes('<form')) continue;
+      for (const { field } of fields(text)) if (field && !text.includes(`held('${field}'`) && !text.includes(`held("${field}"`)) wrong.push(`${name}: ${field} is never read from the form`);
     }
     expect(wrong).toEqual([]);
     // The guard reads the forms there are
