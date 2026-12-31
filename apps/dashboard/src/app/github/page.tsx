@@ -9,7 +9,7 @@
  * done), and the last call that failed is shown on its project until one works.
  */
 
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { KeyRound, Plus, Trash2 } from 'lucide-react';
 import { buttonClass } from '@/components/button-class';
@@ -22,6 +22,7 @@ import { deleteGitHubToken, getGitHub, setGitHubToken, turnOnGitHub, type GitHub
 import { errorMessage } from '@/lib/api/client';
 import { formatDateTime, plural } from '@/lib/format';
 import { PRODUCT } from '@/lib/product';
+import { sent, type Held } from '@/lib/sent';
 
 type Result = { ok: boolean; message: string } | null;
 
@@ -41,14 +42,14 @@ function TokensSection({ data, onChanged }: { data: GitHubConnection; onChanged:
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<Result>(null);
 
-  async function save(e: FormEvent) {
-    e.preventDefault();
+  async function save(held: Held) {
+    const [where, secret, api] = [held('host', setHost), held('token', setToken), held('apiUrl', setApiUrl)];
     setSaving(true);
     setResult(null);
     try {
       // Accept a pasted address (https://github.com/org/repo): only its host is used
-      const h = host.trim().replace(/^[a-z]+:\/\//i, '').split('/')[0] ?? '';
-      const saved = await setGitHubToken(h, token, apiUrl.trim() || undefined);
+      const h = where.trim().replace(/^[a-z]+:\/\//i, '').split('/')[0] ?? '';
+      const saved = await setGitHubToken(h, secret, api.trim() || undefined);
       setToken('');
       setApiUrl('');
       setResult({ ok: true, message: `Token saved for ${saved.host}. It is stored encrypted and cannot be shown again.` });
@@ -76,20 +77,20 @@ function TokensSection({ data, onChanged }: { data: GitHubConnection; onChanged:
       title="Tokens"
       description="One per GitHub host, for every project on it. Make a fine-grained token limited to those repositories, with only what you turn on below: Issues (read and write) for issues, Contents and Pull requests (read and write) for pull requests. What it does appears as its owner's. It is not the read-only token Repository access uses to clone."
     >
-      <form onSubmit={save} className="grid gap-2 @3xl/page:grid-cols-4 @3xl/page:items-end" aria-label="Save a GitHub token">
+      <form onSubmit={(e) => sent(e, save)} className="grid gap-2 @3xl/page:grid-cols-4 @3xl/page:items-end" aria-label="Save a GitHub token">
         <label className="text-xs text-muted">
           <span className="mb-1 block">Host</span>
-          <input required value={host} onChange={(e) => setHost(e.target.value)} className={inputClass} placeholder="github.com" />
+          <input name="host" required value={host} onChange={(e) => setHost(e.target.value)} className={inputClass} placeholder="github.com" />
         </label>
         <label className="text-xs text-muted">
           <span className="mb-1 block">Token</span>
-          <input required type="password" value={token} onChange={(e) => setToken(e.target.value)} className={inputClass} autoComplete="new-password" minLength={8} />
+          <input name="token" required type="password" value={token} onChange={(e) => setToken(e.target.value)} className={inputClass} autoComplete="new-password" minLength={8} />
         </label>
         <label className="text-xs text-muted">
           <span className="mb-1 block">API address (GitHub Enterprise, optional)</span>
-          <input type="url" value={apiUrl} onChange={(e) => setApiUrl(e.target.value)} className={inputClass} placeholder="https://host/api/v3" autoComplete="off" />
+          <input name="apiUrl" type="url" value={apiUrl} onChange={(e) => setApiUrl(e.target.value)} className={inputClass} placeholder="https://host/api/v3" autoComplete="off" />
         </label>
-        <button type="submit" disabled={saving || !host.trim() || token.length < 8} className={buttonClass('primary')}>
+        <button type="submit" disabled={saving} className={buttonClass('primary')}>
           <Plus className="h-4 w-4" aria-hidden="true" />
           {saving ? 'Saving…' : 'Save token'}
         </button>

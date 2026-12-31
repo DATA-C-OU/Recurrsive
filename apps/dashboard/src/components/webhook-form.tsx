@@ -9,13 +9,14 @@
  * else chooses it under the address. The same form changes a webhook.
  */
 
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { buttonClass } from '@/components/button-class';
 import { More } from '@/components/opens';
 import { inputClass } from '@/components/page';
 import { createWebhook, updateWebhook, type Webhook, type WebhookEventType, type WebhookFormat, type WebhookInput, type WebhookSettings } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { useProjects } from '@/lib/projects-context';
+import { sent, type Held } from '@/lib/sent';
 
 const SEVERITIES = [
   ['critical', 'Critical only'],
@@ -183,19 +184,28 @@ export function WebhookForm({ webhook, events, formats, onSaved, onCancel }: {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  /** What an address is sent, and as what: what was chosen and, for the rest, what its kind of address brings. */
+  const sentTo = (to: string) => {
+    // Another address brings its own form, as the first one did
+    const named = chosen.format ?? (to === '' ? webhook?.format : undefined);
+    const format = formats.find((f) => f.format === named) ?? formatOf(to, formats);
+    return { format, brings: { format: format.format, events: chosen.events ?? format.events, min_severity: chosen.min_severity ?? format.min_severity } };
+  };
   const address = typed.trim();
-  // Another address brings its own form, as the first one did
-  const named = chosen.format ?? (address === '' ? webhook?.format : undefined);
-  const format = formats.find((f) => f.format === named) ?? formatOf(address, formats);
-  const sent = { format: format.format, events: chosen.events ?? format.events, min_severity: chosen.min_severity ?? format.min_severity };
+  const { format, brings } = sentTo(address);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
+  async function submit(held: Held) {
+    const to = held('url', setTyped).trim();
+    const now = sentTo(to);
+    const missing = now.brings.events.length === 0 ? 'Choose at least one event for it to be sent.'
+      : chosen.only?.length === 0 ? 'Choose at least one project, or every project.'
+        : null;
+    setError(missing);
+    if (missing) return;
     setSaving(true);
-    setError(null);
-    const input = askedFor(chosen, format.format, webhook !== undefined);
+    const input = askedFor(chosen, now.format.format, webhook !== undefined);
     try {
-      await (webhook ? updateWebhook(webhook.id, { ...input, ...(address ? { url: address } : {}) }) : createWebhook({ url: address, ...input }));
+      await (webhook ? updateWebhook(webhook.id, { ...input, ...(to ? { url: to } : {}) }) : createWebhook({ url: to, ...input }));
       onSaved();
     } catch (err) {
       setError(errorMessage(err));
@@ -203,15 +213,16 @@ export function WebhookForm({ webhook, events, formats, onSaved, onCancel }: {
     }
   }
 
-  const choices = <Choices sent={sent} chosen={chosen} onChoose={setChosen} events={events} formats={formats} signed={webhook?.signed === true} />;
+  const choices = <Choices sent={brings} chosen={chosen} onChoose={setChosen} events={events} formats={formats} signed={webhook?.signed === true} />;
   const words = webhook
     ? { form: `Change webhook ${webhook.address}`, address: 'Another address (leave empty to keep the one it has)', save: 'Save changes', saving: 'Saving…' }
     : { form: 'New webhook', address: 'Address: a channel’s incoming webhook, or a URL of your own', save: 'Add webhook', saving: 'Adding…' };
 
   return (
-    <form onSubmit={submit} className="space-y-4" aria-label={words.form}>
+    <form onSubmit={(e) => sent(e, submit)} className="space-y-4" aria-label={words.form}>
       <Field label={words.address}>
         <input
+          name="url"
           type="url"
           required={!webhook}
           value={typed}
@@ -231,7 +242,7 @@ export function WebhookForm({ webhook, events, formats, onSaved, onCancel }: {
       )}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="submit" disabled={saving || sent.events.length === 0 || chosen.only?.length === 0} className={buttonClass('primary')}>
+        <button type="submit" disabled={saving} className={buttonClass('primary')}>
           {saving ? words.saving : words.save}
         </button>
         <button type="button" onClick={onCancel} className={buttonClass('secondary')}>

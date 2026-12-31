@@ -335,7 +335,10 @@ describe('OpportunityDetail', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reject…' }));
     const save = screen.getByRole('button', { name: 'Reject' });
     fireEvent.change(screen.getByLabelText('Reason (optional)'), { target: { value: 'generated code' } });
-    expect(save).toBeDisabled(); // the why is not answered yet
+    // The why is not answered yet: the browser asks for it at the choice, and nothing is sent
+    fireEvent.click(save);
+    expect(screen.getByLabelText<HTMLInputElement>(/The finding is wrong here/).validity.valueMissing).toBe(true);
+    expect(fetchMock.mock.calls.some(([, i]) => i?.method === 'PATCH')).toBe(false);
     fireEvent.click(screen.getByLabelText(/The finding is wrong here/));
     fireEvent.click(save);
 

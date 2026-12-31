@@ -24,6 +24,12 @@ they remain in the git history.
   that for one run. A rule that reads the git history never counts as added
   to; an advisory published on a package the project already had was there,
   and a package installed with a known vulnerability was added.
+- In the dashboard no button waits for typing. A form is sent with what its
+  fields hold at that moment (`lib/sent.ts`), so a field filled by the browser
+  or by a tool is sent as it stands. What is missing is said: by the browser
+  at the field, or by the form ("Choose at least one event for it to be
+  sent."). Deleting a project is refused by the form itself unless it holds
+  the project's name, however the form is sent.
 - The first project added to an empty workspace opens when it is analyzed, as
   the page says; while it is analyzed the page shows only what is happening.
   What an analysis is doing is said in plain words on every surface ("Reading

@@ -172,8 +172,10 @@ describe('webhooks', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /^decisions/ }));
     fireEvent.change(screen.getByLabelText(/^New opportunities, and those/), { target: { value: 'medium' } });
     fireEvent.click(screen.getByRole('radio', { name: 'Only these' }));
-    // None yet: there is nothing to add
-    expect(screen.getByRole('button', { name: 'Add webhook' })).toBeDisabled();
+    // None yet: pressed, the form says what is missing, and nothing is asked of the server
+    fireEvent.click(screen.getByRole('button', { name: 'Add webhook' }));
+    expect(await screen.findByText('Choose at least one project, or every project.')).toBeInTheDocument();
+    expect(body('POST')).toBeUndefined();
     fireEvent.click(screen.getByRole('checkbox', { name: PROJECT.name }));
     expect(screen.queryByText(/^As messages in Slack/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add webhook' }));

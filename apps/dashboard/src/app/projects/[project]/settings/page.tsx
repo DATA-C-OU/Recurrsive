@@ -19,6 +19,7 @@ import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
 import { useCurrentProject, useProjects } from '@/lib/projects-context';
+import { sent, type Held } from '@/lib/sent';
 import { formatDateTime, humanize, plural, timeAgo } from '@/lib/format';
 
 /**
@@ -220,8 +221,12 @@ function DangerZone() {
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function remove(e: FormEvent) {
-    e.preventDefault();
+  async function remove(held: Held) {
+    // Whatever sent the form, nothing is deleted unless it holds the project's own address
+    if (held('confirm', setTyped) !== project.slug) {
+      setError(`Type ${project.slug} exactly as it is written to delete this project.`);
+      return;
+    }
     setDeleting(true);
     setError(null);
     try {
@@ -236,14 +241,14 @@ function DangerZone() {
 
   return (
     <Section title="Danger zone" className="border-danger/30" description="Deleting the project erases its results, decisions, history, knowledge graph, schedules and their reports for everyone. It cannot be undone.">
-      <form onSubmit={remove} className="flex flex-wrap items-end gap-2" aria-label="Delete this project">
+      <form onSubmit={(e) => sent(e, remove)} className="flex flex-wrap items-end gap-2" aria-label="Delete this project">
         <label className="min-w-[220px] flex-1 text-xs text-muted">
           <span className="mb-1 block">
             Type <strong className="text-ink">{project.slug}</strong> to confirm
           </span>
-          <input value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" className={inputClass} />
+          <input name="confirm" required value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false} className={inputClass} />
         </label>
-        <button type="submit" disabled={deleting || typed !== project.slug} className={buttonClass('danger')}>
+        <button type="submit" disabled={deleting} className={buttonClass('danger')}>
           <Trash2 className="h-4 w-4" aria-hidden="true" />
           {deleting ? 'Deleting…' : 'Delete project'}
         </button>
@@ -266,11 +271,11 @@ function About({ canEdit }: { canEdit: boolean }) {
   const [state, setState] = useState<{ saving?: boolean; saved?: boolean; error?: string }>({});
   const unchanged = name.trim() === project.name && description.trim() === project.description;
 
-  async function save(e: FormEvent) {
-    e.preventDefault();
+  async function save(held: Held) {
+    const [called, said] = [held('name', setName).trim(), held('description', setDescription).trim()];
     setState({ saving: true });
     try {
-      await describeProject(project.id, { name: name.trim(), description: description.trim() });
+      await describeProject(project.id, { name: called, description: said });
       setState({ saved: true });
       reload();
     } catch (err) {
@@ -280,19 +285,19 @@ function About({ canEdit }: { canEdit: boolean }) {
 
   return (
     <Section title="Name" description="What it is called on every page and in every report. Its address in the dashboard stays the same.">
-      <form onSubmit={save} className="space-y-3" aria-label="Name this project">
+      <form onSubmit={(e) => sent(e, save)} className="space-y-3" aria-label="Name this project">
         <div className="grid gap-3 @3xl/page:grid-cols-2">
           <label className="text-xs text-muted">
             <span className="mb-1 block">Name</span>
-            <input value={name} onChange={(e) => { setName(e.target.value); setState({}); }} required maxLength={200} disabled={!canEdit} autoComplete="off" className={inputClass} />
+            <input name="name" value={name} onChange={(e) => { setName(e.target.value); setState({}); }} required maxLength={200} disabled={!canEdit} autoComplete="off" className={inputClass} />
           </label>
           <label className="text-xs text-muted">
             <span className="mb-1 block">Description (optional)</span>
-            <input value={description} onChange={(e) => { setDescription(e.target.value); setState({}); }} maxLength={2000} disabled={!canEdit} autoComplete="off" className={inputClass} />
+            <input name="description" value={description} onChange={(e) => { setDescription(e.target.value); setState({}); }} maxLength={2000} disabled={!canEdit} autoComplete="off" className={inputClass} />
           </label>
         </div>
         {canEdit
-          ? <button type="submit" disabled={state.saving || unchanged || !name.trim()} className={buttonClass('secondary')}>{state.saving ? 'Saving…' : 'Save'}</button>
+          ? <button type="submit" disabled={state.saving || unchanged} className={buttonClass('secondary')}>{state.saving ? 'Saving…' : 'Save'}</button>
           : <p className="text-xs text-muted">An analyst or admin changes it.</p>}
         {state.saved && unchanged && <p role="status" className="text-sm text-success">Saved.</p>}
         {state.error && <p role="alert" className="text-sm text-danger">{state.error}</p>}

@@ -9,7 +9,7 @@
  * row on People. No password is ever chosen for somebody else.
  */
 
-import { useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { UserPlus } from 'lucide-react';
 import { buttonClass } from '@/components/button-class';
 import { Callout } from '@/components/callout';
@@ -20,6 +20,7 @@ import { createInvite } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import type { Role } from '@/lib/auth-context';
 import { formatDateTime, plural } from '@/lib/format';
+import { sent, type Held } from '@/lib/sent';
 import { validateEmail } from '@/lib/validation';
 
 /** The address to hand over: the token follows the `#`, which no server is sent. */
@@ -74,12 +75,19 @@ export function InvitePeople({ onInvited, onCancel }: { /** Once each was asked 
   const [refused, setRefused] = useState<Array<{ email: string; why: string }>>([]);
   const emails = emailsIn(text);
 
-  async function invite(): Promise<void> {
+  async function invite(held: Held): Promise<void> {
+    const written = held('emails', setText);
+    const entered = emailsIn(written);
+    if (entered.length === 0) {
+      // Something was written, and none of it is an address
+      setRefused([{ email: written.trim(), why: validateEmail(written.trim()) ?? '' }]);
+      return;
+    }
     setAsking(true);
     setRefused([]);
     const made = new Map<string, LinkFor>();
     const why = new Map<string, string>();
-    await Promise.all(emails.map(async (email) => {
+    await Promise.all(entered.map(async (email) => {
       try {
         const invalid = validateEmail(email);
         if (invalid) throw new Error(invalid);
@@ -90,31 +98,27 @@ export function InvitePeople({ onInvited, onCancel }: { /** Once each was asked 
       }
     }));
     const not = [...why].map(([email, reason]) => ({ email, why: reason }));
-    const links = emails.flatMap((email) => made.get(email) ?? []); // in the order they were given
+    const links = entered.flatMap((email) => made.get(email) ?? []); // in the order they were given
     setRefused(not);
     setText(not.map((r) => r.email).join('\n'));
     setAsking(false);
     if (links.length > 0) onInvited(links, role, not.length);
   }
 
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    void invite();
-  }
-
   // Enter invites, as in any field with one button; a new line is Shift and Enter, or comes with what is pasted
   function keyed(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
     e.preventDefault();
-    if (!asking && emails.length > 0) void invite();
+    // Sent as the button sends it, so that an empty field is answered the same way
+    if (!asking) e.currentTarget.form?.requestSubmit();
   }
 
   return (
-    <form onSubmit={submit} className="card grid gap-3 p-4 @3xl/page:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]" aria-label="Invite people">
+    <form onSubmit={(e) => sent(e, invite)} className="card grid gap-3 p-4 @3xl/page:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]" aria-label="Invite people">
       <label className="block text-xs text-muted">
         <span className="mb-1 block">Their email address. For several, one per line</span>
         <textarea
-          required rows={Math.min(10, Math.max(1, text.split('\n').length))} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={keyed}
+          name="emails" required rows={Math.min(10, Math.max(1, text.split('\n').length))} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={keyed}
           placeholder="ada@example.com" autoComplete="off" spellCheck={false} disabled={asking} className={`${inputClass} block resize-none`}
         />
       </label>
@@ -125,7 +129,7 @@ export function InvitePeople({ onInvited, onCancel }: { /** Once each was asked 
         </ul>
       )}
       <div className="flex flex-wrap items-center gap-2 @3xl/page:col-span-2">
-        <button type="submit" disabled={asking || emails.length === 0} className={buttonClass('primary')}>
+        <button type="submit" disabled={asking} className={buttonClass('primary')}>
           <UserPlus className="h-4 w-4" aria-hidden="true" />
           {asking ? 'One moment…' : emails.length > 1 ? `Make ${plural(emails.length, 'link')}` : 'Make the link'}
         </button>

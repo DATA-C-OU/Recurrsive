@@ -6,7 +6,7 @@
  * workspace's settings are separate.
  */
 
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { LogOut } from 'lucide-react';
 import { buttonClass } from '@/components/button-class';
 import { Section, inputClass } from '@/components/page';
@@ -19,6 +19,7 @@ import { describeClient, formatDateTime, plural } from '@/lib/format';
 import { Tag } from '@/components/callout';
 import { Feedback, type Result } from '@/components/feedback';
 import { PASSWORD_MAX, PASSWORD_MIN, validatePassword } from '@/lib/validation';
+import { sent, type Held } from '@/lib/sent';
 
 // ─── Account ─────────────────────────────────────────────────────────────────
 
@@ -29,9 +30,11 @@ export function ChangePasswordForm() {
   const [saving, setSaving] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    const invalid = validatePassword(next) ?? (next !== confirm ? 'The new passwords do not match.' : null);
+  async function submit(held: Held) {
+    const [now, wanted, again] = [held('current', setCurrent), held('next', setNext), held('confirm', setConfirm)];
+    const invalid = (now === '' ? 'Enter your current password.' : null)
+      ?? validatePassword(wanted)
+      ?? (wanted !== again ? 'The new passwords do not match.' : null);
     if (invalid) {
       setResult({ ok: false, message: invalid });
       return;
@@ -39,7 +42,7 @@ export function ChangePasswordForm() {
     setSaving(true);
     setResult(null);
     try {
-      await changePassword(current, next);
+      await changePassword(now, wanted);
       setCurrent('');
       setNext('');
       setConfirm('');
@@ -52,14 +55,15 @@ export function ChangePasswordForm() {
   }
 
   return (
-    <form onSubmit={submit} className="grid gap-3 @3xl/page:grid-cols-3" noValidate aria-label="Change password">
+    <form onSubmit={(e) => sent(e, submit)} className="grid gap-3 @3xl/page:grid-cols-3" noValidate aria-label="Change password">
       <label className="text-xs text-muted">
         <span className="mb-1 block">Current password</span>
-        <input required type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={inputClass} />
+        <input name="current" required type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={inputClass} />
       </label>
       <label className="text-xs text-muted">
         <span className="mb-1 block">New password ({PASSWORD_MIN}+ characters)</span>
         <input
+          name="next"
           required
           type="password"
           autoComplete="new-password"
@@ -72,10 +76,10 @@ export function ChangePasswordForm() {
       </label>
       <label className="text-xs text-muted">
         <span className="mb-1 block">Confirm new password</span>
-        <input required type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={inputClass} />
+        <input name="confirm" required type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} className={inputClass} />
       </label>
       <div className="flex flex-wrap items-center gap-3 @3xl/page:col-span-3">
-        <button type="submit" disabled={saving || !current || !next} className={buttonClass('primary')}>
+        <button type="submit" disabled={saving} className={buttonClass('primary')}>
           {saving ? 'Saving…' : 'Change password'}
         </button>
         <Feedback result={result} />
