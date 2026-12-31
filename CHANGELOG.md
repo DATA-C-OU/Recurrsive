@@ -24,6 +24,8 @@ they remain in the git history.
   that for one run. A rule that reads the git history never counts as added
   to; an advisory published on a package the project already had was there,
   and a package installed with a known vulnerability was added.
+- The gate's panel on a project's Overview says the severity at which what it
+  holds is held, and counts the warnings once.
 - `change` no longer says that an import of a path the repository ignores (a
   build's output) leads to no file: it is made, not written.
 - A server fetches the history its rules read by the window's dates, and a

@@ -212,16 +212,20 @@ function GateRules() {
   const g = gate.data;
   if (!g) return null;
   const held = g.held?.length ?? 0;
+  // The severity what is held is held at, when one threshold judged all of it
+  const thresholds = new Set((g.held ?? []).map((h) => h.threshold));
+  const heldAt = thresholds.size === 1 ? [...thresholds][0] : null;
   return (
     <Opens id="gate" summary="How the gate judges this project" data-testid="gate-rules">
       <p className="text-sm text-ink">{g.summary} {g.rules_summary}</p>
       {held > 0 && (
         <p className="text-sm text-muted">
-          {g.verdict === 'fail' ? `${plural(held, 'more opportunity', 'more opportunities')} as severe ${held === 1 ? 'was' : 'were'} there when first found. ` : ''}
+          {g.verdict === 'fail' ? `${plural(held, 'more opportunity', 'more opportunities')}${heldAt ? ` at "${heldAt}" or above` : ''} ${held === 1 ? 'was' : 'were'} there when first found. ` : ''}
           What was there does not fail the gate: the project is held to adding no more of it, and each fails once the code adds to it.
         </p>
       )}
-      {g.warnings.length > 0 && (
+      {/* A passing gate's own sentence counts its warnings: said here only where that sentence does not */}
+      {g.verdict === 'fail' && g.warnings.length > 0 && (
         <p className="text-sm text-muted">{plural(g.warnings.length, 'opportunity warns', 'opportunities warn')} without failing it.</p>
       )}
       {g.notes.map((note) => <p key={note} className="text-sm text-muted">{note}</p>)}

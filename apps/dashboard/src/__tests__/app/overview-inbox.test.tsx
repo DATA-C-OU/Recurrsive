@@ -208,11 +208,36 @@ describe('Overview: the gate', () => {
     await waitFor(() => expect(rules.open).toBe(true));
     expect(rules).toHaveTextContent(`${GATE.summary} ${RULES}`);
     // What is as severe and was there is said, with what that means: a failing gate is not all there is, and a pass is not nothing to do
-    expect(rules).toHaveTextContent('3 more opportunities as severe were there when first found. What was there does not fail the gate: the project is held to adding no more of it, and each fails once the code adds to it.');
+    expect(rules).toHaveTextContent('3 more opportunities at "high" or above were there when first found. What was there does not fail the gate: the project is held to adding no more of it, and each fails once the code adds to it.');
     expect(rules).toHaveTextContent('2 opportunities warn without failing it.');
     expect(rules).toHaveTextContent(note);
     expect(rules).toHaveTextContent(/A verified fix or a recorded decision clears it\. These are the default rules/);
     expect(rules).toHaveTextContent(`${PRODUCT.command} analyze --gate exits with the same verdict.`);
+  });
+
+  it('a gate that passes says once what warns, and what it holds where it is', async () => {
+    const warnings = [1, 2].map((n) => ({ id: `w${n}`, title: `W${n}`, severity: 'medium' as const, category: 'security', rule: `r${n}`, threshold: 'medium' as const, stated_by: 'project' as const, because: 'open' as const }));
+    const summary = 'The gate passes: 1 open opportunity (at or above "high") was there when first found, and the code has not added to it. 2 warnings.';
+    serve(makeInbox([section('to_decide', 'Needs a decision', [item(SQL, 'SQL built from request input')])], { verdict: 'pass', summary }), {
+      gate: { ...GATE, verdict: 'pass', summary, warnings, held: [{ ...warnings[0]!, id: 'h1', title: 'H1', severity: 'high', threshold: 'high' }] },
+    });
+    renderProjectPage(<OverviewPage />);
+    const rules = await screen.findByTestId('gate-rules');
+    expect(rules).toHaveTextContent(`${summary} ${RULES}`);
+    expect(rules).toHaveTextContent('What was there does not fail the gate: the project is held to adding no more of it, and each fails once the code adds to it.');
+    // Its own sentence counts the warnings: not said twice
+    expect(rules).not.toHaveTextContent('warn without failing it');
+    expect(rules).not.toHaveTextContent('there when first found. What was there');
+  });
+
+  it('stands on what a server a version behind answers, which says nothing of what is held', async () => {
+    serve(makeInbox([section('to_decide', 'Needs a decision', [item(SQL, 'SQL built from request input')])], { verdict: 'pass', summary: 'The gate passes.' }), {
+      gate: { verdict: 'pass', failing: [], warnings: [], reasons: [], notes: [], open: 1, in_force: { source: 'default' }, summary: 'The gate passes.', rules_summary: RULES, analyzed_at: GATE.analyzed_at },
+    });
+    renderProjectPage(<OverviewPage />);
+    const rules = await screen.findByTestId('gate-rules');
+    expect(rules).toHaveTextContent(`The gate passes. ${RULES}`);
+    expect(rules).not.toHaveTextContent('What was there does not fail the gate');
   });
 
   it('names the file the project\'s own rules are read from', async () => {
