@@ -6,7 +6,7 @@
 
 import * as path from 'node:path';
 import { execFile } from 'node:child_process';
-import { access, lstat, mkdir, readdir, rm } from 'node:fs/promises';
+import { access, lstat, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { PRODUCT, createLogger, HISTORY_DEFAULTS, plural, counted } from '#core';
 import { FETCH_VERSIONS, git, gitLine, versionsToFetch } from '#engine';
@@ -127,10 +127,11 @@ export async function assertFetchable(gitUrl: string, branch: string | null): Pr
 /**
  * Clone a git repository to a temporary directory for analysis.
  *
- * The files of the commit analyzed, and the history the analysis reads
- * (HISTORY_DEFAULTS.maxCommits commits) without the contents of older
- * versions: a blobless clone holds commits and trees, which is most of what
- * history needs, and fetches no file but the checkout's. The few older
+ * The files of the commit analyzed, and the history the analysis reads (the
+ * window before that commit, HISTORY_DEFAULTS.days long, {@link fetchWindow})
+ * without the contents of older versions: a blobless clone holds commits and
+ * trees, which is most of what history needs, and fetches no file but the
+ * checkout's. The few older
  * versions the analysis compares are fetched after it ({@link fetchOlderVersions}).
  * Returns the local path where the repo was cloned. A checkout larger than
  * MAX_REPOSITORY_FILES files or MAX_REPOSITORY_MB
@@ -153,7 +154,7 @@ export async function cloneRepository(gitUrl: string, branch: string | null = nu
 
   await mkdir(path.dirname(cloneDir), { recursive: true });
 
-  logger.info(`Cloning ${gitUrl} → ${cloneDir} (the last ${HISTORY_DEFAULTS.maxCommits} commits, without older file contents)`);
+  logger.info(`Cloning ${gitUrl} → ${cloneDir} (the last ${plural(HISTORY_DEFAULTS.days, 'day')} of its history, without older file contents)`);
   const startTime = Date.now();
   const authEnv = await gitAuthEnv(gitUrl); // its own errors are already actionable
 
@@ -164,10 +165,11 @@ export async function cloneRepository(gitUrl: string, branch: string | null = nu
         ...gitTransport(),
         // Symbolic links are checked out as plain files holding their target, so nothing in a clone points outside it
         '-c', 'core.symlinks=false',
-        'clone', '--filter=blob:none', '--depth', String(HISTORY_DEFAULTS.maxCommits), '--single-branch', '--no-tags', ...(branch ? ['--branch', branch] : []), '--', gitUrl, cloneDir,
+        'clone', '--filter=blob:none', '--depth', '1', '--single-branch', '--no-tags', ...(branch ? ['--branch', branch] : []), '--', gitUrl, cloneDir,
       ],
       { timeout: 120_000, maxBuffer: 10 * 1024 * 1024, env: { ...process.env, ...authEnv } },
     );
+    await fetchWindow(cloneDir, authEnv);
     const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
     logger.info(`Clone completed in ${elapsed}s → ${cloneDir}`);
   } catch (err) {
@@ -180,6 +182,50 @@ export async function cloneRepository(gitUrl: string, branch: string | null = nu
   await refuseTooLarge(cloneDir, gitUrl);
   await fetchOlderVersions(cloneDir, authEnv);
   return cloneDir;
+}
+
+/** How many commits past the window's start are asked for, until every commit the clone begins at is older than the window. */
+const PAST_THE_WINDOW = [1, 16, 128];
+
+/** How far back a clone goes where its server cannot be asked for a span of time: about what a year of a busy repository holds. */
+const COMMITS_WITHOUT_A_DATE = 3000;
+
+/**
+ * The history the analysis reads, added to a clone of one commit: every
+ * commit of the window before that commit's own time, and far enough past
+ * its start that the clone itself shows it holds the whole window (each
+ * commit it begins at is older than the window). One step past is enough
+ * where commits are dated in the order they were made; where one is not (a
+ * branch rebased with its old dates), a few more are. Asked for by date, a
+ * quiet repository's history is a few commits and a busy one's is all of
+ * its year, where a count of commits was too many for the first and too few
+ * for the second. A server that cannot be asked by date is asked for a count.
+ */
+async function fetchWindow(cloneDir: string, authEnv: Record<string, string>): Promise<void> {
+  const run = (...args: string[]) => execFileAsync('git', ['-C', cloneDir, ...gitTransport(), ...args], { timeout: 120_000, maxBuffer: 10 * 1024 * 1024, env: { ...process.env, ...authEnv } });
+  const headTime = Number((await run('log', '-1', '--format=%ct', 'HEAD')).stdout.trim());
+  const since = headTime - HISTORY_DEFAULTS.days * 86_400;
+  /** Whether a commit the clone begins at is newer than the window's start: what came before it there is not known to be older. */
+  const beginsInside = async (): Promise<boolean> => {
+    const begins = (await readFile(path.join(cloneDir, '.git', 'shallow'), 'utf8').catch(() => '')).split('\n').filter(Boolean);
+    if (begins.length === 0) return false; // the whole history is here
+    // Handed over on standard input: a history with many branches begins at thousands of commits
+    const asked = run('log', '--no-walk=unsorted', '--format=%ct', '--stdin');
+    asked.child.stdin?.on('error', () => undefined); // a git that ended early says why itself
+    asked.child.stdin?.end(`${begins.join('\n')}\n`);
+    const times = (await asked).stdout.split('\n').filter(Boolean).map(Number);
+    return times.some((time) => time > since);
+  };
+  try {
+    await run('fetch', '--quiet', '--no-tags', '--filter=blob:none', `--shallow-since=${since}`, 'origin');
+    for (const steps of PAST_THE_WINDOW) {
+      await run('fetch', '--quiet', '--no-tags', '--filter=blob:none', `--deepen=${steps}`, 'origin');
+      if (!(await beginsInside())) break;
+    }
+  } catch (err) {
+    logger.warn(`The history could not be fetched by date (${err instanceof Error ? err.message.split('\n')[0] : String(err)}): the last ${counted(COMMITS_WITHOUT_A_DATE)} commits instead`);
+    await run('fetch', '--quiet', '--no-tags', '--filter=blob:none', `--depth=${COMMITS_WITHOUT_A_DATE}`, 'origin');
+  }
 }
 
 /** A repository larger than the server analyzes is removed before anything reads it, and refused. */

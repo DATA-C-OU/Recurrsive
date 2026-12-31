@@ -12,6 +12,14 @@ they remain in the git history.
 
 ### The product
 
+- A server fetches the history its rules read by the window's dates, and a
+  clone that begins before the window counts as holding all of it: the rules
+  that read history run conclusively on busy repositories, where one did not
+  run and four ran in part. Up to 50,000 commits are read (3,000 before).
+- No sentence a model writes has a least length: a brief is no longer dropped
+  because one of its lines is short.
+- The form that adds a project reads its field when it is sent, and its
+  button is not disabled for an empty field.
 - A first analysis of a repository in two languages, or of a workspace of many
   packages, no longer fails its gate on what is not wrong. A manifest governs
   the code of its own ecosystem (a `pyproject.toml` beside a `package.json`); a

@@ -133,6 +133,24 @@ describe('history', () => {
     }
   });
 
+  it('takes a clone that begins before the window for the whole of it, as a server fetches one: by the date, and one step past it', async () => {
+    const dated = await mkdtemp(join(tmpdir(), 'dated-'));
+    try {
+      execFileSync('git', ['clone', '-q', '--depth', '1', `file://${repo}`, dated]);
+      execFileSync('git', ['-C', dated, 'fetch', '-q', `--shallow-since=${HEAD_TIME - 365 * DAY}`, 'origin']);
+      const present = new Set(execFileSync('git', ['-C', dated, 'ls-files']).toString().split('\n').filter(Boolean));
+      // Fetched to the window's start, it begins at the window's first commit: nothing in it says whether more came before
+      expect((await readHistory(dated, present))!.window.truncated).toBe(true);
+      execFileSync('git', ['-C', dated, 'fetch', '-q', '--deepen=1', 'origin']);
+      // One step further it begins at a commit older than the window: the window is all there, and read as a complete clone's is
+      const whole = await readHistory(dated, present);
+      expect(whole!.window).toEqual((await readHistory(repo, present))!.window);
+      expect(whole!.window.truncated).toBe(false);
+    } finally {
+      await rm(dated, { recursive: true, force: true });
+    }
+  });
+
   it('reads a subdirectory\'s own history, with paths as its analysis names them', async () => {
     const sub = await readHistory(join(repo, 'src'), new Set(['limits.ts', 'core.ts', 'old.ts', 'new.ts']));
     expect(sub!.window.commits).toBe(10); // the commits that touched src/: six model changes, engine, rename, core, the mass edit

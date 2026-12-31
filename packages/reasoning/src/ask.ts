@@ -11,7 +11,7 @@
  * matters most first.
  */
 
-import type { z } from 'zod';
+import { z } from 'zod';
 import type { LLMAdapter, LLMMessage, LLMResponse } from './llm/adapter.js';
 
 /** Tokens an answer may take: thinking counts toward them, so they leave room for it; the answers are short. */
@@ -27,6 +27,13 @@ export class AsksToSee extends Error {
 
 /** A list of which the first `most` are kept, however many the model gave. */
 export const upTo = <T extends z.ZodType>(list: z.ZodArray<T>, most: number) => list.transform((items) => items.slice(0, most));
+
+/**
+ * What a model wrote for people to read: something, and no more than `most`
+ * characters. There is no least length: a short true sentence is an answer,
+ * and one line too short has cost a whole brief its place.
+ */
+export const said = (most: number) => z.string().trim().min(1).max(most);
 
 /** The JSON object of an answer read against its schema; anything else is rejected, with why. */
 export function readAnswer<S extends z.ZodType>(content: string, schema: S): z.infer<S> {

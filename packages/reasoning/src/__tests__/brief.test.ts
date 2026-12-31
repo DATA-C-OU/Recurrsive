@@ -105,6 +105,18 @@ describe('briefProject', () => {
     expect(r.brief!.health).toBe('"security.sql-injection (3)" carries 15 of the 19.5 points.');
   });
 
+  it('keeps a brief whose sentences are short: a line is an answer, and only an empty one is asked for again', async () => {
+    // Found in production on 2026-12-30: a whole brief was dropped because its health line had fewer than 20 characters
+    const short = JSON.stringify({ ...JSON.parse(GOOD), summary: 'Fix the SQL first.', health: 'Mostly the SQL.' });
+    const kept = await briefProject(source(), new Model([short]));
+    expect(kept.error).toBeUndefined();
+    expect(kept.brief).toMatchObject({ summary: 'Fix the SQL first.', health: 'Mostly the SQL.' });
+    const empty = JSON.stringify({ ...JSON.parse(GOOD), health: '   ' });
+    const model = new Model([empty, GOOD]);
+    expect((await briefProject(source(), model)).brief).not.toBeNull();
+    expect(model.sent).toHaveLength(2);
+  });
+
   it('names only open opportunities, mapped back to their full ids', async () => {
     const r = await briefProject(source(), new Model([GOOD]));
     expect(r.error).toBeUndefined();
