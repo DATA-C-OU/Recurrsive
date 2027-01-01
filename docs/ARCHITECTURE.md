@@ -1327,7 +1327,7 @@ without the numbers of the lines. A later run reuses it while the input says
 the same (the model is not asked again) and drops it once it does not, even
 when the step is off, so nothing describes code or numbers that are no longer
 there. Code that only moved says the same: every line the explanation names
-(`src/a.ts:12`, `a.ts:12`, "line 12") is then named where it stands now, and
+(`src/a.ts:12`, `a.ts:12/40`, "lines 12 and 14") is then named where it stands now, and
 where one cannot be told for certain the explanation is dropped, for it would
 point at the wrong code (`moved.ts`). The server reports progress and records what
 the step did with each run (`explanations` in the analysis history: written,

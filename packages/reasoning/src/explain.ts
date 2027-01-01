@@ -257,19 +257,23 @@ function placesOf(o: Opportunity, code: readonly Given[]): string[] {
   return [...o.locations.slice(0, MAX_LOCATIONS).flatMap((l) => [l, ...(l.way ?? [])]).map(at), ...code.flatMap((c) => [c.at, ...(c.beside ? [c.beside.at] : [])])];
 }
 
-/** The lines numbered in an excerpt's text. */
-const numbered = (text: string): number[] => [...text.matchAll(/^ *(\d+) \| /gm)].map((m) => Number(m[1]));
+/** The lines an excerpt covers, from its first to its last: those left out between them too, whose numbers it says. */
+function covered(text: string): number[] {
+  const numbers = [...text.matchAll(/^ *(\d+) \| /gm)].map((m) => Number(m[1]));
+  const first = numbers[0];
+  return first === undefined ? [] : Array.from({ length: numbers.at(-1)! - first + 1 }, (_, i) => first + i);
+}
 
 /** Where the lines an explanation was given stand now: each place moved by as much as its first line, with the code shown around it. */
 function movedSince(places: readonly string[], o: Opportunity, code: readonly Given[]): MovedLines {
   const moved = new MovedLines();
   const now = placesOf(o, code);
   if (places.length !== now.length) return moved;
-  const around = new Map(code.flatMap((c) => [[c.at, numbered(c.text)] as const, ...(c.beside ? [[c.beside.at, numbered(c.beside.text)] as const] : [])]));
+  const around = new Map(code.flatMap((c) => [[c.at, covered(c.text)] as const, ...(c.beside ? [[c.beside.at, covered(c.beside.text)] as const] : [])]));
   for (const [i, place] of now.entries()) {
     const [, file, line] = /^(.*):(\d+)$/.exec(place) ?? [];
     const before = Number(/:(\d+)$/.exec(places[i]!)?.[1]);
-    if (file) moved.add(file, Number(line) - before, around.get(place) ?? [Number(line)]);
+    if (file) moved.add(file, Number(line) - before, Number(line), around.get(place));
   }
   return moved;
 }

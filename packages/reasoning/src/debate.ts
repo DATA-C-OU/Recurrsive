@@ -287,7 +287,7 @@ function standingReading(o: Opportunity, reading: FindingReading, context: CodeC
     appendAll(parts, [asked, ...found.map(groundOf)]);
     appendAll(whole, [asked, ...found.map(renderEvidence)]);
     labels.push(found.map((e) => e.label));
-    for (const [k, e] of found.entries()) if (e.line !== undefined) moved.add(e.file, e.line - lineUnder(round.evidence[k] ?? '', e), e.excerpt.lines.map((l) => l.n));
+    for (const [k, e] of found.entries()) if (e.line !== undefined) moved.add(e.file, e.line - lineUnder(round.evidence[k] ?? '', e), e.line, e.excerpt.lines.map((l) => l.n));
   }
   const input_hash = debateHash(explanation.input_hash, debated(reading.location, debate.first), parts);
   // Held before 2027-01-02, a debate was fingerprinted on every word it was shown, the count of files searched too: it is given the one it has now
