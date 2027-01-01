@@ -11,6 +11,9 @@ dist/
 packages/*/LICENSE
 apps/*/LICENSE
 
+# The command line as a server hands it out (scripts/packages.mjs bundle)
+/apps/server/install/archive/
+
 # Turborepo
 .turbo/
 

@@ -35,7 +35,8 @@ const expected = /^[0-9a-f]{40}$/.test(ref) ? ref : execFileSync('git', ['-C', R
 const SHARED = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.dockerignore'];
 /** What each service's image is built from (docker/Dockerfile*): a change anywhere else does not change the image. */
 const BUILT_FROM = {
-  server: [...SHARED, 'apps/server', 'packages', 'turbo.json', 'tsconfig.base.json', 'docker/Dockerfile'],
+  // With the command line it hands out (apps/cli, which has apps/mcp in it), packed by scripts/packages.mjs
+  server: [...SHARED, 'apps/server', 'apps/cli', 'apps/mcp', 'packages', 'scripts/packages.mjs', 'scripts/lib', 'turbo.json', 'tsconfig.base.json', 'docker/Dockerfile'],
   dashboard: [...SHARED, 'apps/dashboard', 'packages/brand', 'packages/pages', 'packages/core/src/product.ts', 'packages/core/src/words.ts', 'docker/Dockerfile.dashboard'],
   website: [...SHARED, 'apps/website', 'packages/brand', 'packages/pages', 'packages/core/src/product.ts', 'docker/Dockerfile.website'],
 };

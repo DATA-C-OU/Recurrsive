@@ -11,8 +11,7 @@
 
 import type { Command } from 'commander';
 import type { ExtendedGraphClient } from '#graph';
-import { loadConfig } from '../config/loader.js';
-import { openProjectGraph, outputDirOf } from '../local/analysis-output.js';
+import { graphHere } from '../local/graph-here.js';
 import {
   banner,
   header,
@@ -23,27 +22,10 @@ import {
   table,
 } from '../output/terminal.js';
 import { wholeNumber } from '../options.js';
-import { PRODUCT } from '#core';
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/**
- * Create and return a graph client from the current config.
- *
- * @returns The graph client and project root.
- */
-async function getGraphClient(): Promise<{
-  client: ExtendedGraphClient | null;
-  projectRoot: string;
-}> {
-  const { config, projectRoot } = await loadConfig();
-  // Opened with schema migration, so the search index exists and the connection is live.
-  const client = await openProjectGraph(outputDirOf(config, projectRoot));
-
-  return { client, projectRoot };
-}
 
 /**
  * Truncate a string to a maximum length, appending an ellipsis if needed.
@@ -85,13 +67,9 @@ export function registerSearchCommand(program: Command): void {
         let client: ExtendedGraphClient | null = null;
 
         try {
-          const result = await getGraphClient();
+          const result = await graphHere();
+          if (!result) return;
           client = result.client;
-          if (!client) {
-            error(`No knowledge graph found. Run \`${PRODUCT.command} analyze\` first.`);
-            process.exitCode = 1;
-            return;
-          }
 
           const limit = opts.limit ?? 20;
           const entities = await client.searchEntities(

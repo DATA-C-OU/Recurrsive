@@ -40,6 +40,11 @@ What the code does today:
 - **Credentials are redacted at extraction**: keys in a provider's format,
   values given to a secret's name and passwords in connection strings are
   detected, and their values never leave the extractor in full.
+- **Installing asks for no administrator and trusts one address**: the
+  installer comes over https from the server you name, checks the SHA-256 of the
+  archive it fetches from there (and of a Node.js from nodejs.org, against the
+  sums published with it), runs no package's install script, writes in your home
+  only, and says at its top where. Read it before you run it: it is text.
 - **The CLI writes only to `.recurrsive/`** in the repository it analyses
   (results, reports, the knowledge graph); the MCP server keeps its graph in
   memory. Neither changes your code.

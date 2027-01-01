@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Code, DocPage, Section } from '@/components/DocPage';
-import { INSTALL } from '@/lib/site';
+import { BUILD, INSTALL, INSTALL_ON_WINDOWS } from '@/lib/site';
 import { pageAt, pageMetadata } from '@/lib/pages';
 import { SELF_HOST } from '@/lib/self-hosting';
 import { PRODUCT } from '@/lib/product';
@@ -40,10 +40,26 @@ export default function GettingStartedPage() {
   return (
     <DocPage
       page={pageAt('/docs/getting-started')}
-      intro={<p>Your first analysis, on your own code. {PRODUCT.name} runs on Node.js 22. You need git and pnpm. Analysis is local: nothing leaves your machine unless you configure a language model for explanations, pass a metrics URL (one read of your deployment's metrics) or ask for the lookup of known vulnerabilities (the names and versions in your lockfiles, sent to osv.dev).</p>}
+      intro={<p>Your first analysis, on your own code, a minute from now. Analysis is local: nothing leaves your machine unless you configure a language model for explanations, pass a metrics URL (one read of your deployment's metrics) or ask for the lookup of known vulnerabilities (the names and versions in your lockfiles, sent to osv.dev).</p>}
     >
-      <Section title="1. Build the CLI">
-        <Code label="Install">{INSTALL}</Code>
+      <Section id="install" title="1. Install the command line">
+        <Code label="Linux and macOS">{INSTALL}</Code>
+        <Code label="Windows, in PowerShell">{INSTALL_ON_WINDOWS}</Code>
+        <p>
+          It installs for you alone and asks for no administrator. Everything it needs comes in one archive, whose checksum it checks: nothing is
+          built, and no package registry is asked. It runs on the Node.js you have, from 22.12 on, and fetches one for itself from nodejs.org where there is none.
+          The same line brings it up to date. The program is in <code>~/.local/share/{PRODUCT.command}</code> and what you type
+          in <code>~/.local/bin</code> (on Windows, both in <code>%LOCALAPPDATA%\{PRODUCT.command}</code>); <a href="/install.sh">the
+          installer</a> says at its top what else it writes. With <code>| sh -s -- --remove</code> at its end, the first line takes all of it away.
+        </p>
+        <p>
+          Every change to it is installed and run on Linux, macOS and Windows, on x64 and on ARM, before it is handed out. On Alpine, where nodejs.org has no Node.js, <code>apk add nodejs</code> first.
+          A server of your own gives the same two lines, with its address in them, under <em>Agents</em>: the version it hands out is the one it runs.
+        </p>
+        <Section title="Or build it from its source" level={3}>
+          <p>With git, Node.js 22 and pnpm:</p>
+          <Code label="Build">{BUILD}</Code>
+        </Section>
       </Section>
 
       <Section title="2. Analyze a repository">
@@ -120,6 +136,10 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
           <code>fail-on</code> on the action (<code>--fail-on</code> on the CLI) is that for one run.
         </p>
         <Code label={`${PRODUCT.folder}/config.json`}>{GATE_CONFIG}</Code>
+        <p>
+          Another pipeline needs no action: the line that installs the command line, then <code>{PRODUCT.command} change --base</code> and
+          the commit or branch to judge against, which ends with exit code 2 when the gate does not pass. It is then at <code>~/.local/bin/{PRODUCT.command}</code>.
+        </p>
       </Section>
 
       <Section title="5. Run the server and dashboard (optional)">
@@ -194,7 +214,7 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
         <p>To your server, with the address of your dashboard. The agent opens it, and you say what it may do:</p>
         <Code label="Claude Code">{`claude mcp add --transport http ${PRODUCT.id} https://${PRODUCT.id}.example.com/mcp`}</Code>
         <p>To the directories of your machine, with no server, or with the one you signed in to with <code>{PRODUCT.command} login</code>:</p>
-        <Code label="Claude Code">{`claude mcp add ${PRODUCT.id} -- node /path/to/${PRODUCT.checkout}/apps/mcp/dist/bin.js`}</Code>
+        <Code label="Claude Code">{`claude mcp add ${PRODUCT.id} -- ${PRODUCT.command} mcp`}</Code>
         <p>
           The agent reads the same list you do. On your machine it can also ask whether each of its edits helped.{' '}
           <Link href="/docs/mcp">Other clients, and every tool it has</Link>.

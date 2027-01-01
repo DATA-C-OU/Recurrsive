@@ -195,14 +195,27 @@ registered with it, what the rules found is said to be part.
 ### CLI
 
 ```bash
-pnpm install && pnpm build
-node apps/cli/dist/bin.js analyze /path/to/repo            # writes .recurrsive/ in the repo
-node apps/cli/dist/bin.js analyze . --format sarif --gate   # for CI and code scanning: exit code 2 when the gate fails
-node apps/cli/dist/bin.js gate                             # the verdict for the latest analysis, with the decisions recorded since
-node apps/cli/dist/bin.js change                           # what the working tree's change does against its base: exit code 2 when it does not pass
-node apps/cli/dist/bin.js opportunities                    # review and decide
-RECURRSIVE_LLM_API_KEY=… node apps/cli/dist/bin.js analyze . --explain   # then have a model read them
-node apps/cli/dist/bin.js analyze . --vulnerabilities      # also ask osv.dev about what the lockfiles install
+curl -fsSL https://recurrsive.com/install.sh | sh     # Linux and macOS
+irm https://recurrsive.com/install.ps1 | iex          # Windows, in PowerShell
+```
+
+One line, for you alone, with everything it needs: nothing is built, no package
+registry is asked, and where there is no Node.js 22.12 or later it brings one of
+its own. The same line brings it up to date, and with `| sh -s -- --remove` at
+its end the first takes it away. Your own server gives the same lines with its
+address in them, and hands out the version it runs. CI installs it this way on
+Linux (Alpine too), macOS and Windows, on x64 and ARM, for every change
+(`scripts/installed.mjs`). From a checkout it is `pnpm install && pnpm build`, then
+`node apps/cli/dist/bin.js` where this says `recurrsive`.
+
+```bash
+recurrsive analyze /path/to/repo            # writes .recurrsive/ in the repo
+recurrsive analyze . --format sarif --gate   # for CI and code scanning: exit code 2 when the gate fails
+recurrsive gate                             # the verdict for the latest analysis, with the decisions recorded since
+recurrsive change                           # what the working tree's change does against its base: exit code 2 when it does not pass
+recurrsive opportunities                    # review and decide
+RECURRSIVE_LLM_API_KEY=… recurrsive analyze . --explain   # then have a model read them
+recurrsive analyze . --vulnerabilities      # also ask osv.dev about what the lockfiles install
 ```
 
 With Docker and neither Node nor pnpm, build the CLI as an image from the

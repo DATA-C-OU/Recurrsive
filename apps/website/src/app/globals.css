@@ -588,6 +588,13 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
   color: var(--rc-text-secondary);
 }
 
+/* The same for one system and for another, side by side where there is room */
+.both {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: var(--rc-space-5);
+}
+
 /* ── Scroll ───────────────────────────────────────────────────────────────── */
 
 ::-webkit-scrollbar {
@@ -1837,6 +1844,17 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
   .hero {
     gap: var(--rc-space-8);
     padding-block: var(--rc-space-8) var(--rc-space-12);
+  }
+  .code-figure figcaption {
+    padding-left: var(--rc-space-4);
+  }
+  .code-block {
+    padding-inline: var(--rc-space-4);
+  }
+  /* What is to be typed is read whole */
+  .code-block.typed {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .changes {
     grid-template-columns: minmax(0, 1fr);

@@ -85,7 +85,7 @@ export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
   // What answers data and not pages authenticates by itself: the API's proxy, and the addresses agents use
-  if (/^\/(?:api|oauth|\.well-known)\/|^\/mcp$/.test(pathname)) return NextResponse.next();
+  if (/^\/(?:api|oauth|install|\.well-known)\/|^\/(?:mcp|install\.sh|install\.ps1)$/.test(pathname)) return NextResponse.next();
 
   if (!isPublicPage(pathname) && !isTokenUsable(request.cookies.get(SESSION_COOKIE)?.value)) {
     const loginUrl = new URL('/login', request.url);

@@ -7,7 +7,9 @@ organization and token ("Before the first release"), and the images are
 published by the first run of CI on `main` that holds them ("The images").
 
 The three services (server, dashboard, website) are not released this way:
-they are deployed from `main` (docs/DEPLOYMENT.md).
+they are deployed from `main` (docs/DEPLOYMENT.md). With the server goes the
+command line it hands out, which is how people get it today and asks nothing of
+a registry ("From a server", below).
 
 ## What is published
 
@@ -45,6 +47,25 @@ tests):
 5. Installed with npm from the tarballs, outside the workspace, the CLI and the
    MCP server answer as the checkout's builds do: the same version, the same
    report and graph on the same project, the same tools.
+
+   No package's install script is run there: npm (since 12), pnpm and bun run none
+   they were not told to, so a package that needs one would install and not work.
+
+## From a server
+
+`node scripts/packages.mjs bundle <folder>` writes the command line whole, as
+one archive: itself and every package it needs at the lockfile's versions, of
+each only what Node.js runs and its license, and the builds of its native
+modules for Linux, macOS and Windows, x64 and ARM. The server's image makes it
+(docker/Dockerfile) and the server gives it to the installers of
+`apps/server/install`, which a person runs with one line. It says the commit it
+was packed from: `recurrsive --version`.
+
+`node scripts/installed.mjs prepare <folder>` and, on each system, `check
+<folder>` hold it to the comparison above, installed as a person does it, with
+the Node.js that is there and with none. CI runs it on six systems and on Alpine
+for every pull request. What the image itself made is installed by
+`scripts/self-host.mjs`, from the address of the dashboard it started.
 
 ## The images
 

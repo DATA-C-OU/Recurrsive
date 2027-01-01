@@ -85,7 +85,7 @@ export default function ExamplePage() {
       <Band
         title="See it yourself"
         isQuiet
-        says={<>The same commit gives the same list on any machine. Once <Link href="/docs/getting-started" style={{ textDecoration: 'underline' }}>the command line is built</Link>:</>}
+        says={<>The same commit gives the same list on any machine. Once <Link href="/docs/getting-started" style={{ textDecoration: 'underline' }}>the command line is installed</Link>:</>}
       >
         <Code label="Run the same analysis">{`git clone ${project.repository} && cd ${project.repository.split('/').at(-1)}
 git checkout ${project.commit}

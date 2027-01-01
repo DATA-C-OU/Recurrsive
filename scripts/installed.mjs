@@ -1,0 +1,154 @@
+#!/usr/bin/env node
+/**
+ * The line a person installs the command line with, run on the system it is
+ * for: Linux (Alpine too), macOS and Windows, with the Node.js that is there
+ * and with none.
+ *
+ *   node scripts/installed.mjs prepare <folder>   on one machine, after `pnpm build`: the archive, the two installers,
+ *                                                 and what this checkout's builds answer
+ *   node scripts/installed.mjs check <folder>     on each system, from that folder and with nothing built: installed
+ *                                                 as a person does it, what it answers is what the builds did
+ *
+ * `check` needs Node.js, git, and what the line itself needs. It installs in
+ * a home of its own and takes it away again (on Windows, from the person's
+ * PATH too).
+ */
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { CLI, MCP, ROOT, analysisOf, built, must, readJson, said, toolsOf, workspace } from './lib/answers.mjs';
+import { PRODUCT } from './lib/product.mjs';
+
+/** Where `check` serves the folder: the installers have it written in them. */
+const PORT = 4870;
+const ADDRESS = `http://127.0.0.1:${PORT}`;
+const ON_WINDOWS = process.platform === 'win32';
+
+async function prepare(folder) {
+  rmSync(folder, { recursive: true, force: true });
+  must('node', [join(ROOT, 'scripts', 'packages.mjs'), 'bundle', join(folder, 'archive')]);
+  const { archiveIn, installer } = await import(`file://${join(ROOT, 'apps/server/dist/command-line.js')}`);
+  const archive = archiveIn(folder);
+  for (const which of ['install.sh', 'install.ps1']) writeFileSync(join(folder, which), installer(which, ADDRESS, archive));
+
+  const work = mkdtempSync(join(tmpdir(), 'prepare-'));
+  const [cli, mcp] = [CLI, MCP].map((name) => workspace().find((pkg) => pkg.name === name));
+  const answers = { ...analysisOf(built(cli), work, 'built'), tools: await toolsOf(built(mcp), join(work, 'project-built', 'fixture')) };
+  writeFileSync(join(folder, 'answers.json'), JSON.stringify({ ...answers, release: `${archive.version}${archive.commit ? ` (${archive.commit.slice(0, 7)})` : ''}` }));
+  rmSync(work, { recursive: true, force: true });
+  console.log(`  ✓ ${folder}: ${archive.file}, ${answers.report.findings.total} findings and ${answers.tools.length} tools to compare with`);
+}
+
+/** The folder, as a server hands it out. */
+async function serving(folder) {
+  const server = createServer((request, response) => {
+    const path = request.url.replace(/^\/install\//, '/archive/');
+    const file = /^\/(?:archive\/)?[\w.-]+$/.test(path) ? join(folder, path) : '';
+    if (!existsSync(file)) return response.writeHead(404).end();
+    return response.end(readFileSync(file));
+  });
+  await new Promise((done) => { server.listen(PORT, '127.0.0.1', done); });
+  return server;
+}
+
+/** What a computer that never had Node.js has on its PATH. */
+function withoutNode(work) {
+  if (ON_WINDOWS) return ['', '\\System32\\WindowsPowerShell\\v1.0', '\\System32'].map((dir) => `${process.env.SystemRoot}${dir}`).join(';');
+  const tools = join(work, 'tools');
+  mkdirSync(tools, { recursive: true });
+  for (const tool of ['sh', 'uname', 'curl', 'tar', 'gzip', 'sha256sum', 'shasum', 'perl', 'grep', 'cut', 'mkdir', 'mktemp', 'rm', 'mv', 'cat', 'chmod', 'find', 'ls', 'dirname', 'sysctl', 'git']) {
+    const at = ['/usr/bin', '/bin', '/usr/sbin', '/sbin'].map((dir) => join(dir, tool)).find(existsSync);
+    if (at && !existsSync(join(tools, tool))) symlinkSync(at, join(tools, tool));
+  }
+  return tools;
+}
+
+/** The home of somebody of this check's own: where the line installs, and what it is taken away from. */
+function personIn(work, name, path) {
+  const home = join(work, name);
+  mkdirSync(home, { recursive: true });
+  const env = { ...process.env, HOME: home, USERPROFILE: home, LOCALAPPDATA: join(home, 'AppData'), ...(path ? { PATH: path, Path: path } : {}) };
+  for (const own of ['XDG_DATA_HOME', 'XDG_BIN_HOME', 'GITHUB_PATH', 'CI', 'NODE_OPTIONS']) delete env[own];
+  const line = (remove) => {
+    const result = ON_WINDOWS
+      ? spawnSync('powershell.exe', ['-NoProfile', '-Command', remove ? `& ([scriptblock]::Create((irm ${ADDRESS}/install.ps1))) -Remove` : `irm ${ADDRESS}/install.ps1 | iex`], { env, encoding: 'utf8' })
+      : spawnSync('/bin/sh', ['-c', `curl -fsSL ${ADDRESS}/install.sh | sh${remove ? ' -s -- --remove' : ''}`], { env, encoding: 'utf8' });
+    return { ok: result.status === 0, says: `${result.stdout ?? ''}${result.stderr ?? ''}${result.error ?? ''}` };
+  };
+  const typed = ON_WINDOWS ? join(env.LOCALAPPDATA, PRODUCT.command, 'bin', `${PRODUCT.command}.cmd`) : join(home, '.local', 'bin', PRODUCT.command);
+  const start = (...first) => (project) => ON_WINDOWS
+    ? { command: 'cmd.exe', args: ['/d', '/c', typed, ...first], options: { cwd: project, env } }
+    : { command: typed, args: first, options: { cwd: project, env } };
+  return { line, typed, start };
+}
+
+async function check(folder) {
+  const expected = readJson(join(folder, 'answers.json'));
+  const work = mkdtempSync(join(tmpdir(), 'installed-'));
+  const problems = [];
+  const server = await besides(folder);
+  try {
+    for (const [name, path] of [['with the Node.js that is here', ''], ['with no Node.js here', withoutNode(work)]]) {
+      const say = (what) => problems.push(`${name}: ${what}`);
+      // nodejs.org has none for Alpine: it is told so, which is all there is to check
+      const alpine = Boolean(path) && existsSync('/etc/alpine-release');
+      const person = personIn(work, path ? 'without' : 'with', path);
+      const began = Date.now();
+      const installed = person.line(false);
+      const took = ((Date.now() - began) / 1000).toFixed(1);
+      if (alpine) {
+        if (installed.ok || !installed.says.includes('apk add nodejs')) say(`does not say what to do:\n${installed.says}`);
+        console.log(`  ✓ ${name}: says what to install first`);
+        continue;
+      }
+      if (!installed.ok) { say(`does not install:\n${installed.says}`); continue; }
+      if (!installed.says.includes(`${PRODUCT.command} ${expected.release} is installed.`)) say(`says something else:\n${installed.says}`);
+      const release = said(person.start(), work, ['--version']).trim();
+      if (release !== expected.release) say(`is version ${release}, not ${expected.release}`);
+      const { report, graph } = analysisOf(person.start(), work, path ? 'without' : 'with');
+      for (const key of Object.keys({ ...expected.report, ...report })) {
+        const [there, here] = [expected.report[key], report[key]].map((value) => JSON.stringify(value));
+        if (there !== here) say(`reports the fixture differently (${key}):\n    built: ${there?.slice(0, 1500)}\n    here:  ${here?.slice(0, 1500)}`);
+      }
+      if (graph !== expected.graph) say(`reads another graph:\n${graph}\n  and not\n${expected.graph}`);
+      const tools = await toolsOf(person.start('mcp'), work);
+      if (JSON.stringify(tools) !== JSON.stringify(expected.tools)) say(`gives an agent ${tools.length} tools, not ${expected.tools.length}`);
+      const removed = person.line(true);
+      if (!removed.ok || existsSync(person.typed)) say(`is not taken away:\n${removed.says}`);
+      console.log(`  ✓ ${name}: ${release} installed in ${took} s; ${report.findings.total} findings, ${tools.length} tools, taken away again`);
+    }
+  } finally {
+    server.kill();
+    rmSync(work, { recursive: true, force: true });
+  }
+  for (const problem of problems) console.error(`  ✗ ${problem}`);
+  if (problems.length > 0) process.exit(1);
+}
+
+/** {@link serving} in a process of its own, once it answers: the line is waited for in this one. */
+async function besides(folder) {
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), 'serve', folder], { stdio: 'inherit' });
+  for (let tried = 0; tried < 50; tried++) {
+    if (await fetch(`${ADDRESS}/install.sh`).then((answer) => answer.ok, () => false)) return child;
+    await new Promise((later) => { setTimeout(later, 100); });
+  }
+  child.kill();
+  throw new Error(`Nothing answers at ${ADDRESS}`);
+}
+
+const [command, folder] = process.argv.slice(2);
+try {
+  if (command === 'prepare' && folder) await prepare(folder);
+  else if (command === 'check' && folder) await check(folder);
+  else if (command === 'serve' && folder) await serving(folder);
+  else {
+    console.error('Usage: node scripts/installed.mjs prepare <folder> | check <folder>');
+    process.exit(1);
+  }
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(1);
+}

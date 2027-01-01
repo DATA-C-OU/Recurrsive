@@ -9,13 +9,10 @@
  * ## Quick Start
  *
  * ```json
- * // In your MCP client configuration (e.g. Claude Desktop), after `pnpm build`:
+ * // In your MCP client configuration (e.g. Claude Desktop), with the command line installed:
  * {
  *   "mcpServers": {
- *     "<product>": {
- *       "command": "node",
- *       "args": ["/path/to/the/checkout/apps/mcp/dist/bin.js"]
- *     }
+ *     "<product>": { "command": "<product>", "args": ["mcp"] }
  *   }
  * }
  * ```

@@ -260,7 +260,10 @@ there is no paid plan; prices are published when they can be bought.
 1. Publish `@recurrsive/cli` and `@recurrsive/mcp` to npm, with the seven
    libraries they are built from (docs/RELEASING.md: built and checked on
    every pull request since 2026-12-08). Owner: the npm organization
-   `recurrsive` and a token as the repository secret `NPM_TOKEN`.
+   `recurrsive` and a token as the repository secret `NPM_TOKEN`. It stands
+   between nobody and the command line since 2027-01-01 (docs/ROADMAP.md, item
+   148: one line installs it from a server); npm is for who wants `npx` and a
+   version to hold on to.
 2. List the GitHub Action (`action.yml`) in the GitHub Marketplace, and the MCP
    server in the MCP registry.
 3. Done 2026-12-08: the owner registered `recurrsive.com`. The website is at

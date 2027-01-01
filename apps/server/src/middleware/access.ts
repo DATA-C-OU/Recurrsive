@@ -54,6 +54,10 @@ export const PUBLIC_ROUTES: ReadonlyArray<readonly [string, string]> = [
   ['POST', '/oauth/register'], // keeps nothing: what is registered is the id itself, signed
   ['POST', '/oauth/token'], // against a code or a pass that was given, and the proof that goes with it
   ['POST', '/oauth/revoke'], // whoever holds a pass can give it back
+  // The command line that matches this server: the open-source program, the same for everyone
+  ['GET', '/install.sh'],
+  ['GET', '/install.ps1'],
+  ['GET', '/install/:file'],
 ];
 
 /** Every method under these prefixes requires admin. */

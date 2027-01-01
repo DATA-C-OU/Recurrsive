@@ -12,6 +12,7 @@
 pnpm install --frozen-lockfile
 pnpm turbo run build typecheck lint test      # what CI runs
 node scripts/packages.mjs check               # what would be published to npm keeps its rule (CI runs it too; docs/RELEASING.md)
+node scripts/installed.mjs prepare /tmp/install && node scripts/installed.mjs check /tmp/install   # the line people install the CLI with, run here (CI runs it on Linux, macOS and Windows)
 node scripts/images.mjs build && node scripts/images.mjs check   # the CLI and the MCP server as images, checked as a person runs them (needs Docker; CI does it on amd64 and arm64)
 node apps/server/dist/bin.js                   # API on :3000; open the dashboard: its first-run setup makes your admin account
 pnpm --filter @recurrsive/server dev          # recompile the server on change (tsc --watch)

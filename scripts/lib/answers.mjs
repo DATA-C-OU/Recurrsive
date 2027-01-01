@@ -51,7 +51,7 @@ export const binOf = (pkg) => Object.values(pkg.manifest.bin)[0];
  * the tool's own arguments, and what it is spawned with. A copy run by node
  * works in the project; an image has the project mounted (scripts/images.mjs).
  */
-export const withNode = (bin) => (project) => ({ command: 'node', args: [bin], options: { cwd: project } });
+export const withNode = (bin, ...first) => (project) => ({ command: 'node', args: [bin, ...first], options: { cwd: project } });
 
 /** This checkout's build of a package. */
 export const built = (pkg) => withNode(join(ROOT, pkg.dir, binOf(pkg)));
@@ -108,7 +108,7 @@ export function writeFixture(dir) {
 /** What a copy of the CLI prints, to a pipe, for the tool's arguments, run on a project. The machine's own wishes about color are left out. */
 export function said(start, project, args) {
   const { command, args: before, options } = start(project);
-  return must(command, [...before, ...args], { ...options, env: { ...process.env, NO_COLOR: undefined, FORCE_COLOR: undefined } });
+  return must(command, [...before, ...args], { ...options, env: { ...(options.env ?? process.env), NO_COLOR: undefined, FORCE_COLOR: undefined } });
 }
 
 /**

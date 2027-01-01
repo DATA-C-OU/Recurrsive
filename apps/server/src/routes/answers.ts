@@ -4445,6 +4445,28 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
    }
   }
  },
+ "GET /install.ps1": {
+  "200": {
+   "media": [
+    "text/plain"
+   ]
+  }
+ },
+ "GET /install.sh": {
+  "200": {
+   "media": [
+    "text/plain"
+   ]
+  }
+ },
+ "GET /install/:file": {
+  "200": {
+   "media": [
+    "application/gzip"
+   ]
+  },
+  "404": {}
+ },
  "GET /ws": {},
  "PATCH /api/v1/config": {
   "200": {

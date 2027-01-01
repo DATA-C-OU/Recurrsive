@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * Agents that act for a person: how one is connected, and those that are,
- * each with the button that ends it. An admin sees the same list of each
+ * Agents that act for a person: how one is connected, here and on the
+ * person's own computer, and those that are, each with the button that ends it. An admin sees the same list of each
  * person's under People.
  */
 
@@ -21,6 +21,7 @@ import { errorMessage } from '@/lib/api/client';
 import type { Role } from '@/lib/auth-context';
 import { AGENT_KINDS } from '@/lib/connect-agent';
 import { formatDateTime } from '@/lib/format';
+import { PRODUCT } from '@/lib/product';
 
 /** What an agent may do with a role, in a word and in a sentence: said where it is chosen and where it is listed. */
 export const AGENT_MAY: Readonly<Record<Role, { word: string; says: string }>> = {
@@ -37,11 +38,12 @@ export const COMMAND_LINE_MAY: typeof AGENT_MAY = {
 };
 
 const never = (): (() => void) => () => undefined;
-/** The address an agent is given: this dashboard's, wherever it is opened. Empty until the page is in a browser. */
-const useAddress = (): string => useSyncExternalStore(never, () => `${window.location.origin}/mcp`, () => '');
+/** This dashboard's address, wherever it is opened. Empty until the page is in a browser. */
+const useAddress = (): string => useSyncExternalStore(never, () => window.location.origin, () => '');
+const useOnWindows = (): boolean => useSyncExternalStore(never, () => /\bWindows\b/.test(navigator.userAgent), () => false);
 
 export function ConnectAgent() {
-  const address = useAddress();
+  const address = `${useAddress()}/mcp`;
   const [chosen, setChosen] = useState(AGENT_KINDS[0]!.key);
   const kind = AGENT_KINDS.find((k) => k.key === chosen) ?? AGENT_KINDS[0]!;
   const text = kind.text(address);
@@ -61,6 +63,42 @@ export function ConnectAgent() {
       <ToCopy text={text} label={`For ${kind.name}`} name={`what ${kind.name} is given`} />
       <p className="mt-3 text-sm text-muted">{kind.then}</p>
       <p className="mt-1 text-sm text-muted">In a repository that is a project here, ask it: <span className="text-ink">“What should I fix first here, and why?”</span></p>
+    </Section>
+  );
+}
+
+/** The one line that installs the command line, for each system: it is fetched from this address, and is the version the server here runs. */
+const INSTALLERS = [
+  { key: 'unix', name: 'Linux and macOS', where: 'In a terminal', line: (address: string) => `curl -fsSL ${address}/install.sh | sh` },
+  { key: 'windows', name: 'Windows', where: 'In PowerShell', line: (address: string) => `irm ${address}/install.ps1 | iex` },
+] as const;
+
+/** The command line on a person's own computer: installed, signed in here, and given to an agent there. */
+export function OnYourComputer() {
+  const address = useAddress();
+  const onWindows = useOnWindows();
+  const [chosen, setChosen] = useState<(typeof INSTALLERS)[number]['key'] | null>(null);
+  const is = INSTALLERS.find((i) => i.key === (chosen ?? (onWindows ? 'windows' : 'unix'))) ?? INSTALLERS[0];
+  const steps = [
+    { says: `${is.where}, install it. It comes with everything it needs, for you alone, and the same line brings it up to date:`, text: is.line(address), name: 'the line that installs it' },
+    { says: 'Sign in to this server, if you want its projects there too:', text: `${PRODUCT.command} login ${address}`, name: 'the line that signs in' },
+    { says: 'Give it to an agent on that computer, which can then ask whether an edit helped before it is pushed:', text: `claude mcp add ${PRODUCT.id} -- ${PRODUCT.command} mcp`, name: 'the line that gives it to Claude Code' },
+  ];
+  return (
+    <Section title="On your computer" description="The command line analyzes what you have not pushed yet, and needs no server to do it.">
+      <div role="group" aria-label="Which system" className="mb-4 flex flex-wrap gap-2">
+        {INSTALLERS.map((i) => (
+          <button key={i.key} type="button" aria-pressed={i.key === is.key} onClick={() => setChosen(i.key)} className={buttonClass('secondary', 'sm')}>{i.name}</button>
+        ))}
+      </div>
+      <ol className="space-y-4">
+        {steps.map((s) => (
+          <li key={s.name}>
+            <p className="mb-2 text-sm text-muted">{s.says}</p>
+            <ToCopy text={s.text} label={s.says} name={s.name} />
+          </li>
+        ))}
+      </ol>
     </Section>
   );
 }

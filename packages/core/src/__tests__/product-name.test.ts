@@ -71,7 +71,7 @@ describe('what a product goes by', () => {
     expect(next).toMatchObject({
       id: 'everyother', command: 'everyother', mcpCommand: 'everyother-mcp', folder: '.everyother', ignoreFile: '.everyotherignore', ignoreMarker: 'everyother-ignore',
       scope: '@everyother', settings: 'EVERYOTHER_', header: 'X-EveryOther-', scheme: 'everyother://', vendor: 'example.other',
-      site: 'https://other.example', source: 'https://github.com/Some-Works/Other', checkout: 'Other', images: 'ghcr.io/some-works/everyother',
+      site: 'https://other.example', server: 'https://app.other.example', source: 'https://github.com/Some-Works/Other', checkout: 'Other', images: 'ghcr.io/some-works/everyother',
     });
     expect(next.setting('API_KEY')).toBe('EVERYOTHER_API_KEY');
     expect(productOf({ name: 'Every Other', company: 'Some Works', domain: 'other.example', repository: 'a/b', id: 'other' })).toMatchObject({ command: 'other', settings: 'OTHER_', header: 'X-EveryOther-' });

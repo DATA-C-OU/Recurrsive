@@ -84,9 +84,10 @@ export function createServer(may: (role: ToolRole) => boolean = (role) => role !
  * Start the MCP server on this process's standard input and output, for a
  * client of any version of the protocol: the first thing it says tells which.
  *
- * This is the primary entry point for the `mcp` binary.
- * The server communicates with the AI assistant over stdin/stdout
- * using the Model Context Protocol.
+ * This is the primary entry point for the `mcp` binary and for the command
+ * line's `mcp`. The server communicates with the AI assistant over
+ * stdin/stdout using the Model Context Protocol, so a failure nothing caught
+ * is said on the error output, and ends the process.
  *
  * @example
  * ```ts
@@ -95,6 +96,13 @@ export function createServer(may: (role: ToolRole) => boolean = (role) => role !
  * ```
  */
 export function startServer(): void {
+  const fatal = (reason: unknown): void => {
+    process.stderr.write(`[${PRODUCT.mcpCommand}] ${reason instanceof Error ? reason.message : String(reason)}\n`);
+    process.exit(1);
+  };
+  process.on('uncaughtException', fatal);
+  process.on('unhandledRejection', fatal);
+
   // Clean up state on process exit
   const cleanup = async (): Promise<void> => {
     await state.dispose();

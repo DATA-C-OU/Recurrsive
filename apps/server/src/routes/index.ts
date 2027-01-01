@@ -41,6 +41,8 @@ import { registerOpportunityRoutes } from './opportunities.js';
 import { registerRuleRoutes } from './rules.js';
 import { registerProductionRoutes } from './production.js';
 import { registerSSORoutes } from './sso.js';
+import { registerInstallRoutes } from './install.js';
+
 /**
  * Register all REST API routes on the Fastify application.
  *
@@ -67,6 +69,7 @@ import { registerSSORoutes } from './sso.js';
  * - `/api/v1/ask/*` — Questions asked in words, their answers and conversations
  * - `/mcp` — This server over the Model Context Protocol, for agents
  * - `/api/v1/sso/*` — SAML single sign-on (admins configure providers)
+ * - `/install.sh`, `/install.ps1`, `/install/*` — The command line that matches this server
  *
  * @param app - The Fastify application instance.
  */
@@ -102,4 +105,5 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await registerAskRoutes(app);
   await registerMcpRoutes(app);
   await registerAgentRoutes(app);
+  await registerInstallRoutes(app);
 }

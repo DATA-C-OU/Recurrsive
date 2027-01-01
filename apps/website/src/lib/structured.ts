@@ -22,7 +22,7 @@ const ALWAYS: readonly Thing[] = [
   { '@type': 'WebSite', ...SITE, name: PRODUCT.name, url: PRODUCT.site, description: PROMISE, inLanguage: 'en', publisher: MAKER },
   {
     '@type': 'SoftwareApplication', ...SOFTWARE, name: PRODUCT.name, url: PRODUCT.site, description: PROMISE, applicationCategory: 'DeveloperApplication',
-    softwareRequirements: 'Node.js 22, git', license: 'https://www.apache.org/licenses/LICENSE-2.0', isAccessibleForFree: true,
+    operatingSystem: 'Linux, macOS, Windows', softwareRequirements: 'git', installUrl: `${PRODUCT.site}/docs/getting-started#install`, license: 'https://www.apache.org/licenses/LICENSE-2.0', isAccessibleForFree: true,
     offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' }, sameAs: PRODUCT.source, publisher: MAKER, image: `${PRODUCT.site}${previewPath('/')}`,
   },
 ];

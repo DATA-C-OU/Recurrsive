@@ -110,6 +110,14 @@ export const AREAS: readonly Area[] = [
     },
   },
   {
+    id: 'command-line', name: 'The command line', says: 'This server hands out the command line that matches it, with everything it needs, to whoever runs one line with its address, or its dashboard’s: `curl -fsSL <address>/install.sh | sh`, and in PowerShell on Windows `irm <address>/install.ps1 | iex`. Nobody signs in for it: it is the open-source program, the same for everyone.',
+    operations: {
+      'GET /install.sh': 'The installer for Linux and macOS, as text to read or to run. It says at its top what it writes, and takes `--remove`.',
+      'GET /install.ps1': 'The installer for Windows, in PowerShell: the same, with `-Remove`.',
+      'GET /install/:file': 'The archive the two fetch and check, by the name they give it. Another name answers 404: the server has moved to another version since.',
+    },
+  },
+  {
     id: 'findings', name: 'Findings and health', says: 'What the rules found in the latest analysis, place by place, before it is grouped into things to do.',
     operations: {
       'GET /api/v1/findings': 'The findings, the most severe first, a page at a time, with their places, evidence and confidence. Asked by severity, category, health dimension, rule, or where: a text a place\'s path contains, so what was found in a file or a directory.',

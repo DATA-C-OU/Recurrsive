@@ -12,6 +12,18 @@ they remain in the git history.
 
 ### The product
 
+- The command line installs with one line: `curl -fsSL
+  https://recurrsive.com/install.sh | sh`, or `irm
+  https://recurrsive.com/install.ps1 | iex` on Windows. It took a clone, pnpm
+  and a build. A server hands out the one that matches it, the dashboard gives
+  the line with its own address (Agents, "On your computer"), and
+  `recurrsive --version` says the commit. It needs no Node.js, no registry and no
+  administrator. `recurrsive mcp` is the program for a coding agent, in the same
+  install.
+- The npm packages work with npm 12, which runs no package's install script: the
+  graph was not saved there, and `recurrsive graph` said to run the analysis that
+  had just been run. SQLite now comes built (`better-sqlite3` 13), and the
+  packages' rule installs them with no script run.
 - What the model wrote is kept while the code says the same. A debate on a
   verdict was fingerprinted on every word it was shown, "searched the 10,545
   files" included, so adding any file to a repository threw all of them away
