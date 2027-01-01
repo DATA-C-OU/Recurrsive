@@ -42,12 +42,15 @@ function Change({ diff }: { diff: string }) {
   return <div className="space-y-2" data-testid="fix-change">{filesOfDiff(diff).map((f) => <ChangedFile key={f.file} {...f} />)}</div>;
 }
 
-/** The pull request a fix was opened as, and what says whether it landed. */
-function Opened({ as: { number, url, into, opened_by: by, opened_at: at }, repository }: { as: NonNullable<FixAsked['pull_request']>; repository: string | undefined }) {
+/** "Pull request", at the start of a sentence. */
+const begun = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+
+/** What a fix was opened as, and what says whether it landed. */
+function Opened({ as: { label, url, into, opened_by: by, opened_at: at }, here }: { as: NonNullable<FixAsked['pull_request']>; here: OpportunityFixes['pull_requests'] }) {
   return (
     <p className="text-sm text-ink" data-testid="fix-opened">
       <Tag tone="success" className="mr-2">Opened</Tag>{' '}
-      <a href={url} target="_blank" rel="noopener noreferrer" className="text-link">Pull request #{number}</a>{repository ? ` on ${repository}` : ''}, into <code>{into}</code>{by ? `, by ${by}` : ''} <span title={formatDateTime(at)}>{timeAgo(at)}</span>. Once it is merged, the next analysis says whether the fix landed.
+      <a href={url} target="_blank" rel="noopener noreferrer" className="text-link">{begun(here?.calls ?? 'pull request')} {label}</a>{here ? ` on ${here.repository}` : ''}, into <code>{into}</code>{by ? `, by ${by}` : ''} <span title={formatDateTime(at)}>{timeAgo(at)}</span>. Once it is merged, the next analysis says whether the fix landed.
     </p>
   );
 }
@@ -129,7 +132,7 @@ function PullRequestsOff({ here }: { here: NonNullable<OpportunityFixes['pull_re
   const { user } = useAuth();
   return (
     <p className="text-xs text-muted" data-testid="pull-requests-off">
-      {hasRole(user?.role, 'admin') ? <>To open fixes as pull requests on {here.repository}, turn that on under <Link href="/github" className="text-link">GitHub</Link>.</> : here.refused}
+      {hasRole(user?.role, 'admin') ? <>To open fixes as {here.calls}s on {here.repository}, turn that on under <Link href="/connections" className="text-link">Issues and pull requests</Link>.</> : here.refused}
     </p>
   );
 }
@@ -155,8 +158,8 @@ function Proven({ asked, fix, name, here, open, again, failure }: {
       <Meets others={asked.meets} />
       <Change diff={fix.diff} />
       <Besides fix={fix} />
-      {opened && <Opened as={opened} repository={here?.repository} />}
-      <TakeIt fix={fix} name={name} again={again} isOpened={opened !== null} open={open && here ? { button: open, says: `The pull request is opened on ${here.repository}, on a branch of its own. Nothing is merged.` } : null} />
+      {opened && <Opened as={opened} here={here} />}
+      <TakeIt fix={fix} name={name} again={again} isOpened={opened !== null} open={open && here ? { button: open, says: `The ${here.calls} is opened on ${here.repository}, on a branch of its own. Nothing is merged.` } : null} />
       {here?.code === 'PULL_REQUESTS_OFF' && fix.applies && !opened && <PullRequestsOff here={here} />}
       <WrittenBy asked={asked} fix={fix} />
       {failure}
@@ -210,6 +213,7 @@ export function WrittenFix({ opportunity, finding, fixes, onAsked, first = false
   const not = fixes.refused ?? fixes.refused_of[finding] ?? null;
   const isAnalyst = hasRole(user?.role, 'analyst');
   const may = isAnalyst && not === null;
+  const calls = fixes.pull_requests?.calls ?? 'pull request';
   const canOpen = isAnalyst && canBeOpened(asked, fixes.pull_requests);
   const press = async (what: keyof typeof PRESSED) => {
     setSending(what);
@@ -223,7 +227,7 @@ export function WrittenFix({ opportunity, finding, fixes, onAsked, first = false
       setSending(null);
     }
   };
-  const offered = [...(may && !asked ? [{ says: 'Write a fix', run: () => void press('write') }] : []), ...(canOpen ? [{ says: 'Open the fix as a pull request', run: () => void press('open') }] : [])];
+  const offered = [...(may && !asked ? [{ says: 'Write a fix', run: () => void press('write') }] : []), ...(canOpen ? [{ says: `Open the fix as a ${calls}`, run: () => void press('open') }] : [])];
   useActions('open', 'This opportunity', first && sending === null ? offered : []);
 
   const button = (label: string) => may && (
@@ -235,7 +239,7 @@ export function WrittenFix({ opportunity, finding, fixes, onAsked, first = false
   const open = canOpen && (
     <button type="button" disabled={sending !== null} onClick={() => void press('open')} className={buttonClass('primary', 'sm')}>
       <GitPullRequestArrow className="h-3.5 w-3.5" aria-hidden="true" />
-      {sending === 'open' ? 'Opening…' : 'Open a pull request'}
+      {sending === 'open' ? 'Opening…' : `Open a ${calls}`}
     </button>
   );
   const failure = error && <p role="alert" className="text-sm text-danger">{error}</p>;

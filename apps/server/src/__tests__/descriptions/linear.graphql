@@ -1,0 +1,154 @@
+# From https://raw.githubusercontent.com/linear/linear/master/packages/sdk/src/schema.graphql: the types and fields the product asks for (apps/server/scripts/described.mjs)
+
+type Query {
+  issue(id: String!): Issue!
+  team(id: String!): Team!
+  teams(after: String, before: String, filter: TeamFilter, first: Int, includeArchived: Boolean, last: Int, orderBy: PaginationOrderBy): TeamConnection!
+  viewer: User!
+}
+
+type User {
+  email: String!
+  name: String!
+}
+
+type TeamConnection {
+  nodes: [Team!]!
+}
+
+type Team {
+  id: ID!
+  key: String!
+  name: String!
+  states(after: String, before: String, filter: WorkflowStateFilter, first: Int, includeArchived: Boolean, last: Int, orderBy: PaginationOrderBy): WorkflowStateConnection!
+}
+
+type Mutation {
+  commentCreate(input: CommentCreateInput!): CommentPayload!
+  issueCreate(input: IssueCreateInput!): IssuePayload!
+  issueUpdate(id: String!, input: IssueUpdateInput!): IssuePayload!
+}
+
+type IssuePayload {
+  issue: Issue
+  success: Boolean!
+}
+
+type Issue {
+  id: ID!
+  identifier: String!
+  state: WorkflowState!
+  team: Team!
+  url: String!
+}
+
+type CommentPayload {
+  success: Boolean!
+}
+
+type WorkflowState {
+  id: ID!
+  position: Float!
+  type: String!
+}
+
+type WorkflowStateConnection {
+  nodes: [WorkflowState!]!
+}
+
+input IssueCreateInput {
+  assigneeId: String
+  completedAt: DateTime
+  createAsUser: String
+  createdAt: DateTime
+  cycleId: String
+  delegateId: String
+  description: String
+  displayIconUrl: String
+  dueDate: TimelessDate
+  estimate: Int
+  id: String
+  labelIds: [String!]
+  lastAppliedTemplateId: String
+  parentId: String
+  preserveSortOrderOnCreate: Boolean
+  priority: Int
+  prioritySortOrder: Float
+  projectId: String
+  projectMilestoneId: String
+  referenceCommentId: String
+  releaseIds: [String!]
+  slaBreachesAt: DateTime
+  slaStartedAt: DateTime
+  slaType: SLADayCountType
+  sortOrder: Float
+  sourceCommentId: String
+  stateId: String
+  subIssueSortOrder: Float
+  subscriberIds: [String!]
+  teamId: String!
+  templateId: String
+  title: String
+  useDefaultTemplate: Boolean
+}
+
+input CommentCreateInput {
+  body: String
+  createAsUser: String
+  createOnSyncedSlackThread: Boolean
+  createdAt: DateTime
+  displayIconUrl: String
+  doNotSubscribeToIssue: Boolean
+  documentContentId: String
+  id: String
+  initiativeId: String
+  initiativeUpdateId: String
+  issueId: String
+  parentId: String
+  postId: String
+  projectId: String
+  projectUpdateId: String
+  quotedText: String
+}
+
+input IssueUpdateInput {
+  addedLabelIds: [String!]
+  addedReleaseIds: [String!]
+  assigneeId: String
+  autoClosedByParentClosing: Boolean
+  cycleId: String
+  delegateId: String
+  description: String
+  dueDate: TimelessDate
+  estimate: Int
+  inheritsSharedAccess: Boolean
+  labelIds: [String!]
+  lastAppliedTemplateId: String
+  parentId: String
+  priority: Int
+  prioritySortOrder: Float
+  projectId: String
+  projectMilestoneId: String
+  releaseIds: [String!]
+  removedLabelIds: [String!]
+  removedReleaseIds: [String!]
+  slaBreachesAt: DateTime
+  slaStartedAt: DateTime
+  slaType: SLADayCountType
+  snoozedById: String
+  snoozedUntilAt: DateTime
+  sortOrder: Float
+  stateId: String
+  subIssueSortOrder: Float
+  subscriberIds: [String!]
+  teamId: String
+  title: String
+  trashed: Boolean
+}
+
+scalar DateTime
+scalar PaginationOrderBy
+scalar SLADayCountType
+scalar TeamFilter
+scalar TimelessDate
+scalar WorkflowStateFilter

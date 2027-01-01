@@ -6,7 +6,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -14,6 +14,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ProjectInbox, ProjectStanding } from '#engine';
 import { createServer } from '../index.js';
 import type { ProjectRecord } from '../project-records.js';
+import { projects } from '../project-states.js';
 import { refreshStandings, STANDINGS } from '../standings.js';
 import { store } from '../store.js';
 import { eventually } from './helpers/eventually.js';
@@ -120,6 +121,29 @@ describe('where each project stands', () => {
     expect(await state()).toBe('false_positive');
     await app.inject({ method: 'POST', url: `/api/v1/opportunities/decisions/undo?project=${busy.id}`, headers: auth, payload: { ids: [id] } });
     expect(await state()).toBe('open');
+  });
+
+  it('and what was decided, for the list of connections, which opens no project', async () => {
+    const opens = vi.spyOn(projects, 'stateOf');
+    const withheld = async () => {
+      const rows = (await app.inject({ url: '/api/v1/connections', headers: auth })).json().data.projects as Array<{ project_id: string; issues: { to_open: number; withheld: number } }>;
+      const { to_open, withheld: kept } = rows.find((r) => r.project_id === busy.id)!.issues;
+      return to_open + kept;
+    };
+    const before = await withheld();
+    expect(opens).not.toHaveBeenCalled();
+    opens.mockRestore();
+    const id = ((await app.inject({ url: `/api/v1/opportunities?limit=200&project=${busy.id}`, headers: auth })).json().data as Array<{ id: string; status: string }>).find((o) => o.status === 'proposed')!.id;
+    await app.inject({ method: 'PATCH', url: `/api/v1/opportunities/${id}?project=${busy.id}`, headers: auth, payload: { status: 'accepted' } });
+    expect(await withheld()).toBe(before + 1);
+    // One kept before decisions were: read again when the server starts
+    const [[path, kept]] = (await store.entries<{ decided?: unknown }>(STANDINGS)).filter(([key]) => key.endsWith('zeta')) as [[string, { decided?: unknown }]];
+    const { decided: _decided, ...older } = kept;
+    await store.set(STANDINGS, path, older);
+    expect(await withheld()).toBe(0);
+    await refreshStandings();
+    expect(await withheld()).toBe(before + 1);
+    await app.inject({ method: 'POST', url: `/api/v1/opportunities/decisions/undo?project=${busy.id}`, headers: auth, payload: { ids: [id] } });
   });
 
   it('made by another version of the engine is not shown, and is read again from the results when the server starts', async () => {

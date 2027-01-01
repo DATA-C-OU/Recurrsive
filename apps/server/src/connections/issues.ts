@@ -1,7 +1,8 @@
 /**
- * An opportunity tracked as an issue in its repository's own tracker (GitHub,
- * or GitHub Enterprise), so a team works it where it works everything else
- * while the product keeps the issue true:
+ * An opportunity tracked as an issue where a team tracks its work: in its
+ * repository's own tracker (GitHub, GitLab) or in another (Jira, Linear), so
+ * the team works it where it works everything else while the product keeps
+ * the issue true:
  *
  *   accepted or put in progress → the issue is opened (once)
  *   progress on the next analysis → a comment with the counts
@@ -10,22 +11,27 @@
  *   rejected or archived         → closed as not planned, with the decision's reason
  *   the decision that opened it undone → closed as not planned, saying so
  *
- * A security or privacy opportunity is never opened as an issue on a public
- * repository, where anyone could read how to exploit it before it is fixed:
- * the repository's visibility is read when such an issue would be opened, and
- * the opportunity is counted as withheld instead (report it privately, as a
- * security advisory).
+ * A security or privacy opportunity is never opened where anyone could read
+ * how to exploit it before it is fixed: whether the place is public is read
+ * when such an issue would be opened. It is opened for the team alone where
+ * the system can do that (GitLab's confidential issues); else it is counted
+ * as withheld (report it privately, as a security advisory).
  *
  * The product's record stays the truth and the issue mirrors it: an issue
  * closed by hand does not change the opportunity. A project is tracked once an
- * admin turns it on, through its host's token (github.ts); a call that fails
- * is kept on the project's record with why, and the work that caused it goes
- * on.
+ * admin turns it on, as the account its tracker's host has (accounts.ts); a
+ * call that fails is kept on the project's record with why, and the work that
+ * caused it goes on. Where a project's issues go can change; each that was
+ * opened is kept true where it is.
  */
 
 import { PRODUCT, CHECK_YOURSELF, createLogger, nowISO, placeName, plural, sourceUrl, type Opportunity } from '#core';
 import { store } from '../store.js';
-import { callGitHub, disclosedPrivately, lookAt, repositoryOfProject, told, type GitHubRepository } from './github.js';
+import { askAbout, listAccounts, pagesOf, repositoryAt, WHERE } from './accounts.js';
+import { ConnectionError } from './refusals.js';
+import type { Place, Settled, Tracker } from './system.js';
+import { systemOf } from './systems.js';
+import { code, link, strong, theirs, type Line, type Words } from './words.js';
 import { opportunityLink } from '../dashboard-links.js';
 import type { ProjectRecord } from '../project-records.js';
 import { emit } from '../events/bus.js';
@@ -39,25 +45,39 @@ const LINKS = 'issue_links';
 /** What is kept of a project's tracking: where its issues go, and the last call that failed. */
 export interface IssueTracking {
   projectId: string;
-  repository: GitHubRepository;
+  place: Place;
   enabledAt: string;
   enabledBy: string;
   lastError: { at: string; message: string } | null;
-  /** Whether the repository was public when its visibility was last read (enabling tracking, or opening a withheld kind of issue). */
+  /** Whether anyone could read the place when that was last asked (enabling tracking, or opening an issue that must not be read by all). */
   public: boolean;
 }
 
 /** The issue an opportunity is tracked in. */
 export interface IssueLink {
-  number: number;
+  /** Where it was opened: the project's issues may go elsewhere since. */
+  place: Place;
+  /** What its system is asked for it by, and what people call it: `#12`, `SHOP-12`. */
+  id: string;
+  label: string;
   url: string;
   state: 'open' | 'closed';
   updatedAt: string;
 }
 
 /** An issue link as the API gives it. */
-export function issueJson(link: IssueLink): { number: number; url: string; state: 'open' | 'closed'; updated_at: string } {
-  return { number: link.number, url: link.url, state: link.state, updated_at: link.updatedAt };
+export function issueJson({ place, label, url, state, updatedAt }: IssueLink): { label: string; system: string; url: string; state: 'open' | 'closed'; updated_at: string } {
+  return { label, system: systemOf(place.system).name, url, state, updated_at: updatedAt };
+}
+
+/** What may not be read by anyone before it is fixed: neither an issue nor a pull request of it is opened where anyone reads it. */
+export const disclosedPrivately = (category: string): boolean => category === 'security' || category === 'privacy';
+
+/** How a place's system tracks work. @throws {ConnectionError} for one that does not. */
+function trackerOf({ system, name }: Place): Tracker {
+  const { issues, name: called } = systemOf(system);
+  if (!issues) throw new ConnectionError(400, `${called} keeps no issues of ${name}: choose where they go under ${WHERE}.`, 'NOT_CONNECTABLE');
+  return issues;
 }
 
 // ── Tracking a project ────────────────────────────────────────────────────
@@ -70,14 +90,26 @@ export async function trackingOf(projectId: string): Promise<IssueTracking | nul
   return (await store.get<IssueTracking>(TRACKING, projectId)) ?? null;
 }
 
-/** Turn tracking on for a project: its repository must be on a GitHub host with a token that can read it and its issues. */
-export async function enableTracking(project: ProjectRecord, by: string): Promise<IssueTracking> {
-  const repository = repositoryOfProject(project);
-  // The calls that need what tracking needs: reading the repository (its visibility) and its issues with the token
-  const { public: visible } = await lookAt(repository, 'issues');
-  await callGitHub(repository, 'issues', 'GET', '/issues?per_page=1&state=all');
+/** Where a project's issues would go: the place chosen, or, where none is, its repository's own tracker. */
+async function placeFor(project: ProjectRecord, chosen: Pick<Place, 'system' | 'host' | 'at'> | undefined): Promise<Place> {
+  if (!chosen) {
+    const place = repositoryAt(project.repository, await listAccounts());
+    if (!place) throw new ConnectionError(400, `${project.name} is at ${project.repository}, which is no repository on a system connected here. Connect its host, or choose where its issues go, under ${WHERE}.`, 'NOT_CONNECTABLE');
+    return place;
+  }
+  const place = { ...chosen, name: chosen.at };
+  const { places } = trackerOf(place);
+  const known = places ? (await places(await askAbout(place, 'issues'))).find((p) => p.at === chosen.at) : place;
+  if (!known) throw new ConnectionError(422, `The account at ${chosen.host} reaches nothing called "${chosen.at}" there.`, 'CONNECTION_REFUSED');
+  return { ...chosen, name: known.name };
+}
+
+/** Turn tracking on for a project, or send its issues elsewhere from now on: the place has to be reached by the account its host has. */
+export async function enableTracking(project: ProjectRecord, by: string, chosen?: Pick<Place, 'system' | 'host' | 'at'>): Promise<IssueTracking> {
   const before = await trackingOf(project.id);
-  const tracking: IssueTracking = { projectId: project.id, repository, enabledAt: before?.enabledAt ?? nowISO(), enabledBy: before?.enabledBy ?? by, lastError: null, public: visible };
+  const place = before && !chosen ? before.place : await placeFor(project, chosen);
+  const { public: visible } = await trackerOf(place).look(await askAbout(place, 'issues'), place);
+  const tracking: IssueTracking = { projectId: project.id, place, enabledAt: before?.enabledAt ?? nowISO(), enabledBy: before?.enabledBy ?? by, lastError: null, public: visible };
   await store.set<IssueTracking>(TRACKING, project.id, tracking);
   return tracking;
 }
@@ -121,31 +153,28 @@ export async function linkOf(projectId: string, opportunityId: string): Promise<
 
 // ── What an issue says ────────────────────────────────────────────────────
 
-/** The issue's body: the problem, where it is (linked at the analyzed commit), the recommended fix, and how it closes. */
-export function issueBody(project: ProjectRecord, repo: GitHubRepository, opportunity: Opportunity, commit: string | undefined): string {
+/** What the issue says: the problem, where it is (linked at the analyzed commit), the recommended fix, and how it closes. */
+export function issueWords(project: ProjectRecord, place: Place | null, opportunity: Opportunity, commit: string | undefined): Words {
   const at = commit ?? 'HEAD';
-  const page = { kind: 'github', web: `${repo.web}/${repo.owner}/${repo.name}` } as const;
+  const pages = pagesOf(project.repository, place);
   // A file the project does not have (the README a rule says is missing) is named and not linked: its page would be empty
-  const places = opportunity.locations.slice(0, 25).map((l) => (opportunity.found_in?.[l.file] === '' ? `- \`${l.file}\`` : `- [\`${placeName(l)}\`](${sourceUrl(page, at, l)})`));
+  const places = opportunity.locations.slice(0, 25).map((l): Line => [opportunity.found_in?.[l.file] === '' ? code(l.file) : code(placeName(l), pages ? sourceUrl(pages, at, l) : undefined)]);
   const more = opportunity.locations.length - places.length;
-  const link = opportunityLink(project.slug, opportunity.id);
+  const page = opportunityLink(project.slug, opportunity.id);
   return [
-    opportunity.problem.split('\n').map((s) => (s.startsWith('- ') ? s : `- ${s}`)).join('\n'),
-    '',
-    `**Where** (${plural(opportunity.locations.length, 'place')}${commit ? `, at ${commit.slice(0, 10)}` : ''})`,
-    '',
-    ...places,
-    ...(more > 0 ? [`- and ${plural(more, 'more place')}`] : []),
-    '',
-    `**Recommended fix**: ${opportunity.recommendation}`,
-    '',
-    ...(opportunity.validation.check_yourself ? [`**${CHECK_YOURSELF}**: ${opportunity.validation.check_yourself}`, ''] : []),
-    `Severity ${opportunity.severity}, ${opportunity.category.replace(/_/g, ' ')}, ${Math.round(opportunity.confidence * 100)}% confidence.${link ? ` [The opportunity in ${PRODUCT.name}](${link}).` : ''}`,
-    '',
-    '---',
-    `_Opened by ${PRODUCT.name} because the opportunity was taken on. It is closed when an analysis verifies the fix (the rule no longer finds it), and reopened if it comes back. Closing it by hand does not change the opportunity._`,
-  ].join('\n');
+    { points: opportunity.problem.split('\n').filter((said) => said.trim() !== '').map((said): Line => [said.replace(/^- /, '')]) },
+    [strong('Where'), ` (${plural(opportunity.locations.length, 'place')}${commit ? `, at ${commit.slice(0, 10)}` : ''})`],
+    { points: [...places, ...(more > 0 ? [[`and ${plural(more, 'more place')}`]] : [])] },
+    [strong('Recommended fix'), `: ${opportunity.recommendation}`],
+    ...toCheck(opportunity),
+    [`Severity ${opportunity.severity}, ${opportunity.category.replace(/_/g, ' ')}, ${Math.round(opportunity.confidence * 100)}% confidence.`, ...(page ? [' ', link(`The opportunity in ${PRODUCT.name}`, page), '.'] : [])],
+    { aside: [`Opened by ${PRODUCT.name} because the opportunity was taken on. It is closed when an analysis verifies the fix (the rule no longer finds it), and reopened if it comes back. Closing it by hand does not change the opportunity.`] },
+  ];
 }
+
+/** What no analysis could see of a verified fix; nothing where nothing stays. */
+const toCheck = (opportunity: Pick<Opportunity, 'validation'> | undefined): Line[] =>
+  (opportunity?.validation.check_yourself ? [[strong(CHECK_YOURSELF), `: ${opportunity.validation.check_yourself}`]] : []);
 
 // ── Keeping an issue true ─────────────────────────────────────────────────
 
@@ -187,30 +216,34 @@ async function succeeded(tracking: IssueTracking): Promise<void> {
   if (now) await store.set<IssueTracking>(TRACKING, tracking.projectId, { ...now, lastError: null });
 }
 
-async function comment(repo: GitHubRepository, number: number, text: string): Promise<void> {
-  await callGitHub(repo, 'issues', 'POST', `/issues/${number}/comments`, { body: text });
+async function comment({ place, id }: IssueLink, words: Words): Promise<void> {
+  await trackerOf(place).say(await askAbout(place, 'issues'), place, id, words);
 }
 
-async function setState(repo: GitHubRepository, link: IssueLink, state: 'open' | 'closed', reason?: 'completed' | 'not_planned' | 'reopened'): Promise<IssueLink> {
-  await callGitHub(repo, 'issues', 'PATCH', `/issues/${link.number}`, { state, ...(reason ? { state_reason: reason } : {}) });
-  return { ...link, state, updatedAt: nowISO() };
+async function settle(link: IssueLink, to: Settled): Promise<IssueLink> {
+  await trackerOf(link.place).settle(await askAbout(link.place, 'issues'), link.place, link.id, to);
+  return { ...link, state: to === 'open' ? 'open' : 'closed', updatedAt: nowISO() };
 }
 
 /**
  * Open the opportunity's issue, the one place an issue is created: a kind
- * that must be disclosed privately is withheld when the repository is public
- * now (read at this moment, and kept on the project so the page says so).
- * Returns whether it was opened.
+ * that must be disclosed privately is opened for the team alone, or withheld
+ * where the system cannot do that, when anyone reads the place now (asked at
+ * this moment, and kept on the project so the page says so). Returns whether
+ * it was opened.
  */
-async function openIssue(project: ProjectRecord, repo: GitHubRepository, opportunity: Opportunity, commit: string | undefined): Promise<boolean> {
+async function openIssue(project: ProjectRecord, place: Place, opportunity: Opportunity, commit: string | undefined): Promise<boolean> {
+  const [tracker, ask] = [trackerOf(place), await askAbout(place, 'issues')];
+  let isPrivate = false;
   if (disclosedPrivately(opportunity.category)) {
-    const { public: visible } = await lookAt(repo, 'issues');
+    const { public: visible } = await tracker.look(ask, place);
     const tracking = await trackingOf(project.id);
     if (tracking && tracking.public !== visible) await store.set<IssueTracking>(TRACKING, project.id, { ...tracking, public: visible });
-    if (visible) return false;
+    if (visible && !tracker.keepsPrivate) return false;
+    isPrivate = visible;
   }
-  const created = await callGitHub(repo, 'issues', 'POST', '/issues', { title: opportunity.title, body: issueBody(project, repo, opportunity, commit) });
-  await saveLink(project, opportunity.id, { number: Number(told(repo, created, 'number')), url: told(repo, created, 'html_url'), state: 'open', updatedAt: nowISO() });
+  const opened = await tracker.open(ask, place, { title: opportunity.title, words: issueWords(project, repositoryAt(project.repository, await listAccounts()), opportunity, commit), isPrivate });
+  await saveLink(project, opportunity.id, { place, ...opened, state: 'open', updatedAt: nowISO() });
   return true;
 }
 
@@ -231,31 +264,31 @@ export function issueStep(status: string, link: IssueLink | null): IssueStep | n
 }
 
 /** Take one step on the tracker; false when nothing was changed (an issue withheld from a public repository). */
-async function takeStep(step: IssueStep, project: ProjectRecord, repo: GitHubRepository, opportunity: Opportunity, link: IssueLink | null, commit: string | undefined): Promise<boolean> {
-  if (step === 'open' || !link) return openIssue(project, repo, opportunity, commit);
+async function takeStep(step: IssueStep, project: ProjectRecord, place: Place, opportunity: Opportunity, link: IssueLink | null, commit: string | undefined): Promise<boolean> {
+  if (step === 'open' || !link) return openIssue(project, place, opportunity, commit);
   const reason = opportunity.decision_reason;
-  const text = step === 'reopen' ? `Taken on again in ${PRODUCT.name} (${opportunity.status.replace('_', ' ')}).`
-    : step === 'close-undone' ? `The decision to take it on was undone in ${PRODUCT.name}.`
-    : step === 'close-not-planned' ? `Set aside in ${PRODUCT.name} (${opportunity.status})${reason ? `: ${reason}` : ''}.`
-      : `Verified in ${PRODUCT.name}: an analysis no longer finds it.${toCheck(opportunity)}`;
-  await comment(repo, link.number, text);
-  const next = step === 'reopen' ? await setState(repo, link, 'open', 'reopened') : await setState(repo, link, 'closed', step === 'close-completed' ? 'completed' : 'not_planned');
+  await comment(link, step === 'reopen' ? [[`Taken on again in ${PRODUCT.name} (${opportunity.status.replace('_', ' ')}).`]]
+    : step === 'close-undone' ? [[`The decision to take it on was undone in ${PRODUCT.name}.`]]
+      : step === 'close-not-planned' ? [[`Set aside in ${PRODUCT.name} (${opportunity.status})${reason ? ': ' : '.'}`, ...(reason ? [...theirs(reason), '.'] : [])]]
+        : [[`Verified in ${PRODUCT.name}: an analysis no longer finds it.`], ...toCheck(opportunity)]);
+  const next = await settle(link, step === 'reopen' ? 'open' : step === 'close-completed' ? 'completed' : 'not_planned');
   await saveLink(project, opportunity.id, next);
   return true;
 }
 
 /**
  * How far a project's tracker is from its record: the issues to open or
- * reopen, to close, and those withheld (a kind disclosed privately, while the
- * repository is public or its visibility has not been read yet).
+ * reopen, to close, and those withheld (a kind disclosed privately, while
+ * anyone reads the place or that has not been asked yet, in a system that
+ * opens no issue for the team alone).
  */
-export function trackerGap(links: ReadonlyMap<string, IssueLink>, opportunities: readonly Opportunity[], repositoryPublic: boolean | null): { open: number; close: number; withheld: number } {
+export function trackerGap(links: ReadonlyMap<string, IssueLink>, opportunities: ReadonlyArray<Pick<Opportunity, 'id' | 'status' | 'category'>>, { isPublic, keepsPrivate }: { isPublic: boolean | null; keepsPrivate: boolean }): { open: number; close: number; withheld: number } {
   let open = 0;
   let close = 0;
   let withheld = 0;
   for (const o of opportunities) {
     const step = issueStep(o.status, links.get(o.id) ?? null);
-    if (step === 'open' && disclosedPrivately(o.category) && repositoryPublic !== false) withheld++;
+    if (step === 'open' && disclosedPrivately(o.category) && isPublic !== false && !keepsPrivate) withheld++;
     else if (step === 'open' || step === 'reopen') open++;
     else if (step) close++;
   }
@@ -284,7 +317,7 @@ async function syncNow(project: ProjectRecord, opportunities: readonly Opportuni
       const link = links.get(opportunity.id) ?? null;
       const step = issueStep(opportunity.status, link);
       if (!step) continue;
-      if (await takeStep(step, project, tracking.repository, opportunity, link, commit)) changed++;
+      if (await takeStep(step, project, tracking.place, opportunity, link, commit)) changed++;
     }
     await succeeded(tracking);
     return { changed, error: null };
@@ -309,17 +342,13 @@ export function onStatusChange(project: ProjectRecord, current: () => Opportunit
       const openedByIt = undone !== undefined && link?.state === 'open' && link.updatedAt >= undone && opportunity.status === 'proposed';
       const step = openedByIt ? 'close-undone' : issueStep(opportunity.status, link);
       if (!step) return;
-      await takeStep(step, project, tracking.repository, opportunity, link, commit);
+      await takeStep(step, project, tracking.place, opportunity, link, commit);
       await succeeded(tracking);
     } catch (err) {
       await failed(tracking, err);
     }
   });
 }
-
-/** What no analysis could see of a verified fix, after what is said of it; nothing where nothing stays. */
-const toCheck = (opportunity: Pick<Opportunity, 'validation'> | undefined): string =>
-  (opportunity?.validation.check_yourself ? `\n\n**${CHECK_YOURSELF}**: ${opportunity.validation.check_yourself}` : '');
 
 /** An outcome as an issue is told of it. */
 type Recorded = Pick<Outcome, 'opportunityId' | 'kind' | 'before' | 'after' | 'suppressed' | 'cause'>;
@@ -340,19 +369,18 @@ async function outcomeNow(project: ProjectRecord, outcome: Recorded, commit: str
   // The counts as every surface says them: what was fixed is told apart from what a suppression took out
   const counts = outcomeCounts(outcome);
   try {
-    const repo = tracking.repository;
     if (outcome.kind === 'progress') {
-      await comment(repo, link.number, `Progress${at}: ${counts}.`);
+      await comment(link, [[`Progress${at}: ${counts}.`]]);
     } else if (outcome.kind === 'grown') {
-      await comment(repo, link.number, `More occurrences${at}: ${counts}.`);
+      await comment(link, [[`More occurrences${at}: ${counts}.`]]);
     } else if (outcome.kind === 'recounted') {
-      await comment(repo, link.number, `Counted differently${at}: ${counts}. This shows no change to the code.`);
+      await comment(link, [[`Counted differently${at}: ${counts}. This shows no change to the code.`]]);
     } else if (outcome.kind === 'validated' && link.state === 'open') {
-      await comment(repo, link.number, `Verified${at}: ${counts}. The rule no longer finds it.${toCheck(opportunity)}`);
-      await saveLink(project, outcome.opportunityId, await setState(repo, link, 'closed', 'completed'));
+      await comment(link, [[`Verified${at}: ${counts}. The rule no longer finds it.`], ...toCheck(opportunity)]);
+      await saveLink(project, outcome.opportunityId, await settle(link, 'completed'));
     } else if (outcome.kind === 'regressed') {
-      await comment(repo, link.number, `Regressed${at}: ${counts}. The rule finds it again.`);
-      if (link.state === 'closed') await saveLink(project, outcome.opportunityId, await setState(repo, link, 'open', 'reopened'));
+      await comment(link, [[`Regressed${at}: ${counts}. The rule finds it again.`]]);
+      if (link.state === 'closed') await saveLink(project, outcome.opportunityId, await settle(link, 'open'));
     } else {
       return;
     }

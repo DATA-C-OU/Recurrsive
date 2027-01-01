@@ -217,7 +217,10 @@ export type ServerGate = GateVerdict & { summary: string; rules_summary: string;
 
 /** The issue an opportunity is tracked in (apps/server/src/connections/issues.ts, `issueJson`). */
 export interface ServerIssueLink {
-  number: number;
+  /** What people call it: `#12`, `SHOP-12`. */
+  label: string;
+  /** The system it is in, by its name. */
+  system: string;
   url: string;
   state: 'open' | 'closed';
   updated_at: string;
@@ -242,7 +245,7 @@ export interface ServerFix {
   /** Other proven fixes written against the same lines: one of them can be made, not both. */
   meets: Array<{ opportunity: string; title: string; finding_id: string; files: string[] }>;
   /** The pull request a person opened it as; absent from a server before it opened any. */
-  pull_request?: { number: number; url: string; branch: string; into: string; opened_by: string | null; opened_at: string } | null;
+  pull_request?: { label: string; url: string; branch: string; into: string; opened_by: string | null; opened_at: string } | null;
 }
 
 /** GET /api/v1/opportunities/:id: with its cases in the latest analysis, the code of each, and the fixes written of them. */

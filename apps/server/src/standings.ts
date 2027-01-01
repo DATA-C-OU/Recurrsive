@@ -1,9 +1,10 @@
 /**
  * Where each project stands, kept beside its results: whether it passes its
- * gate and what its inbox asks, counted; and what each rule found in it. It is
+ * gate and what its inbox asks, counted; what each rule found in it; and what
+ * was decided of it. It is
  * written each time its results are (an analysis, a decision, one undone), so
- * a list of projects, and the list of rules, say it without opening any of
- * them, and say what each one's own pages say.
+ * a list of projects, the list of rules and that of connections say it without
+ * opening any of them, and say what each one's own pages say.
  *
  * It is what this version of the inbox and the gate makes of the results.
  * After an upgrade, those another version made are made again when the server
@@ -11,7 +12,7 @@
  */
 
 import { setImmediate as nextTurn } from 'node:timers/promises';
-import { addUnder, createLogger, inTextOrder, plural } from '#core';
+import { addUnder, createLogger, inTextOrder, plural, type Opportunity } from '#core';
 import { foundByRule, projectInbox, standingOf, standingVersion, storedCoverage, type ProjectStanding, type FoundByRule } from '#engine';
 import { analysedPathOfProject, type ProjectRecord } from './project-records.js';
 import type { AnalysisCache } from './state.js';
@@ -28,9 +29,16 @@ interface KeptStanding {
   standing: ProjectStanding;
   /** What each rule found in it, and what became of that. */
   found: FoundByRule[];
+  /** Every opportunity somebody decided on, or an analysis verified. */
+  decided: Decided[];
 }
 
-const current = (kept: KeptStanding | null | undefined): KeptStanding | null => (kept?.madeBy === standingVersion() ? kept : null);
+/** What was decided of an opportunity. */
+export type Decided = Pick<Opportunity, 'id' | 'status' | 'category'>;
+
+/** What this version made, whole: one kept before something was added to it is made again. */
+const current = (kept: Partial<KeptStanding> | null | undefined): KeptStanding | null =>
+  (kept?.madeBy === standingVersion() && kept.decided ? (kept as KeptStanding) : null);
 
 /** Keep where a project stands with these results. */
 export async function keepStanding(analysedPath: string, results: Pick<AnalysisCache, 'opportunities' | 'coverage' | 'gate' | 'analyzedAt'>): Promise<void> {
@@ -40,7 +48,8 @@ export async function keepStanding(analysedPath: string, results: Pick<AnalysisC
     ...(results.gate ? { inForce: results.gate } : {}),
     since: results.analyzedAt,
   });
-  await store.set(STANDINGS, analysedPath, { madeBy: standingVersion(), standing: standingOf(inbox), found: foundByRule(results.opportunities) } satisfies KeptStanding);
+  const decided = results.opportunities.flatMap(({ id, status, category }): Decided[] => (status === 'proposed' ? [] : [{ id, status, category }]));
+  await store.set(STANDINGS, analysedPath, { madeBy: standingVersion(), standing: standingOf(inbox), found: foundByRule(results.opportunities), decided } satisfies KeptStanding);
 }
 
 /** Where a project stands; null before its first analysis (and, just after an upgrade, until it is read again). */
@@ -52,6 +61,12 @@ export async function standingOfProject(project: ProjectRecord): Promise<Project
 export async function allStandings(): Promise<(project: ProjectRecord) => ProjectStanding | null> {
   const kept = new Map(await store.entries<KeptStanding>(STANDINGS));
   return (project) => current(kept.get(analysedPathOfProject(project)))?.standing ?? null;
+}
+
+/** What was decided in every project, by the path it is analyzed at, in one read. */
+export async function allDecided(): Promise<(project: ProjectRecord) => readonly Decided[]> {
+  const kept = new Map(await store.entries<KeptStanding>(STANDINGS));
+  return (project) => current(kept.get(analysedPathOfProject(project)))?.decided ?? [];
 }
 
 /** What a rule found in one of the projects. */

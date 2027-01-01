@@ -30,6 +30,7 @@ import { store } from '#server/dist/store.js';
 import * as api from '@/lib/api';
 import { setProjectScope } from '@/lib/project-selection';
 import { scriptedModel } from '../../../../server/src/__tests__/helpers/scripted-model';
+import { startTeamSystem } from '../../../../server/src/__tests__/helpers/team-system';
 import { networkFetch } from '../network';
 import { dashboardProgram, mismatches, resolvedTypes, type Mismatch } from './shape';
 import type ts from 'typescript';
@@ -318,10 +319,14 @@ describe('the dashboard\'s API client against the real server', () => {
     await call('setGitCredential', 'git.example.test', 'a-read-only-token', 'x-access-token');
     await call('getGitCredentials');
     await call('deleteGitCredential', 'git.example.test');
-    await call('setGitHubToken', 'github.example.test', 'a-github-token', `${receiverUrl}/api/v3`);
-    await call('turnOnGitHub', project.id, { issues: false, pull_requests: false });
-    await call('getGitHub');
-    await call('deleteGitHubToken', 'github.example.test');
+    const jira = await startTeamSystem('jira');
+    await call('connectAccount', { system: 'jira', host: 'team.example.test', email: 'ana@example.test', token: 'a-jira-token', api_url: jira.url });
+    const [place] = await call('getPlaces', { system: 'jira', host: 'team.example.test' });
+    await call('turnOnFor', project.id, { issues_in: { system: place!.system, host: place!.host, at: place!.at } });
+    await call('getConnections');
+    await api.turnOnFor(project.id, { issues: false });
+    await call('disconnectAccount', { system: 'jira', host: 'team.example.test' });
+    jira.close();
 
     const push = await call('rotatePushSecret');
     const delivery = JSON.stringify({ ref: 'refs/heads/main', repository: { clone_url: 'https://github.com/someone/elsewhere.git', html_url: 'https://github.com/someone/elsewhere' } });
@@ -372,8 +377,8 @@ describe('the dashboard\'s API client against the real server', () => {
     expect((await api.getOpportunity(sql.id)).fixes?.asked[0]).toMatchObject({ finding_id: fault.finding_id, state: 'written', fix: { proven: true } });
     // Opened before, it is what the button's request answers; opening one is the server's own test (fix-pull-request.test.ts)
     const [[fixKey, kept]] = await store.entries<object>('fixes') as [[string, object]];
-    await store.set('fixes', fixKey, { ...kept, pullRequest: { number: 7, url: 'https://github.com/org/app/pull/7', branch: `${PRODUCT.id}/x`, into: 'main', opened_by: 'ana', opened_at: new Date().toISOString() } });
-    expect((await call('openPullRequest', sql.id, fault.finding_id)).pull_request).toMatchObject({ number: 7, into: 'main' });
+    await store.set('fixes', fixKey, { ...kept, pullRequest: { label: '#7', url: 'https://github.com/org/app/pull/7', branch: `${PRODUCT.id}/x`, into: 'main', opened_by: 'ana', opened_at: new Date().toISOString() } });
+    expect((await call('openPullRequest', sql.id, fault.finding_id)).pull_request).toMatchObject({ label: '#7', into: 'main' });
     setProjectScope(null);
     await call('forgetModel');
 

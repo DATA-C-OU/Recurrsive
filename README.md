@@ -280,7 +280,7 @@ The model is shown how the rest of the project does the same thing, and can ask
 to see more, so that the fix is your project's own. It prints the change and
 what is left to you; `--apply` makes it in your working tree, when it was proven. An
 opportunity's page has the same as *Write a fix*, and there a proven one can be
-opened as a pull request on GitHub, once an admin turns that on. Nothing of your
+opened as a pull request on GitHub or GitLab, once an admin turns that on. Nothing of your
 project is run by it, so its tests are yours to run.
 
 `recurrsive rules` lists what an analysis asks of code, and `recurrsive rules
@@ -409,8 +409,8 @@ paths or git URLs, keeps decisions and outcomes, and tells a channel in Slack,
 Microsoft Teams, Google Chat or Discord what needs somebody, or a system of
 yours everything that happens. With a language model of yours, chosen in the settings, people ask in
 their own words: it looks things up with the rights of whoever asks, links to
-what it read, and proposes changes that happen only when they are pressed. On
-GitHub, a project is worked where its team already works: an accepted
+what it read, and proposes changes that happen only when they are pressed. A
+project is worked where its team already works, in GitHub, GitLab, Jira or Linear: an accepted
 opportunity opens an issue, the analysis that verifies the fix closes it with
 the evidence, a regression reopens it, and a rejection closes it as not
 planned; and a fix the rules proved is opened as a pull request by whoever

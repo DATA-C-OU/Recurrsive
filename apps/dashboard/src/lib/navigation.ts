@@ -73,7 +73,7 @@ export const WORKSPACE_NAV: readonly NavSection[] = [
     label: 'Integrations',
     items: [
       { href: '/agents', label: 'Agents', icon: Bot, keywords: ['mcp', 'connect', 'claude code', 'cursor', 'codex', 'vs code', 'coding agent', 'integration'] },
-      { href: '/github', label: 'GitHub', icon: GitPullRequest, minRole: 'admin', keywords: ['issues', 'issue tracking', 'tracker', 'pull requests', 'token', 'connections'] },
+      { href: '/connections', label: 'Issues and pull requests', icon: GitPullRequest, minRole: 'admin', keywords: ['github', 'gitlab', 'jira', 'linear', 'merge requests', 'issue tracking', 'tracker', 'token', 'connections'] },
       { href: '/webhooks', label: 'Webhooks', icon: Webhook, minRole: 'admin', keywords: ['notifications', 'slack', 'teams', 'google chat', 'discord', 'events'] },
     ],
   },

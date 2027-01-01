@@ -261,7 +261,7 @@ export interface FixAsked {
   /** Other proven fixes written against the same lines: once one is made, the others no longer go in. */
   meets: Array<{ opportunity: string; title: string; finding_id: string; files: string[] }>;
   /** The pull request it was opened as; null when it was not. */
-  pull_request: { number: number; url: string; branch: string; into: string; opened_by: string | null; opened_at: string } | null;
+  pull_request: { label: string; url: string; branch: string; into: string; opened_by: string | null; opened_at: string } | null;
 }
 
 export interface OpportunityFixes {
@@ -271,7 +271,7 @@ export interface OpportunityFixes {
   refused_of: Record<string, string>;
   asked: FixAsked[];
   /** Whether a proven one can be opened as a pull request, and why not; null where the project's repository is not on GitHub. */
-  pull_requests: { repository: string; refused: string | null; code: 'PULL_REQUESTS_OFF' | 'CLOSED' | null } | null;
+  pull_requests: { repository: string; calls: 'pull request' | 'merge request'; refused: string | null; code: 'PULL_REQUESTS_OFF' | 'CLOSED' | null } | null;
 }
 
 export interface Opportunity {

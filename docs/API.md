@@ -493,21 +493,23 @@ Private repositories: `PUT /api/v1/git-credentials/:host` with
 cloning `https://<host>/…`; `GET /api/v1/git-credentials` lists hosts, user
 names and dates, never tokens; `DELETE` removes one.
 
-GitHub (admins): what Recurrsive does in a project's own repository, on GitHub
-or GitHub Enterprise. `PUT /api/v1/connections/github/hosts/:host` with
-`{ token, api_url? }` stores an encrypted token for that host, which needs what
-is turned on: Issues (read and write) for issues, Contents and Pull requests
-(read and write) for pull requests (`api_url` only for an Enterprise API not at
-`https://<host>/api/v3`); `DELETE` removes it.
-`PUT /api/v1/connections/github/projects/:project` with `{ issues?,
+Where a team works (admins): what Recurrsive does in GitHub, GitLab, Jira and
+Linear. `PUT /api/v1/connections/accounts/:system/:host` with `{ token,
+email?, api_url? }` asks the system whose the token is and stores it encrypted
+(`email` of its account for Jira; `api_url` only for an API that is not at its
+usual address); `DELETE` removes it. `GET` of its `/places` lists where issues
+can go in a tracker beside the repository: a Jira's projects, a Linear's teams.
+`PUT /api/v1/connections/projects/:project` with `{ issues?, issues_in?,
 pull_requests? }` turns either on or off, and answers the project as it is
-then.
+then; `issues_in` (`system`, `host`, `at`) is where its issues go from then on,
+its repository's own tracker when it is left out.
 
-`issues`: its opportunities are worked in the repository's issues. Turning
-them on first reads the repository (its visibility)
-and its issues with the token: what the tracker refuses is a `422`
-`GITHUB_REFUSED` naming what the token lacks, a host that cannot be
-reached a `422` `GITHUB_UNREACHABLE`, no token a `409` `NO_TOKEN`,
+`issues`: its opportunities are worked as issues there. Turning
+them on first reads the place (whether anyone can read it)
+and that issues can be worked in it: what the system refuses is a `422`
+`CONNECTION_REFUSED` naming what the token lacks, a host that cannot be
+reached a `422` `CONNECTION_UNREACHABLE`, no token a `409` `NO_ACCOUNT`, a
+project that is on no such system a `400` `NOT_CONNECTABLE`,
 then brings the tracker to the record and answers how many issues it
 `changed`, or the `error` that stopped it. From then on one rule keeps each
 issue to its opportunity: accepted or in progress, the issue is opened (once)
@@ -516,9 +518,11 @@ decision's reason; an analysis that records a count that moved (progress, more
 occurrences, or a count that shows no change to the code, with why) comments
 with the counts, one that verifies the fix comments with the evidence and
 closes it as completed, a regression comments and reopens it. A security or privacy
-opportunity is never opened as an issue on a public repository, where anyone
-could read it before the fix: the visibility is read again at the moment such
-an issue would be opened, and the opportunity is counted as `withheld`. A call
+opportunity is never opened as an issue where anyone
+could read it before the fix: whether anyone can is asked again at the moment such
+an issue would be opened. On GitLab it is opened as a confidential issue then; elsewhere
+the opportunity is counted as `withheld`. An issue stays in step where it was
+opened when a project's issues go elsewhere. A call
 that fails is kept on
 the project (`last_error`) until one works, and never blocks the decision or
 the analysis behind it.
@@ -527,22 +531,24 @@ the analysis behind it.
 `POST /api/v1/opportunities/:id/fix/pull-request` with `{ finding_id }` makes
 the change on the files of the commit it was proven on, on a branch of its own
 (`recurrsive/<rule>-<finding>`) that starts from that commit, and opens it into
-the branch the project is analyzed on. GitHub has to name the same tree as this
-server's git, or nothing is opened; a pull request that is refused leaves no
-branch behind. It answers `201` with the fix, whose `pull_request` says the
-`number`, the `url` and who opened it, and `200` with the same when it was
+the branch the project is analyzed on, as a pull request on GitHub and a merge
+request on GitLab. git pushes the branch, so what is opened is the commit that
+was proven; one that is refused leaves no
+branch behind. It answers `201` with the fix, whose `pull_request` says its
+`label` (`#12`, `!12`), the `url` and who opened it, and `200` with the same when it was
 opened before. An opportunity nobody had decided on is accepted by it. Refused
 with a `409`: `PULL_REQUESTS_OFF`, `NOT_PROVEN`, `REDACTED` (a credential
 stands in its lines), `CLOSED`, and `PUBLIC_REPOSITORY` for a security or
 privacy fix, which everyone could read before it is out.
 
-`GET /api/v1/connections/github` lists the hosts (never a token) and every
-project: its `repository` (`owner/name`, or `null` when it is not on a GitHub
-host), `issues` (whether they are `on`, since when and by whom, `public` as last
-read, `last_error`, `to_open` and `to_close`, which is what turning them on
+`GET /api/v1/connections` lists the `systems` that can be connected with what
+each asks for, the `accounts` (never a token) and every project: its
+`repository` in one of them (or `null`), `issues` (whether they are `on`, since
+when and by whom, the `place` they go to, `public` as last
+asked, `last_error`, `to_open` and `to_close`, which is what turning them on
 would do now, `withheld`, and how many are `open` and `closed`) and
 `pull_requests` (`on`, `since`, `by`). `GET /api/v1/opportunities/:id` gives the
-opportunity's `issue` (`number`, `url`, `state`, `updated_at`), and the event
+opportunity's `issue` (`label`, `system`, `url`, `state`, `updated_at`), and the event
 `opportunity:issue` tells open pages it changed.
 
 Production metrics (runtime evidence), per `?project=`:

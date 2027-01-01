@@ -68,8 +68,8 @@ What the code does today:
   osv.dev. A metrics URL is read once per analysis. A server also asks a
   repository's git host for its code, and every 15 minutes which commit its
   branch is at (an admin can turn that off), and, where an admin connects them,
-  writes opportunities to the repository's GitHub issues, opens a proven fix as
-  a pull request there when a person presses for it, and posts what happens
+  writes opportunities to their team's issues (GitHub issues, GitLab, Jira or Linear), opens a proven fix as
+  a pull or merge request when a person presses for it, and posts what happens
   to webhook addresses (a channel in Slack, Microsoft Teams, Google Chat or
   Discord, or a system of yours). The command line and the MCP tools
   talk to your own server when you point them at one. There is no telemetry.
@@ -118,7 +118,7 @@ What the code does today:
   out of an answer; answers are drawn as text, never as HTML, and load no
   picture. A conversation is read by its person alone.
 - **A fix the model writes** is a change to read. The server puts one in a
-  repository in one way alone: opened as a pull request on GitHub, on a branch
+  repository in one way alone: opened as a pull request on GitHub or a merge request on GitLab, on a branch
   of its own, once the rules proved it and a person with the analyst role
   presses for it, where an admin turned that on with a token of theirs. It is
   never merged by the server, and one about security is not opened on a public

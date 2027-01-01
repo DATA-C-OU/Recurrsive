@@ -1382,17 +1382,31 @@ takes what an analysis takes, while the model's writing holds nothing up. The
 tokens count toward the half of the day's budget that people's own requests
 have.
 
-**A proven fix opened as a pull request (`openFix` in `fixes.ts`;
-`connections/pull-requests.ts`).** Everything Recurrsive does on GitHub goes
-through `connections/github.ts`: the host's token, one call at a time, and a
-refusal that names what the token lacks for the use it is asked for. The kept
-patch is made in the index of a fresh checkout of the commit it was proven on;
-each changed file is sent as a blob and the tree is asked for, and the hashes
-GitHub answers with have to be those git gives here, so what is opened is what
-was proven, to the byte. The commit's only parent is that commit, its branch is
-new, and when the pull request is refused the branch is deleted. The model's
-words are kept as text (`asText`): no name in them is called and no issue is
-closed by them. What it opened is kept with the fix; its state on GitHub is not
+**Where a team works (`apps/server/src/connections/`).** Two contracts
+(`system.ts`): a `Tracker`, where work is tracked (look, open, say, settle), and
+`Reviews`, where code is reviewed (look, open). A system is a row that fulfills
+one or both (`github.ts`, `gitlab.ts`, `jira.ts`, `linear.ts`, listed in
+`systems.ts`), and what is done with them is written once (`issues.ts`,
+`pull-requests.ts`). `accounts.ts` has one token for each host, the one way a
+system is asked, and a refusal that names what the token lacks for the use it
+is asked for. What is said there is written as paragraphs, points, code and
+links (`words.ts`) and given to each in its own notation: Markdown, or
+Atlassian's document format. What a team made its own is read and not assumed:
+which fields a Jira project asks for and which way leads to a status of the
+kind "done", and which of a Linear team's states is one. The tests hold every
+request, and every answer of the stand-in, to what the system's maker publishes
+of its API (`__tests__/descriptions/`, written by `scripts/described.mjs`).
+
+**A proven fix opened for review (`openFix` in `fixes.ts`;
+`connections/pull-requests.ts`).** The kept patch is committed in a fresh
+checkout of the commit it was proven on, and git pushes that commit, to every
+host the same way, so what is opened is what was proven, to the byte. Its only
+parent is the commit it was proven on and its branch is new: the push holds a
+lease on nothing, which a branch of that name refuses. When the request cannot
+be opened the branch is removed. The model's
+words are kept as text (`asText`): no name in them is called, no issue is
+closed and no command of GitLab's is obeyed. What it opened is kept with the fix;
+what becomes of it there is not
 followed, for the next analysis is what says that a fix landed.
 
 **Debate on verdicts (`debate.ts`, `context.ts`).** A verdict is the

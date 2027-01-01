@@ -63,8 +63,13 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
   "204": {},
   "404": {}
  },
- "DELETE /api/v1/connections/github/hosts/:host": {
+ "DELETE /api/v1/connections/accounts/:system/:host": {
   "204": {},
+  "400": {
+   "codes": [
+    "NOT_CONNECTABLE"
+   ]
+  },
   "404": {}
  },
  "DELETE /api/v1/git-credentials/:host": {
@@ -1345,7 +1350,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
    }
   }
  },
- "GET /api/v1/connections/github": {
+ "GET /api/v1/connections": {
   "200": {
    "media": [
     "application/json"
@@ -1356,21 +1361,28 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
      "data": {
       "type": "object",
       "properties": {
-       "hosts": {
+       "systems": {
         "type": "array",
         "items": {
-         "$ref": "#/components/schemas/GitHubHost"
+         "$ref": "#/components/schemas/SystemOffered"
+        }
+       },
+       "accounts": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/AccountListed"
         }
        },
        "projects": {
         "type": "array",
         "items": {
-         "$ref": "#/components/schemas/ProjectOnGitHub"
+         "$ref": "#/components/schemas/ProjectConnected"
         }
        }
       },
       "required": [
-       "hosts",
+       "systems",
+       "accounts",
        "projects"
       ]
      }
@@ -1379,6 +1391,48 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
      "data"
     ]
    }
+  }
+ },
+ "GET /api/v1/connections/accounts/:system/:host/places": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Place"
+      }
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "data",
+     "total"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "NOT_CONNECTABLE"
+   ]
+  },
+  "409": {
+   "codes": [
+    "NO_ACCOUNT",
+    "TOKEN_UNREADABLE"
+   ]
+  },
+  "422": {
+   "codes": [
+    "CONNECTION_REFUSED",
+    "CONNECTION_UNREACHABLE"
+   ]
   }
  },
  "GET /api/v1/findings": {
@@ -5683,9 +5737,9 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
   "409": {
    "codes": [
     "CLOSED",
-    "NOT_ON_GITHUB",
+    "NOT_CONNECTABLE",
     "NOT_PROVEN",
-    "NO_TOKEN",
+    "NO_ACCOUNT",
     "PUBLIC_REPOSITORY",
     "PULL_REQUESTS_OFF",
     "REDACTED",
@@ -5694,7 +5748,8 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
   },
   "422": {
    "codes": [
-    "GITHUB_REFUSED"
+    "CONNECTION_REFUSED",
+    "CONNECTION_UNREACHABLE"
    ]
   }
  },
@@ -6030,8 +6085,8 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
        "status": {
         "type": "string",
         "enum": [
-         "failed",
          "completed",
+         "failed",
          "generating"
         ]
        },
@@ -6498,7 +6553,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
    ]
   }
  },
- "PUT /api/v1/connections/github/hosts/:host": {
+ "PUT /api/v1/connections/accounts/:system/:host": {
   "200": {
    "media": [
     "application/json"
@@ -6507,26 +6562,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
     "type": "object",
     "properties": {
      "data": {
-      "$ref": "#/components/schemas/GitHubHost"
-     }
-    },
-    "required": [
-     "data"
-    ]
-   }
-  },
-  "400": {}
- },
- "PUT /api/v1/connections/github/projects/:project": {
-  "200": {
-   "media": [
-    "application/json"
-   ],
-   "schema": {
-    "type": "object",
-    "properties": {
-     "data": {
-      "$ref": "#/components/schemas/TurnedOnGitHub"
+      "$ref": "#/components/schemas/AccountListed"
      }
     },
     "required": [
@@ -6536,7 +6572,37 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
   },
   "400": {
    "codes": [
-    "NOT_A_GITHUB_REPOSITORY"
+    "EMAIL_MISSING",
+    "NOT_CONNECTABLE"
+   ]
+  },
+  "422": {
+   "codes": [
+    "CONNECTION_REFUSED",
+    "CONNECTION_UNREACHABLE"
+   ]
+  }
+ },
+ "PUT /api/v1/connections/projects/:project": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/ProjectTurned"
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "400": {
+   "codes": [
+    "NOT_CONNECTABLE"
    ]
   },
   "404": {
@@ -6546,13 +6612,14 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
   },
   "409": {
    "codes": [
-    "NO_TOKEN",
+    "NO_ACCOUNT",
     "TOKEN_UNREADABLE"
    ]
   },
   "422": {
    "codes": [
-    "GITHUB_REFUSED"
+    "CONNECTION_REFUSED",
+    "CONNECTION_UNREACHABLE"
    ]
   }
  },
@@ -6941,6 +7008,45 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "name",
    "id",
    "slug"
+  ]
+ },
+ "AccountListed": {
+  "description": "An account as it is listed: where, whose, and since when; never the token.",
+  "type": "object",
+  "properties": {
+   "system": {
+    "type": "string",
+    "enum": [
+     "github",
+     "gitlab",
+     "jira",
+     "linear"
+    ]
+   },
+   "host": {
+    "type": "string"
+   },
+   "acts_as": {
+    "type": "string",
+    "description": "Whose token it is: what is done appears as theirs."
+   },
+   "api_url": {
+    "type": "string"
+   },
+   "created_at": {
+    "type": "string"
+   },
+   "created_by": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "system",
+   "host",
+   "acts_as",
+   "api_url",
+   "created_at",
+   "created_by"
   ]
  },
  "AgentProvenance": {
@@ -7701,8 +7807,8 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "state": {
     "type": "string",
     "enum": [
-     "failed",
      "open",
+     "failed",
      "done",
      "dismissed"
     ]
@@ -7839,6 +7945,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "type": {
     "type": "string",
     "enum": [
+     "reviews",
      "imports",
      "exports",
      "calls",
@@ -7867,7 +7974,6 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "scales_with",
      "owns",
      "maintains",
-     "reviews",
      "triggers",
      "produces",
      "consumes",
@@ -9486,9 +9592,9 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "state": {
     "type": "string",
     "enum": [
+     "open",
      "accepted",
      "false_positive",
-     "open",
      "fixed",
      "set_aside"
     ]
@@ -9821,30 +9927,6 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "lastUsedAt"
   ]
  },
- "GitHubHost": {
-  "description": "A host with a token, as it is listed: whose it is and since when, never the token.",
-  "type": "object",
-  "properties": {
-   "host": {
-    "type": "string"
-   },
-   "api_url": {
-    "type": "string"
-   },
-   "created_at": {
-    "type": "string"
-   },
-   "created_by": {
-    "type": "string"
-   }
-  },
-  "required": [
-   "host",
-   "api_url",
-   "created_at",
-   "created_by"
-  ]
- },
  "Impact": {
   "type": "object",
   "properties": {
@@ -10106,10 +10188,21 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "items"
   ]
  },
- "IssuesOnGitHub": {
+ "IssuesOfProject": {
   "description": "A project's opportunities worked as issues.",
   "type": "object",
   "properties": {
+   "place": {
+    "anyOf": [
+     {
+      "$ref": "#/components/schemas/Place"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "description": "Where they go; null while nothing was chosen and its repository has no tracker that is connected."
+   },
    "last_error": {
     "type": [
      "object",
@@ -10142,11 +10235,11 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "boolean",
      "null"
     ],
-    "description": "Whether anyone can read the repository, as last read; null before it was."
+    "description": "Whether anyone can read that place, as last asked; null before it was."
    },
    "withheld": {
     "type": "number",
-    "description": "Security and privacy opportunities taken on that are not opened as issues: the repository is public, or that was not read yet."
+    "description": "Security and privacy opportunities taken on that are not opened as issues: anyone reads the place, or that was not asked yet."
    },
    "open": {
     "type": "number"
@@ -10171,6 +10264,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    }
   },
   "required": [
+   "place",
    "last_error",
    "to_open",
    "to_close",
@@ -10602,32 +10696,6 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   "required": [
    "error",
    "error_description"
-  ]
- },
- "OnGitHub": {
-  "description": "Whether something is turned on for a project, since when and by whom.",
-  "type": "object",
-  "properties": {
-   "on": {
-    "type": "boolean"
-   },
-   "since": {
-    "type": [
-     "string",
-     "null"
-    ]
-   },
-   "by": {
-    "type": [
-     "string",
-     "null"
-    ]
-   }
-  },
-  "required": [
-   "on",
-   "since",
-   "by"
   ]
  },
  "OpenSession": {
@@ -11154,7 +11222,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
       "type": "null"
      }
     ],
-    "description": "Whether a proven one can be opened as a pull request; null where the project's repository is not on GitHub."
+    "description": "Whether a proven one can be opened for review; null where the project's repository is on no system that can be connected."
    }
   },
   "required": [
@@ -11203,8 +11271,11 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "null"
     ],
     "properties": {
-     "number": {
-      "type": "number"
+     "label": {
+      "type": "string"
+     },
+     "system": {
+      "type": "string"
      },
      "url": {
       "type": "string"
@@ -11221,7 +11292,8 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      }
     },
     "required": [
-     "number",
+     "label",
+     "system",
      "url",
      "state",
      "updated_at"
@@ -11481,6 +11553,38 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "to",
    "files",
    "by"
+  ]
+ },
+ "Place": {
+  "description": "Something in a system: a repository, a Jira project, a Linear team.",
+  "type": "object",
+  "properties": {
+   "system": {
+    "type": "string",
+    "enum": [
+     "github",
+     "gitlab",
+     "jira",
+     "linear"
+    ]
+   },
+   "host": {
+    "type": "string"
+   },
+   "at": {
+    "type": "string",
+    "description": "What the system calls it: `owner/name`, `SHOP`, an id."
+   },
+   "name": {
+    "type": "string",
+    "description": "What people call it."
+   }
+  },
+  "required": [
+   "system",
+   "host",
+   "at",
+   "name"
   ]
  },
  "PlaceBeside": {
@@ -11948,8 +12052,8 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "error"
   ]
  },
- "ProjectOnGitHub": {
-  "description": "A project, its repository on GitHub, and what is turned on for it there.",
+ "ProjectConnected": {
+  "description": "A project, its repository where that can be connected, and what is turned on for it there.",
   "type": "object",
   "properties": {
    "project_id": {
@@ -11962,24 +12066,26 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     "type": "string"
    },
    "repository": {
-    "type": [
-     "string",
-     "null"
+    "anyOf": [
+     {
+      "$ref": "#/components/schemas/Place"
+     },
+     {
+      "type": "null"
+     }
     ],
-    "description": "`owner/name`; null for a repository that is not on a GitHub host."
+    "description": "Its repository, in a system that can be connected; null for one that is in none."
    },
-   "host": {
-    "type": [
-     "string",
-     "null"
-    ]
+   "address": {
+    "type": "string",
+    "description": "Its address, as the project has it."
    },
    "issues": {
-    "$ref": "#/components/schemas/IssuesOnGitHub"
+    "$ref": "#/components/schemas/IssuesOfProject"
    },
    "pull_requests": {
-    "$ref": "#/components/schemas/OnGitHub",
-    "description": "Whether analysts can open a proven fix as a pull request."
+    "$ref": "#/components/schemas/UseOfProject",
+    "description": "Whether analysts can open a proven fix for review."
    }
   },
   "required": [
@@ -11987,7 +12093,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "project",
    "slug",
    "repository",
-   "host",
+   "address",
    "issues",
    "pull_requests"
   ]
@@ -12119,6 +12225,65 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "summary",
    "open",
    "next"
+  ]
+ },
+ "ProjectTurned": {
+  "description": "A project as it is once something was turned on or off for it.",
+  "type": "object",
+  "properties": {
+   "changed": {
+    "type": "number",
+    "description": "Issues brought up to date by it."
+   },
+   "error": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "What stopped that; null when nothing did."
+   },
+   "project_id": {
+    "type": "string"
+   },
+   "project": {
+    "type": "string"
+   },
+   "slug": {
+    "type": "string"
+   },
+   "repository": {
+    "anyOf": [
+     {
+      "$ref": "#/components/schemas/Place"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "description": "Its repository, in a system that can be connected; null for one that is in none."
+   },
+   "address": {
+    "type": "string",
+    "description": "Its address, as the project has it."
+   },
+   "issues": {
+    "$ref": "#/components/schemas/IssuesOfProject"
+   },
+   "pull_requests": {
+    "$ref": "#/components/schemas/UseOfProject",
+    "description": "Whether analysts can open a proven fix for review."
+   }
+  },
+  "required": [
+   "changed",
+   "error",
+   "project_id",
+   "project",
+   "slug",
+   "repository",
+   "address",
+   "issues",
+   "pull_requests"
   ]
  },
  "PublicUser": {
@@ -12323,11 +12488,12 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   ]
  },
  "PullRequest": {
-  "description": "A pull request that was opened, as it is kept and read.",
+  "description": "One that was opened, as it is kept and read.",
   "type": "object",
   "properties": {
-   "number": {
-    "type": "number"
+   "label": {
+    "type": "string",
+    "description": "What people call it there: `#12`, `!12`."
    },
    "url": {
     "type": "string"
@@ -12350,7 +12516,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    }
   },
   "required": [
-   "number",
+   "label",
    "url",
    "branch",
    "into",
@@ -12359,12 +12525,19 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   ]
  },
  "PullRequestsHere": {
-  "description": "Whether a proven fix of an opportunity can be opened as a pull request, and where.",
+  "description": "Whether a proven fix of an opportunity can be opened for review, where, and what that system calls it.",
   "type": "object",
   "properties": {
    "repository": {
     "type": "string",
     "description": "`owner/name`."
+   },
+   "calls": {
+    "type": "string",
+    "enum": [
+     "pull request",
+     "merge request"
+    ]
    },
    "refused": {
     "type": [
@@ -12388,6 +12561,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   },
   "required": [
    "repository",
+   "calls",
    "refused",
    "code"
   ]
@@ -12634,6 +12808,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "type": {
     "type": "string",
     "enum": [
+     "reviews",
      "imports",
      "exports",
      "calls",
@@ -12662,7 +12837,6 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "scales_with",
      "owns",
      "maintains",
-     "reviews",
      "triggers",
      "produces",
      "consumes",
@@ -12779,8 +12953,8 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "status": {
     "type": "string",
     "enum": [
-     "failed",
      "completed",
+     "failed",
      "generating"
     ]
    },
@@ -14107,6 +14281,94 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "unread"
   ]
  },
+ "SystemOffered": {
+  "description": "A system that can be connected.",
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string",
+    "enum": [
+     "github",
+     "gitlab",
+     "jira",
+     "linear"
+    ]
+   },
+   "name": {
+    "type": "string"
+   },
+   "home": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "Its host, when it is the same for everybody; null where each customer has their own."
+   },
+   "example": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "What a customer's own host is called, for one to be told how to write it."
+   },
+   "asks_email": {
+    "type": "boolean"
+   },
+   "token_page": {
+    "type": "string",
+    "description": "Where a token is made, with `{host}` for the host."
+   },
+   "needs": {
+    "type": "object",
+    "properties": {
+     "issues": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "pull_requests": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "issues",
+     "pull_requests"
+    ],
+    "description": "What a token has to be allowed, by what it is used for; null for what it does not do."
+   },
+   "calls": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "enum": [
+     "pull request",
+     "merge request",
+     null
+    ],
+    "description": "What it calls a change put up for review; null for one that only tracks work."
+   },
+   "has_places": {
+    "type": "boolean",
+    "description": "Its issues are in places of their own, and not in a project's repository."
+   }
+  },
+  "required": [
+   "id",
+   "name",
+   "home",
+   "example",
+   "asks_email",
+   "token_page",
+   "needs",
+   "calls",
+   "has_places"
+  ]
+ },
  "Timeline": {
   "type": "object",
   "properties": {
@@ -14390,63 +14652,6 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "data_points"
   ]
  },
- "TurnedOnGitHub": {
-  "description": "A project as it is once something was turned on or off for it.",
-  "type": "object",
-  "properties": {
-   "changed": {
-    "type": "number",
-    "description": "Issues brought up to date by it."
-   },
-   "error": {
-    "type": [
-     "string",
-     "null"
-    ],
-    "description": "What stopped that; null when nothing did."
-   },
-   "project_id": {
-    "type": "string"
-   },
-   "project": {
-    "type": "string"
-   },
-   "slug": {
-    "type": "string"
-   },
-   "repository": {
-    "type": [
-     "string",
-     "null"
-    ],
-    "description": "`owner/name`; null for a repository that is not on a GitHub host."
-   },
-   "host": {
-    "type": [
-     "string",
-     "null"
-    ]
-   },
-   "issues": {
-    "$ref": "#/components/schemas/IssuesOnGitHub"
-   },
-   "pull_requests": {
-    "$ref": "#/components/schemas/OnGitHub",
-    "description": "Whether analysts can open a proven fix as a pull request."
-   }
-  },
-  "required": [
-   "changed",
-   "error",
-   "project_id",
-   "project",
-   "slug",
-   "repository",
-   "host",
-   "issues",
-   "pull_requests"
-  ]
- },
  "UnreadableFile": {
   "description": "A file nothing was read of, and why, as a person reads it.",
   "type": "object",
@@ -14461,6 +14666,32 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   "required": [
    "file",
    "reason"
+  ]
+ },
+ "UseOfProject": {
+  "description": "Whether something is turned on for a project, since when and by whom.",
+  "type": "object",
+  "properties": {
+   "on": {
+    "type": "boolean"
+   },
+   "since": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "by": {
+    "type": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "required": [
+   "on",
+   "since",
+   "by"
   ]
  },
  "ValidationPlan": {

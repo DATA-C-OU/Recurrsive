@@ -53,7 +53,7 @@ describe('a page as Markdown', () => {
   });
 
   it('names itself and the page a person reads', () => {
-    expect(twin('/docs/limits')).toMatch(new RegExp(`^---\\ntitle: "Limits"\\ndescription: ".+"\\nurl: ${PRODUCT.site}/docs/limits\\n---\\n\\n# Limits\\n`));
+    expect(twin('/docs/limits')).toMatch(new RegExp(`^---\\ntitle: "Limits"\\ndescription: ".+"\\nurl: ${PRODUCT.site}/docs/limits\\n(?:changed: [\\d-]+\\n)?---\\n\\n# Limits\\n`));
     expect(twin('/')).toContain(`url: ${PRODUCT.site}\n`);
     expect(twin('/docs/nothing')).toBeUndefined();
   });

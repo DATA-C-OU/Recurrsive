@@ -90,18 +90,18 @@ export const SENT: readonly Sent[] = [
     code: ['packages/engine/src/runtime.ts', 'apps/server/src/production.ts'],
   },
   {
-    to: 'The repository’s issues on GitHub',
-    name: 'GitHub issues',
-    what: 'An opportunity’s problem, files and lines, recommended fix and severity, a comment as its fix progresses, and the reason written with a decision. One about security or privacy is never opened on a public repository.',
+    to: 'Where your team tracks its work: GitHub, GitLab, Jira or Linear',
+    name: 'Your issue tracker',
+    what: 'An opportunity’s problem, files and lines, recommended fix and severity, a comment as its fix progresses, and the reason written with a decision. One about security or privacy is never opened where anyone can read it.',
     when: 'An admin turns issues on for a project, and somebody accepts an opportunity',
-    code: ['apps/server/src/connections/github.ts'],
+    code: ['apps/server/src/connections/accounts.ts'],
   },
   {
-    to: 'The repository itself, on GitHub',
-    name: 'GitHub pull requests',
-    what: 'The files a proven fix changes, as it leaves them, on a branch of its own, and what the pull request says: what was wrong and where, what was checked, what is left to you, and the model that wrote it. One about security or privacy is never opened on a public repository.',
-    when: 'An admin turns pull requests on for a project, and somebody presses to open a fix',
-    code: ['apps/server/src/connections/github.ts'],
+    to: 'The repository itself, on GitHub or GitLab',
+    name: 'Your pull and merge requests',
+    what: 'The commit of a proven fix, on a branch of its own, and what the request says: what was wrong and where, what was checked, what is left to you, and the model that wrote it. One about security or privacy is never opened on a public repository.',
+    when: 'An admin turns this on for a project, and somebody presses to open a fix',
+    code: ['apps/server/src/connections/accounts.ts', 'apps/server/src/checkout.ts'],
   },
   {
     to: 'The site a coding agent says describes it',
@@ -182,7 +182,7 @@ export const KEPT: readonly Kept[] = [
     what: 'Connections',
     holds: 'Addresses, and the tokens, keys and secrets for them encrypted with AES-256-GCM, a language model’s key and a webhook’s address too; a single sign-on provider’s settings',
     until: 'An admin removes the connection',
-    tables: ['git_credentials', 'issue_tokens', 'production_sources', 'webhooks', 'push_hook', 'sso_configs', 'model'],
+    tables: ['git_credentials', 'connections', 'production_sources', 'webhooks', 'push_hook', 'sso_configs', 'model'],
   },
   {
     what: 'What was delivered',
@@ -200,4 +200,4 @@ export const KEPT: readonly Kept[] = [
 
 /** What leaves the machine, in one sentence, for the pages that do not show the table. */
 export const LEAVES_ONLY_WHEN_TURNED_ON =
-  'Self-hosted: your code and results stay on your infrastructure. What leaves it goes where you point it, and only if you turn it on: the model provider, the vulnerability lookup, GitHub issues and pull requests, webhooks';
+  'Self-hosted: your code and results stay on your infrastructure. What leaves it goes where you point it, and only if you turn it on: the model provider, the vulnerability lookup, your issue tracker and pull requests, webhooks';

@@ -378,11 +378,11 @@ describe('OpportunityDetail', () => {
 
   it('links the issue it is tracked in, with its state, where the decision is made; none when it is not tracked', () => {
     const { unmount } = render(
-      <OpportunityDetail opportunity={makeOpportunity({ status: 'accepted', issue: { number: 12, url: 'https://github.com/org/app/issues/12', state: 'open', updated_at: '2026-12-12T10:00:00Z' } })} onChanged={vi.fn()} />,
+      <OpportunityDetail opportunity={makeOpportunity({ status: 'accepted', issue: { label: '#12', system: 'GitHub', url: 'https://github.com/org/app/issues/12', state: 'open', updated_at: '2026-12-12T10:00:00Z' } })} onChanged={vi.fn()} />,
     );
     const line = screen.getByTestId('issue-link');
-    expect(line).toHaveTextContent(`Tracked as issue #12 (open) in the repository's tracker. ${PRODUCT.name} keeps it to the decision and to what the next analysis verifies.`);
-    expect(within(line).getByRole('link', { name: 'issue #12' })).toHaveAttribute('href', 'https://github.com/org/app/issues/12');
+    expect(line).toHaveTextContent(`Tracked as #12 (open) in GitHub. ${PRODUCT.name} keeps it to the decision and to what the next analysis verifies.`);
+    expect(within(line).getByRole('link', { name: '#12' })).toHaveAttribute('href', 'https://github.com/org/app/issues/12');
     unmount();
     render(<OpportunityDetail opportunity={makeOpportunity({ status: 'accepted' })} onChanged={vi.fn()} />);
     expect(screen.queryByTestId('issue-link')).toBeNull();
