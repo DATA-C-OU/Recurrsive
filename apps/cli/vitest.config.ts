@@ -9,6 +9,8 @@ export default defineConfig({
     environment: "node",
     include: ["src/**/__tests__/**/*.test.ts"],
     globalSetup: ["./test-cache-home.ts"],
+    // These tests run in a pipeline too, and are not about it: a test that is says so itself (pipeline.test.ts)
+    env: { GITHUB_ACTIONS: "", GITLAB_CI: "", TF_BUILD: "", BITBUCKET_BUILD_NUMBER: "" },
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts"],

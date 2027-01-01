@@ -219,7 +219,7 @@
    "options": [
     [
      "--base <ref>",
-     "Branch, tag or commit to judge the change against (default: where HEAD leaves the default branch)"
+     "Branch, tag or commit to judge the change against (default: in a pipeline, what the change it checks stands on; else where HEAD leaves the default branch)"
     ],
     [
      "--fail-on <severity>",

@@ -7,35 +7,6 @@ import { PRODUCT } from '@/lib/product';
 
 export const metadata = pageMetadata('/docs/getting-started');
 
-const CI_WORKFLOW = `name: ${PRODUCT.id}
-on: [pull_request]
-permissions:
-  contents: read
-  security-events: write   # to upload SARIF to code scanning
-jobs:
-  analyze:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }                    # the base and the history the analysis reads
-      - uses: ${PRODUCT.repository}@<commit or tag>   # builds the CLI, analyses, writes ${PRODUCT.id}.sarif
-        with:
-          gate: true                                # optional: fail the job when the gate fails
-          base: \${{ github.event.pull_request.base.sha }}   # judge what the change does
-      - uses: github/codeql-action/upload-sarif@v3
-        if: always()
-        with: { sarif_file: ${PRODUCT.id}.sarif }`;
-
-const GATE_CONFIG = `{
-  "gate": {
-    "fail_on": "critical",
-    "fail_on_added": "high",
-    "warn_on": "medium",
-    "categories": { "security": { "fail_on": "medium" } },
-    "rules": { "docs.missing-readme": { "fail_on": "none", "warn_on": "none" } }
-  }
-}`;
-
 export default function GettingStartedPage() {
   return (
     <DocPage
@@ -102,43 +73,12 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
         </Section>
       </Section>
 
-      <Section title="4. Gate pull requests in CI">
+      <Section title="4. Check every pull request">
+        <Code label="On your machine, before a push">{`${PRODUCT.command} change`}</Code>
         <p>
-          The repository is also a GitHub Action: it builds the CLI, analyzes the checkout and writes <code>{PRODUCT.id}.sarif</code>,
-          which code scanning shows inline on pull requests. Pin a commit or tag you have reviewed.
-        </p>
-        <Code label="GitHub Actions workflow">{CI_WORKFLOW}</Code>
-        <p>
-          <code>gate: true</code> fails the job when the repository&apos;s gate fails (the CLI&apos;s <code>analyze --gate</code>, exit
-          code 2). The gate reads the open opportunities and asks two things of each: what the code added to it since it was first
-          found fails the gate at <code>high</code> or above, and the opportunity as it stands, whenever it came, fails it at{' '}
-          <code>critical</code> and warns at <code>medium</code>. So a codebase that was there before anybody looked is not failed for
-          all it holds, and is held to adding no more of it. What was added is known where one analysis follows another: on a server,
-          and in a directory <code>{PRODUCT.command} analyze</code> has written to before. A CI job starts from a fresh checkout, with no
-          analysis before it: there <code>base</code> (below) judges what a pull request adds, and <code>fail-on: high</code> holds the
-          repository to all it holds. An analysis in which an analyzer failed cannot pass. A fix the next analysis checks clears it, and so does a suppression
-          written in the repository with its reason (a <code>{PRODUCT.ignoreMarker}</code> comment, or a line of{' '}
-          <code>{PRODUCT.ignoreFile}</code>). A decision recorded with <code>{PRODUCT.command} opportunities --reject</code> stays in the checkout
-          it was made in, so CI does not have it; a decision made on a server is everyone&apos;s. <code>{PRODUCT.command} gate</code> gives the verdict for the latest analysis, and the dashboard&apos;s Overview,
-          the API (<code>GET /api/v1/gate</code>) and MCP (<code>check_gate_here</code>) give the same one.
-        </p>
-        <p>
-          With <code>base</code>, the job judges what the pull request does rather than the repository as it stands: the base and the
-          head are analyzed by the same rules, the job&apos;s summary shows each finding the change introduces with its code and its fix, lists those it fixes and suppresses,
-          and <code>gate: true</code> fails it only on a finding the change introduces at or above the failing threshold, so older
-          findings do not block it. The same answer comes from <code>{PRODUCT.command} change</code> before a push and from MCP&apos;s{' '}
-          <code>check_change_here</code> for a coding agent between two edits.
-        </p>
-        <p>
-          A repository states its own thresholds under <code>gate</code> in its configuration, committed with the code. The most
-          specific statement wins: a rule&apos;s, then its category&apos;s, then the project&apos;s. The file below says
-          the defaults out. A <code>fail_on</code> stated alone is the one threshold for everything, added or not, and{' '}
-          <code>fail-on</code> on the action (<code>--fail-on</code> on the CLI) is that for one run.
-        </p>
-        <Code label={`${PRODUCT.folder}/config.json`}>{GATE_CONFIG}</Code>
-        <p>
-          Another pipeline needs no action: the line that installs the command line, then <code>{PRODUCT.command} change --base</code> and
-          the commit or branch to judge against, which ends with exit code 2 when the gate does not pass. It is then at <code>~/.local/bin/{PRODUCT.command}</code>.
+          It says what your change introduces, fixes and suppresses against the branch it leaves, and whether it passes the gate. In a pipeline the same
+          command finds what to compare with by itself and puts each finding beside its line in the pull request.{' '}
+          <Link href="/docs/pull-requests">GitHub Actions, GitLab CI/CD, Azure Pipelines and Bitbucket, and what the gate asks</Link>.
         </p>
       </Section>
 

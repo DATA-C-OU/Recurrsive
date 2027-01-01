@@ -355,25 +355,35 @@ and writes `recurrsive.sarif` (CI runs it on this repository).
 
 ```yaml
 - uses: actions/checkout@v4
-  with: { fetch-depth: 0, filter: 'blob:none' }   # the history the analysis reads (a year of commits), without old file contents
 - uses: DATA-C-OU/Recurrsive@<commit or tag>
   with:
     gate: true                   # optional: fail the job when the gate fails
-    base: ${{ github.event.pull_request.base.sha }}   # on a pull request: judge what the change does
                                  # vulnerabilities: true also asks osv.dev about what the lockfiles install
-- uses: github/codeql-action/upload-sarif@v3
-  if: always()
-  with: { sarif_file: recurrsive.sarif }
 ```
 
-With the default checkout (one commit) the analysis still runs; the rules that
-read history (hotspots, change coupling, files that keep needing fixes, code
-only one person changes) have nothing to read and say nothing.
+On a pull request it judges what the change does, against what it stands on,
+and says each finding beside its line in the files of the pull request: no
+upload, no token and no paid plan, from the usual checkout of one commit. On
+anything else it judges the repository. Where you have code scanning, upload
+`recurrsive.sarif` to it with `github/codeql-action/upload-sarif`.
+
+The rules that read history (hotspots, change coupling, files that keep needing
+fixes, code only one person changes) have something to read in the repository's
+report when the checkout has it: `fetch-depth: 0` with `filter: 'blob:none'`.
+
+### Any pipeline
+
+`recurrsive change`, after the line that installs it. In GitHub Actions, GitLab
+CI/CD, Azure Pipelines and Bitbucket Pipelines it finds the other side of the
+change by itself, and in the first three hands its findings over in the form each
+documents ([Pull requests](https://recurrsive.com/docs/pull-requests) has a file
+for each). Anywhere else, `--base` says what to compare with.
 
 ### What a change does
 
-`recurrsive change` (MCP: `check_change_here`; the Action: `base`) judges a change
-before it lands. The base (by default, where HEAD leaves the default branch)
+`recurrsive change` (MCP: `check_change_here`) judges a change
+before it lands. The base (by default, in a pipeline what the change it checks
+stands on, else where HEAD leaves the default branch)
 and the working tree are analyzed by the same rules, and the change is said as
 the findings it introduces, fixes and suppresses, each introduced one judged
 by the gate: exit code 2 when the change introduces a finding the gate fails
@@ -388,8 +398,7 @@ where nothing is known to start) is said apart and counted neither way; the
 rules that read the git history are not judged on a change. The base's
 analysis is kept in `.recurrsive/commits/` by commit and rules, so asking
 again after an edit, as a coding agent does between two edits, analyzes only
-the working tree. On a pull request the Action writes the report to the job's
-summary.
+the working tree.
 
 ### Server and dashboard
 

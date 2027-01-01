@@ -73,9 +73,8 @@ jobs:
         id: recurrsive
         with:
           path: .
+          # On a pull request the gate judges what the change does, against what it finds by itself; on a push, the repository as it stands
           gate: true
-          # On a pull request the gate judges what the change does; on a push, the repository as it stands
-          base: ${{ github.event.pull_request.base.sha }}
       - name: The report is SARIF 2.1.0
         env:
           SARIF: ${{ steps.recurrsive.outputs.sarif }}

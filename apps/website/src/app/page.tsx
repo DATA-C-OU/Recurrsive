@@ -31,7 +31,7 @@ const GLANCE = [
 
 /** Every way in, by a line of its own; each has the same analysis behind it. */
 const WAYS = [
-  { line: `${PRODUCT.command} analyze`, title: 'Command line and CI', says: `Seconds on your machine (${SECONDS[0]} to ${SECONDS.at(-1)} on the projects above). As a GitHub Action it judges what a pull request does, and code scanning shows the results.` },
+  { line: `${PRODUCT.command} analyze`, title: 'Command line and CI', says: `Seconds on your machine (${SECONDS[0]} to ${SECONDS.at(-1)} on the projects above). In a pipeline it judges what a pull request does, and says each finding beside its line.` },
   { line: '/projects', title: 'Dashboard', says: 'What to do now for each project, decisions the whole team shares, by keyboard and several at once, and what became of every fix.' },
   { line: 'what_next', title: 'Your coding agent', says: 'Over MCP an assistant reads the same list, records decisions and checks each edit before it is done.' },
   { line: 'GET /api/v1/opportunities', title: 'API', says: 'Everything the dashboard does, described by OpenAPI, with roles, SAML sign-in, API keys and an audit trail.' },
@@ -116,7 +116,7 @@ export default function HomePage() {
           <li>
             <div>
               <h3>Check the change before it lands</h3>
-              <p>What a change introduces, fixes and suppresses, against its base: before a push, on a pull request with the GitHub Action, or between an agent&apos;s edits. The next analysis then records the fix as verified, and reopens it if it comes back.</p>
+              <p>What a change introduces, fixes and suppresses, against its base: before a push, in a pipeline on a pull request, or between an agent&apos;s edits. The next analysis then records the fix as verified, and reopens it if it comes back.</p>
             </div>
             <Printed command={`${PRODUCT.command} change`}>{EXAMPLE.fixed.says}</Printed>
           </li>

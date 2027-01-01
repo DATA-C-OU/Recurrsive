@@ -10,6 +10,10 @@
  * between two edits and a CI job on a pull request get the same answer.
  * Exit code 0 when it passes, 2 when it does not, 1 when it cannot be judged.
  *
+ * In a pipeline it finds the base by itself, and says each finding beside its
+ * line in the way that pipeline shows it (`../local/pipeline.ts`). Asked for a
+ * format, it prints that and nothing else.
+ *
  * The base's analysis is kept in the output directory by commit and rules,
  * so asking again after another edit analyzes only the working tree.
  *
@@ -23,6 +27,7 @@ import { changeMarkdown } from '#presentation';
 import { analyzeChange, changeLine, headDescription, leadsNowhereLine, notJudgedLine, sidesKeptIn, toCheckYourself, userFactCacheFile, withFailOn, type ChangeReport, type FindingChange } from '#engine';
 import { gateOf, loadConfig } from '../config/loader.js';
 import { outputDirOf } from '../local/analysis-output.js';
+import { baseIn, pipelineHere, placeInRepository } from '../local/pipeline.js';
 import { projectDirProblem } from '../local/project-dir.js';
 import { selectAnalyzers } from './analyze.js';
 import { printCaseBody } from '../output/cases.js';
@@ -88,7 +93,7 @@ export function registerChangeCommand(program: Command): void {
     .command('change')
     .description('What the working tree\'s change does against its base: the findings it introduces, fixes and suppresses, judged by the gate (exit code 2 when it does not pass)')
     .argument('[path]', 'A directory in the repository (its project root)', '.')
-    .option('--base <ref>', 'Branch, tag or commit to judge the change against (default: where HEAD leaves the default branch)')
+    .option('--base <ref>', 'Branch, tag or commit to judge the change against (default: in a pipeline, what the change it checks stands on; else where HEAD leaves the default branch)')
     .option('--fail-on <severity>', 'Judge introduced findings with this severity as the failing threshold, over the project\'s')
     .option('--analyzers <ids>', 'Comma-separated analyzer IDs to run on both sides')
     .option('--json', 'Output the report as JSON')
@@ -115,9 +120,11 @@ export function registerChangeCommand(program: Command): void {
       const gate = opts.failOn ? withFailOn(project, opts.failOn as Severity) : project;
 
       let report: ChangeReport;
+      const pipeline = pipelineHere();
       try {
+        const base = opts.base ?? (pipeline ? await baseIn(pipeline, loaded.projectRoot) : undefined);
         report = await analyzeChange(loaded.projectRoot, {
-          ...(opts.base ? { base: opts.base } : {}),
+          ...(base ? { base } : {}),
           analyze: { gate, factCacheFile: userFactCacheFile(loaded.projectRoot), ...(selection.ids ? { analyzerIds: selection.ids } : {}) },
           cache: sidesKeptIn(join(outputDirOf(loaded.config, loaded.projectRoot), 'commits')),
           ...(quiet ? {} : { onStage: (_stage, detail) => info(dim(`${detail}…`)) }),
@@ -131,7 +138,11 @@ export function registerChangeCommand(program: Command): void {
 
       if (opts.json) console.log(JSON.stringify(report, null, 2));
       else if (opts.markdown) process.stdout.write(changeMarkdown(report));
-      else printReport(report);
+      else {
+        printReport(report);
+        const left = pipeline?.tell(report, await placeInRepository(loaded.projectRoot));
+        if (left) info(dim(left));
+      }
       process.exitCode = report.verdict === 'pass' ? 0 : 2;
     });
 }

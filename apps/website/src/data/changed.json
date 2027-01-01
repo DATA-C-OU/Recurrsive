@@ -1,8 +1,8 @@
 {
  "since": "2026-12-31",
  "pages": {
-  "/": {"hash":"dbcbd55a2d61d248","on":"2027-01-01"},
-  "/changelog": {"hash":"16363ff6691f6d64","on":"2027-01-01"},
+  "/": {"hash":"834bd71875ee0f41","on":"2027-01-01"},
+  "/changelog": {"hash":"48647d1a3db544ad","on":"2027-01-01"},
   "/compare": {"hash":"33f444507e78bfd2","on":"2026-12-31"},
   "/compare/coderabbit": {"hash":"112083cc7837a742","on":"2026-12-31"},
   "/compare/codescene": {"hash":"e0998a590155e978","on":"2026-12-31"},
@@ -11,15 +11,16 @@
   "/compare/snyk-code": {"hash":"908d6fcef2eaea93","on":"2026-12-31"},
   "/compare/sonarqube": {"hash":"19e082dcb8453c73","on":"2026-12-31"},
   "/contact": {"hash":"f6880a0f319b2eeb","on":"2026-12-31"},
-  "/docs": {"hash":"4f45b69d156e7f18","on":"2026-12-31"},
+  "/docs": {"hash":"1595a8ad0adbf5e7","on":"2027-01-01"},
   "/docs/api-reference": {"hash":"4dd9396ea0f76f12","on":"2027-01-01"},
   "/docs/api-shapes": {"hash":"b476bbee3bfc5b8b","on":"2027-01-01"},
   "/docs/architecture": {"hash":"f2315ef2ecda91b0","on":"2027-01-01"},
-  "/docs/cli-reference": {"hash":"2854d66ec461fb84","on":"2027-01-01"},
+  "/docs/cli-reference": {"hash":"e5a5a646ccaa52ed","on":"2027-01-01"},
   "/docs/deployment": {"hash":"1b38e97adcfe5c58","on":"2026-12-31"},
-  "/docs/getting-started": {"hash":"aeed6d57186ef5d6","on":"2027-01-01"},
+  "/docs/getting-started": {"hash":"affc5894c542acd6","on":"2027-01-01"},
   "/docs/limits": {"hash":"5a576fb5516ba68e","on":"2026-12-31"},
   "/docs/mcp": {"hash":"b6050d52eba895ef","on":"2027-01-01"},
+  "/docs/pull-requests": {"hash":"00e397337863282d","on":"2027-01-01"},
   "/docs/rules": {"hash":"5c54276d0463a236","on":"2026-12-31"},
   "/docs/rules/ai/llm-call-unhandled": {"hash":"c064964ce664c4d6","on":"2026-12-31"},
   "/docs/rules/ai/llm-call-without-output-cap": {"hash":"29c37d15aba6b0b9","on":"2026-12-31"},
@@ -77,8 +78,8 @@
   "/docs/rules/ux/anchor-without-href": {"hash":"edb1c940196e39c6","on":"2026-12-31"},
   "/docs/rules/ux/click-handler-not-keyboard-accessible": {"hash":"5bf3a76401abe67e","on":"2026-12-31"},
   "/docs/rules/ux/image-without-alt": {"hash":"f43f397cae2ae858","on":"2026-12-31"},
-  "/docs/your-data": {"hash":"e7f8632592f7443e","on":"2026-12-31"},
+  "/docs/your-data": {"hash":"6a0b0ae79fd0da00","on":"2027-01-01"},
   "/example": {"hash":"53361795f85b76f9","on":"2027-01-01"},
-  "/product": {"hash":"0b066058336d2a28","on":"2026-12-31"}
+  "/product": {"hash":"4114a7de787c5e44","on":"2027-01-01"}
  }
 }

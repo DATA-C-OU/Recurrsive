@@ -149,6 +149,12 @@ describe('installing the command line from a server', () => {
     expect(existsSync(launcher())).toBe(false);
     expect(existsSync(join(home, '.local', 'share', command))).toBe(false);
     expect(readFileSync(join(home, '.bashrc'), 'utf8')).toBe('alias ll="ls -l"\n');
+
+    // and none where there was none
+    await install(first, { SHELL: '/bin/zsh' });
+    expect(existsSync(join(home, '.zshrc'))).toBe(true);
+    await install(first, { SHELL: '/bin/zsh' }, '--remove');
+    expect(existsSync(join(home, '.zshrc'))).toBe(false);
   });
 
   it('says what to do when the Node.js it ran on is gone', async () => {

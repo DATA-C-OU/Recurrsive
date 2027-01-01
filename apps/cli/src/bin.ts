@@ -12,6 +12,7 @@
  */
 
 import { createProgram } from './index.js';
+import { commandNoPipeline } from './local/pipeline.js';
 import { failureOf } from './output/failure.js';
 import { bold, red, dim } from './output/terminal.js';
 
@@ -27,6 +28,7 @@ function fail(err: unknown, defectIs: string): never {
 process.on('unhandledRejection', (reason) => fail(reason, 'Unhandled rejection'));
 
 async function main(): Promise<void> {
+  commandNoPipeline();
   const program = createProgram();
 
   try {

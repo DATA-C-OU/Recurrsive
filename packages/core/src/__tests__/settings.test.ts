@@ -27,6 +27,8 @@ const NOT_OURS: Record<string, string> = {
   [PRODUCT.setting('BUILD_COMMIT')]: 'set by the images, from GIT_SHA',
   NAME: 'an example in a comment about reading other projects',
 };
+/** What a pipeline says of itself to what it runs is read in one file, and is nobody's to set. */
+const OF_A_PIPELINE = new Set([...read('apps/cli/src/local/pipeline.ts').matchAll(/\benv\['([A-Z][A-Z0-9_]+)'\]/g)].map((m) => m[1]!));
 /** On the list, and read elsewhere than in the code. */
 const READ_ELSEWHERE: Record<string, string> = {
   POSTGRES_PASSWORD: 'compose.yaml',
@@ -58,7 +60,8 @@ describe('the list of settings', () => {
   });
 
   it('has every one the code reads', () => {
-    expect([...readByCode].filter((name) => !listed.includes(name) && !NOT_OURS[name]).sort()).toEqual([]);
+    expect([...readByCode].filter((name) => !listed.includes(name) && !NOT_OURS[name] && !OF_A_PIPELINE.has(name)).sort()).toEqual([]);
+    expect(listed.filter((name) => OF_A_PIPELINE.has(name)), 'a setting of ours, read as a pipeline’s').toEqual([]);
     expect(Object.keys(NOT_OURS).filter((name) => !readByCode.has(name)), 'excused, and read by nothing').toEqual([]);
   });
 
