@@ -119,7 +119,7 @@ interface Prepared {
   excerpt: (file: string, line: number, endLine?: number) => ReturnType<typeof sourceExcerpt>;
   context: ReturnType<typeof codeContext>;
   /** The opportunities with stale explanations and debates dropped. */
-  debates: ReturnType<typeof withoutStaleDebates>;
+  debates: Awaited<ReturnType<typeof withoutStaleDebates>>;
   base: ReasoningRecord;
   /** The spending limit the adapter carries, if any. */
   budget: TokenBudgetAdapter | null;
@@ -153,7 +153,7 @@ export async function reasonOverAnalysis(input: ReasoningInput, options: Reasoni
   const prep: Prepared = {
     excerpt,
     context,
-    debates: withoutStaleDebates(explanations.opportunities, context),
+    debates: await withoutStaleDebates(explanations.opportunities, context, explanations.shown),
     base: { requested: options.requested, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: explanations.dropped },
     budget: options.llm?.adapter instanceof TokenBudgetAdapter ? options.llm.adapter : null,
   };

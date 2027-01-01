@@ -119,7 +119,7 @@ export default function ArchitecturePage() {
           and any impact measured in production, and in a debate the lines its lookups find, so that text is sent to the model provider
           (only files inside the checkout; a symbolic link is never followed). Answers follow a schema; one containing any figure that is not in its input, an explanation that does
           not read each shown location exactly once, or a brief naming an opportunity it was not given, is rejected. Explanations, debates and
-          briefs are reused while what they read is unchanged, so re-analyzing does not ask the model again, and dropped once it changes;
+          briefs are reused while what they read says the same, so re-analyzing does not ask the model again, and dropped once it does not. Code that only moved in its file says the same: the lines they name move with it;
           each analysis records how many were written, reused or failed, why each failure failed, and the tokens the model read and
           wrote.
         </p>

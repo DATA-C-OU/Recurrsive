@@ -29,11 +29,12 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Citation, DebateOutcome, DebateRound, FindingDebate, FindingReading, FindingVerdict, Lookup, Opportunity } from '#core';
-import { FindingVerdictSchema, appendAll, nowISO, renderExcerpt } from '#core';
+import { FindingVerdictSchema, appendAll, nowISO, renderExcerpt, turn } from '#core';
 import type { LLMAdapter } from './llm/adapter.js';
 import { ask, readAnswer, RejectedAnswer, said, upTo } from './ask.js';
-import { excerptsOf, explanationInputHash, inputWithExcerpts, ungroundedFigures, VERDICT_MEANINGS, type ShownCode } from './explain.js';
-import { MAX_LOOKUP_CHARS, MIN_LOOKUP_CHARS, renderEvidence, ShownLines, type CodeContext, type Evidence, type LookupOrigin } from './context.js';
+import { excerptsOf, explanationStands, inputWithExcerpts, ungroundedFigures, VERDICT_MEANINGS, type ShownCode } from './explain.js';
+import { debateMoved, MovedLines, withoutPlaces } from './moved.js';
+import { groundOf, MAX_LOOKUP_CHARS, MIN_LOOKUP_CHARS, renderEvidence, ShownLines, type CodeContext, type Evidence, type LookupOrigin } from './context.js';
 
 /** Changes when the prompts or the rules change, so debates held under the old ones are held again. */
 const PROMPT_VERSION = 'debate-2';
@@ -242,7 +243,7 @@ function initialShown(context: CodeContext, code: readonly ShownCode[]): ShownLi
   return shown;
 }
 
-/** The fingerprint of a debate: what it debated and every piece of evidence shown, in order. */
+/** The fingerprint of a debate: what it debated and what it rests on, every piece of evidence in order ({@link groundOf}). */
 function debateHash(explanationHash: string, reading: { location: string; verdict: FindingVerdict; reason: string }, parts: readonly string[]): string {
   return createHash('sha256')
     .update([PROMPT_VERSION, CHALLENGE_SYSTEM, DEFENCE_SYSTEM, explanationHash, reading.location, reading.verdict, reading.reason, ...parts].join('\n\u0000\n'))
@@ -257,33 +258,55 @@ function shownCode(o: Opportunity, context: CodeContext): ShownCode[] {
   });
 }
 
+/** What a debate is fingerprinted on of the reading it debated: where it is and why, not at which lines. */
+const debated = (location: string, first: { verdict: FindingVerdict; reason: string }) => ({ location: withoutPlaces(location), verdict: first.verdict, reason: withoutPlaces(first.reason) });
+
 /**
- * Whether a debate still describes the repository: the reading it debated
- * is the one its explanation gave, and asking the recorded lookups again
- * shows the same evidence.
+ * A reading whose debate still describes the repository, or null: the reading
+ * it debated is the one its explanation gave, and asking the recorded lookups
+ * again shows what the debate rests on. It names its lines where they are now.
+ *
+ * @param since - The lines its explanation was shown, and where they stand now.
  */
-function debateStands(o: Opportunity, reading: FindingReading, context: CodeContext, code: readonly ShownCode[]): boolean {
+function standingReading(o: Opportunity, reading: FindingReading, context: CodeContext, code: readonly ShownCode[], since?: MovedLines): FindingReading | null {
   const debate = reading.debate;
   const explanation = o.explanation;
-  if (!debate || !explanation) return false;
+  if (!debate || !explanation) return null;
   const at = parseLocation(reading.location, code);
-  if (!at) return false;
+  if (!at) return null;
   const shown = initialShown(context, code);
   const parts: string[] = [];
+  const whole: string[] = [];
+  const labels: string[][] = [];
+  const moved = new MovedLines(since);
   for (const [i, round] of debate.rounds.entries()) {
     const lookups = i === 0 ? context.firstLookups(at.file, at.line, at.endLine) : round.lookups;
-    if (JSON.stringify(lookups) !== JSON.stringify(round.lookups)) return false;
-    parts.push(JSON.stringify(lookups));
-    appendAll(parts, gather(context, { file: at.file, line: at.line }, lookups, shown).map(renderEvidence));
+    if (JSON.stringify(lookups) !== JSON.stringify(round.lookups)) return null;
+    const found = gather(context, { file: at.file, line: at.line }, lookups, shown);
+    const asked = JSON.stringify(lookups);
+    appendAll(parts, [asked, ...found.map(groundOf)]);
+    appendAll(whole, [asked, ...found.map(renderEvidence)]);
+    labels.push(found.map((e) => e.label));
+    for (const [k, e] of found.entries()) if (e.line !== undefined) moved.add(e.file, e.line - lineUnder(round.evidence[k] ?? '', e), e.excerpt.lines.map((l) => l.n));
   }
-  return debateHash(explanation.input_hash, { location: reading.location, ...debate.first }, parts) === debate.input_hash;
+  const input_hash = debateHash(explanation.input_hash, debated(reading.location, debate.first), parts);
+  // Held before 2027-01-02, a debate was fingerprinted on every word it was shown, the count of files searched too: it is given the one it has now
+  const before = () => debateHash(explanation.input_hash, { location: reading.location, ...debate.first }, whole);
+  if (input_hash !== debate.input_hash && before() !== debate.input_hash) return null;
+  return debateMoved(reading, { ...debate, input_hash }, moved, labels);
+}
+
+/** The line a piece of evidence was at under the label it had: the same label, but for that line (NaN when it is another). */
+function lineUnder(label: string, now: Evidence): number {
+  const before = now.label.slice(0, now.label.indexOf(`${now.file}:${now.line}`) + now.file.length + 1);
+  return label.startsWith(before) ? Number.parseInt(label.slice(before.length), 10) : Number.NaN;
 }
 
 /** A reading as its first reader gave it, without its debate. */
-function firstReading(reading: FindingReading): FindingReading {
+function firstReading(reading: FindingReading, since?: MovedLines): FindingReading {
   if (!reading.debate) return reading;
   const { debate, ...rest } = reading;
-  return { ...rest, verdict: debate.first.verdict, reason: debate.first.reason };
+  return { ...rest, verdict: debate.first.verdict, reason: since?.in(debate.first.reason, withoutPlaces(reading.location)) ?? debate.first.reason };
 }
 
 /**
@@ -292,19 +315,26 @@ function firstReading(reading: FindingReading): FindingReading {
  * others. Explanations whose input changed are dropped before this, by
  * `withoutStaleExplanations`.
  */
-export function withoutStaleDebates(opportunities: Opportunity[], context: CodeContext): { opportunities: Opportunity[]; dropped: number } {
+export async function withoutStaleDebates(opportunities: Opportunity[], context: CodeContext, explainedOn: ReadonlyMap<string, MovedLines> = new Map()): Promise<{ opportunities: Opportunity[]; dropped: number }> {
   let dropped = 0;
-  const out = opportunities.map((o) => {
+  const out: Opportunity[] = [];
+  for (const o of opportunities) {
     const explanation = o.explanation;
-    if (!explanation || !explanation.findings.some((f) => f.debate)) return o;
+    if (!explanation || !explanation.findings.some((f) => f.debate)) {
+      out.push(o);
+      continue;
+    }
     const code = shownCode(o, context);
-    const findings = explanation.findings.map((f) => {
-      if (!f.debate || debateStands(o, f, context, code)) return f;
-      dropped++;
-      return firstReading(f);
-    });
-    return { ...o, explanation: { ...explanation, findings } };
-  });
+    const findings: FindingReading[] = [];
+    for (const f of explanation.findings) {
+      if (f.debate) await turn(); // each looks through the repository: a server answers its requests between two
+      const since = explainedOn.get(o.id);
+      const kept = f.debate ? standingReading(o, f, context, code, since) : f;
+      if (!kept) dropped++;
+      findings.push(kept ?? firstReading(f, since));
+    }
+    out.push({ ...o, explanation: { ...explanation, findings } });
+  }
   return { opportunities: out, dropped };
 }
 
@@ -493,7 +523,7 @@ function addEvidence(context: CodeContext, l: Live, round: number, seen: ShownLi
   appendAll(l.evidence, found.map((piece) => ({ piece, round })));
   l.rounds.push({ lookups, evidence: found.map((e) => e.label) });
   l.parts.push(JSON.stringify(lookups));
-  appendAll(l.parts, found.map(renderEvidence));
+  appendAll(l.parts, found.map(groundOf));
   return true;
 }
 
@@ -551,7 +581,7 @@ function ending(l: Live, explanationHash: string, model: string): FindingReading
       ...(l.error ? { error: l.error } : {}),
       model,
       generated_at: nowISO(),
-      input_hash: debateHash(explanationHash, { location: l.at.at, ...l.first }, l.parts),
+      input_hash: debateHash(explanationHash, debated(l.at.at, l.first), l.parts),
     },
   };
 }
@@ -581,15 +611,13 @@ export async function debateVerdicts(opportunities: Opportunity[], adapter: LLMA
     if (!o.explanation || (options.select && !options.select(o))) continue;
     const code = shownCode(o, context);
     // An explanation written for other code is not debated: the explanation step drops it
-    if (o.explanation.input_hash !== explanationInputHash(inputWithExcerpts(o, code))) continue;
+    if (!explanationStands(o, code)) continue;
     const findings = o.explanation.findings.map((f) => {
       if (!f.debate) return f;
-      // An unresolved debate is held again; a finished one is kept while its evidence is unchanged
-      if (f.debate.outcome !== 'unresolved' && debateStands(o, f, context, code)) {
-        reused++;
-        return f;
-      }
-      return firstReading(f);
+      // An unresolved debate is held again; a finished one is kept while what it rests on is unchanged
+      const kept = f.debate.outcome === 'unresolved' ? null : standingReading(o, f, context, code);
+      if (kept) reused++;
+      return kept ?? firstReading(f);
     });
     const picks: number[] = [];
     for (const [k, f] of findings.entries()) {

@@ -27,7 +27,7 @@ const drawn = PAGES.map((page) => {
   return { ...page, dom, markdown: twin(page.path) ?? '' };
 });
 /** What only leads elsewhere, what a screen reader is not told, what is written for a machine and the picture for the other theme are no part of what a page says. */
-const LEFT_OUT = 'nav, [aria-hidden="true"], .only-dark, style, script';
+const LEFT_OUT = 'nav, [aria-hidden="true"], [data-about-page], .only-dark, style, script';
 
 describe('a page as Markdown', () => {
   it.each(drawn)('says all that $path says, in its order', ({ dom, markdown }) => {

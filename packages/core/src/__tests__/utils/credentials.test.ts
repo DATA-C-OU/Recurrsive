@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { credentialsWritten, isConfiguration, looksLikeRealSecret, namesASecret } from '../../utils/credentials.js';
+import { credentialsWritten, isConfiguration, looksLikeRealSecret, namesASecret, saysASecretsName } from '../../utils/credentials.js';
 import { redactSecretLines } from '../../utils/secrets.js';
 
 const PW = 'Vq8-rT2xLm9pZ4w';
@@ -34,6 +34,14 @@ const FORMS: ReadonlyArray<readonly [string, string, string | null]> = [
 ];
 
 describe('credentials written in a text', () => {
+  it('are on lines that say a secret\'s name, or are a connection string: no other line is tried', () => {
+    for (const name of ['password', 'dbPasswd', 'PASSPHRASE', 'client_secret', 'apiKey', 'AUTH-TOKEN', 'signingKey', 'secret_access_key']) {
+      expect(namesASecret(name) && saysASecretsName(`  ${name}: value`)).toBe(true);
+    }
+    expect(saysASecretsName('const total = items.reduce((sum, i) => sum + i.price, 0);')).toBe(false);
+    for (const [form, text, name] of FORMS) if (name !== null) expect(text.split('\n').some(saysASecretsName), form).toBe(true);
+  });
+
   it.each(FORMS)('reads %s', (_form, text, name) => {
     expect(names(text)).toEqual([name]);
   });

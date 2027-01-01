@@ -165,6 +165,16 @@ export function renderExcerpt(e: CodeExcerpt): string {
   return out.join('\n');
 }
 
+/**
+ * An excerpt's text ({@link renderExcerpt}) without the numbers of its lines:
+ * what the code says, which an edit higher up in the file does not change.
+ */
+export function withoutLineNumbers(excerpt: string): string {
+  return excerpt
+    .replace(/^ *\d+ \| /gm, '| ')
+    .replace(/^ *\| … lines (\d+)–(\d+) not shown …$/gm, (_, from: string, to: string) => `| … not shown: ${Number(to) - Number(from) + 1} …`);
+}
+
 // ── The lines kept with an analysis ───────────────────────────────────────
 
 /** Lines kept for one place, at most: enough to see what it says; the file is one step away. */

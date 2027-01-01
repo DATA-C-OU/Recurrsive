@@ -76,9 +76,10 @@ export async function lookInto(root: string, { from, shown, names = [], asked = 
   const ofOwn = over(own);
   const used = (name: string): boolean => {
     const whole = new RegExp(`(?<![\\w$])${name.replaceAll('$', '\\$')}(?![\\w$])`);
-    return own.some((f) => checkout.lines(f.path)?.some((line, i) => whole.test(line) && !already.has(f.path, i + 1)));
+    const may = checkout.thatMayHold(name);
+    return own.some((f) => may.has(f.path) && checkout.lines(f.path)?.some((line, i) => whole.test(line) && !already.has(f.path, i + 1)));
   };
-  const byRule = names.filter((name) => ofOwn.count(name, already) <= EVERYWHERE && used(name)).slice(0, MOST_BY_RULE);
+  const byRule = names.filter((name) => ofOwn.onAtMost(EVERYWHERE, name, already) && used(name)).slice(0, MOST_BY_RULE);
   const answered = (context: CodeContext, lookup: Lookup): Evidence[] => {
     const evidence = context.answer(lookup, from, already);
     for (const e of evidence) if (e.file) already.add(e.file, e.excerpt);

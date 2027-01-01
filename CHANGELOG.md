@@ -12,6 +12,18 @@ they remain in the git history.
 
 ### The product
 
+- What the model wrote is kept while the code says the same. A debate on a
+  verdict was fingerprinted on every word it was shown, "searched the 10,545
+  files" included, so adding any file to a repository threw all of them away
+  and paid for them again; and an edit above a line threw away what was
+  written of it. Both now rest on the words and the files. Where the code
+  moved, every line an explanation or a debate names is named where it stands
+  now, and one that cannot be placed for certain is not kept.
+- Checking what is kept no longer takes a quarter of an analysis. Files are
+  searched as they are written, with a small index, and redacted only when
+  their lines are shown; images and programs are not read whole. Redacting
+  credentials is three times faster everywhere, with the same result, and a
+  server answers its requests between two debates.
 - A gate that a codebase which was there before anybody looked can pass, and
   that holds it there. Every opportunity keeps how many of its places were
   there when it was first found (`baseline`). What the code adds to it fails

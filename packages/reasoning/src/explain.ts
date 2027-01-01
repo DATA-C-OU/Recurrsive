@@ -14,7 +14,8 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Opportunity, OpportunityExplanation } from '#core';
-import { PRODUCT, commitLine, FindingVerdictSchema, historyEvidenceOf, nowISO, plural, wayShown } from '#core';
+import { PRODUCT, commitLine, FindingVerdictSchema, historyEvidenceOf, nowISO, plural, wayShown, withoutLineNumbers } from '#core';
+import { explanationMoved, MovedLines, withoutPlaces } from './moved.js';
 import { priorityBreakdown, priorityFormula, SEVERITY_WEIGHTS_TEXT } from '#opportunities';
 import type { LLMAdapter } from './llm/adapter.js';
 import { ask, readAnswer, RejectedAnswer, said, upTo } from './ask.js';
@@ -198,8 +199,28 @@ function historyOf(o: Opportunity, code: ReadonlyArray<Pick<ShownCode, 'file' | 
   });
 }
 
-export function inputWithExcerpts(o: Opportunity, code: ReadonlyArray<Pick<ShownCode, 'at' | 'file' | 'text' | 'beside'>>): string {
-  const locations = o.locations.slice(0, MAX_LOCATIONS).map((l) => `${l.file}${l.start_line ? `:${l.start_line}` : ''}${l.way ? `, reached by ${wayShown(l.way)}` : ''}`);
+type Given = Pick<ShownCode, 'at' | 'file' | 'text' | 'beside'>;
+
+type Place = Opportunity['locations'][number];
+
+const at = (l: Pick<Place, 'file' | 'start_line'>): string => `${l.file}${l.start_line ? `:${l.start_line}` : ''}`;
+/** A location as the model is given it: where it is, and how it is reached. */
+const placed = (l: Place): string => `${at(l)}${l.way ? `, reached by ${wayShown(l.way)}` : ''}`;
+
+export function inputWithExcerpts(o: Opportunity, code: readonly Given[]): string {
+  return inputOf(o, code, placed);
+}
+
+/** What an explanation rests on: everything the model is given but the numbers of the lines. While it is the same, what was written still describes the repository. */
+function groundOf(o: Opportunity, code: readonly Given[]): string {
+  const unnumbered = code.map((c) => ({
+    at: c.file, file: c.file, text: withoutLineNumbers(c.text), ...(c.beside ? { beside: { ...c.beside, at: c.beside.file, text: withoutLineNumbers(c.beside.text) } } : {}),
+  }));
+  return inputOf(o, unnumbered, (l) => `${l.file}${l.way ? `, reached by ${withoutPlaces(wayShown(l.way))}` : ''}`);
+}
+
+function inputOf(o: Opportunity, code: readonly Given[], placed: (l: Place) => string): string {
+  const locations = o.locations.slice(0, MAX_LOCATIONS).map(placed);
   return [
     `Title: ${o.title}`,
     `Rule id: ${ruleIdOf(o)}`,
@@ -219,26 +240,64 @@ export function inputWithExcerpts(o: Opportunity, code: ReadonlyArray<Pick<Shown
   ].join('\n\n');
 }
 
-/** The fingerprint of what the model would be given; equal fingerprints mean the explanation still stands. */
-export function explanationInputHash(input: string): string {
-  return createHash('sha256').update(`${PROMPT_VERSION}\n${SYSTEM_PROMPT}\n${input}`).digest('hex');
+/** The fingerprint of what the model is given, its prompt included. */
+export const explanationInputHash = (input: string): string => createHash('sha256').update(`${PROMPT_VERSION}\n${SYSTEM_PROMPT}\n${input}`).digest('hex');
+
+/** The fingerprint an explanation written from this carries. */
+export const explanationHash = (o: Opportunity, code: readonly Given[]): string => explanationInputHash(groundOf(o, code));
+
+/** Whether an explanation still describes the repository. One written before 2027-01-02 is fingerprinted on the numbers of the lines too. */
+export function explanationStands(o: Opportunity, code: readonly Given[]): boolean {
+  const written = o.explanation?.input_hash;
+  return written !== undefined && (written === explanationHash(o, code) || written === explanationInputHash(inputWithExcerpts(o, code)));
+}
+
+/** Every place the model is given, in the order it is given them: the locations with the steps of the way to each, then each that code is shown of and the one beside it. */
+function placesOf(o: Opportunity, code: readonly Given[]): string[] {
+  return [...o.locations.slice(0, MAX_LOCATIONS).flatMap((l) => [l, ...(l.way ?? [])]).map(at), ...code.flatMap((c) => [c.at, ...(c.beside ? [c.beside.at] : [])])];
+}
+
+/** The lines numbered in an excerpt's text. */
+const numbered = (text: string): number[] => [...text.matchAll(/^ *(\d+) \| /gm)].map((m) => Number(m[1]));
+
+/** Where the lines an explanation was given stand now: each place moved by as much as its first line, with the code shown around it. */
+function movedSince(places: readonly string[], o: Opportunity, code: readonly Given[]): MovedLines {
+  const moved = new MovedLines();
+  const now = placesOf(o, code);
+  if (places.length !== now.length) return moved;
+  const around = new Map(code.flatMap((c) => [[c.at, numbered(c.text)] as const, ...(c.beside ? [[c.beside.at, numbered(c.beside.text)] as const] : [])]));
+  for (const [i, place] of now.entries()) {
+    const [, file, line] = /^(.*):(\d+)$/.exec(place) ?? [];
+    const before = Number(/:(\d+)$/.exec(places[i]!)?.[1]);
+    if (file) moved.add(file, Number(line) - before, around.get(place) ?? [Number(line)]);
+  }
+  return moved;
 }
 
 /**
  * Drop explanations whose input changed since they were written (the code,
  * the locations, the evidence or the measured impact): they may describe what
- * is no longer there.
+ * is no longer there. One whose code only moved is kept and names its lines
+ * where they are now; the lines each was shown, and where they stand, are
+ * given by opportunity, for the debates.
  */
-export function withoutStaleExplanations(opportunities: Opportunity[], excerpt?: ExplainOptions['excerpt']): { opportunities: Opportunity[]; dropped: number } {
+export function withoutStaleExplanations(opportunities: Opportunity[], excerpt?: ExplainOptions['excerpt']): { opportunities: Opportunity[]; dropped: number; shown: ReadonlyMap<string, MovedLines> } {
   let dropped = 0;
+  const shownOf = new Map<string, MovedLines>();
   const out = opportunities.map((o) => {
     if (!o.explanation) return o;
-    if (o.explanation.input_hash === explanationInputHash(explanationInput(o, excerpt))) return o;
+    const code = excerptsOf(o, excerpt);
+    const moved = movedSince(o.explanation.places ?? placesOf(o, code), o, code);
+    const explanation = explanationStands(o, code) ? explanationMoved(o.explanation, moved, placesOf(o, code)) : null;
+    if (explanation) {
+      shownOf.set(o.id, moved);
+      return explanation === o.explanation ? o : { ...o, explanation };
+    }
     dropped++;
     const { explanation: _stale, ...rest } = o;
     return rest;
   });
-  return { opportunities: out, dropped };
+  return { opportunities: out, dropped, shown: shownOf };
 }
 
 export interface ExplainOptions {
@@ -308,7 +367,8 @@ export async function explainOpportunities(
     return d;
   };
 
-  const explainOne = async (input: string, shown: readonly string[]): Promise<OpportunityExplanation> => {
+  const explainOne = async (o: Opportunity, code: readonly ShownCode[], input: string): Promise<OpportunityExplanation> => {
+    const shown = code.map((c) => c.at);
     const { answer, model } = await ask(adapter, {
       system: SYSTEM_PROMPT, user: input, schema: EXPLANATION_JSON_SCHEMA, timeoutMs: options.timeoutMs ?? 120_000,
       judge: (content) => check(content, input, shown),
@@ -321,7 +381,7 @@ export async function explainOpportunities(
       },
     });
     answeredBy = model || options.model;
-    return { ...answer, model: model || options.model || 'unknown', generated_at: nowISO(), input_hash: explanationInputHash(input) };
+    return { ...answer, model: model || options.model || 'unknown', generated_at: nowISO(), places: placesOf(o, code), input_hash: explanationHash(o, code) };
   };
 
   const worker = async (): Promise<void> => {
@@ -329,10 +389,10 @@ export async function explainOpportunities(
       const code = excerptsOf(next.o, options.excerpt);
       const input = inputWithExcerpts(next.o, code);
       try {
-        if (next.o.explanation?.input_hash === explanationInputHash(input)) {
+        if (explanationStands(next.o, code)) {
           reused++; // the same question was answered already
         } else {
-          out[next.i] = { ...next.o, explanation: await explainOne(input, code.map((c) => c.at)) };
+          out[next.i] = { ...next.o, explanation: await explainOne(next.o, code, input) };
           explained++;
         }
       } catch (err) {

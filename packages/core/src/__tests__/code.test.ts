@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  codeAt, commitUrl, excerptOf, gitHubSlug, hostedRepository, inCode, inlinePieces, keepCode, KeptCodeSchema, placeCount, placeName, placeNames, placeShown, placesWithCode, pointsAt, sourceUrl, stepAt, placesShownWith, wayShown, whyNoCode, type CodePlace,
+  codeAt, type CodePlace, commitUrl, excerptOf, gitHubSlug, hostedRepository, inCode, inlinePieces, keepCode, KeptCodeSchema, placeCount, placeName, placeNames, placeShown, placesShownWith, placesWithCode, pointsAt, renderExcerpt, sourceUrl, stepAt, wayShown, whyNoCode, withoutLineNumbers,
 } from '../index.js';
 
 /** A file of `n` lines, each saying its number. */
@@ -282,5 +282,21 @@ describe('code quoted in a sentence', () => {
   it('leaves a backtick nothing closes as it is written', () => {
     expect(inlinePieces('a ` b `` c')).toEqual([{ text: 'a ` b `` c', code: false }]);
     expect(inlinePieces('')).toEqual([]);
+  });
+});
+
+describe('an excerpt without the numbers of its lines', () => {
+  const file = (above: number) => [...Array.from({ length: above }, (_, i) => `import a${i} from 'a';`), ...Array.from({ length: 200 }, (_, i) => `step(${i}); // ${i} | not a number of a line`)];
+  const shownAt = (above: number, from: number, to: number) => withoutLineNumbers(renderExcerpt(excerptOf(file(above), above + from, above + to)!));
+
+  it('says the same wherever the code stands, and something else where the code does', () => {
+    expect(shownAt(10, 20, 24)).toBe(shownAt(997, 20, 24)); // the numbers are wider there
+    expect(shownAt(10, 20, 24)).toContain('| step(19); // 19 | not a number of a line');
+    expect(shownAt(10, 20, 24)).not.toBe(shownAt(10, 21, 25));
+  });
+
+  it('keeps how many lines are not shown, and not which', () => {
+    expect(shownAt(10, 20, 180)).toBe(shownAt(500, 20, 180));
+    expect(shownAt(10, 20, 180)).not.toBe(shownAt(10, 20, 181));
   });
 });

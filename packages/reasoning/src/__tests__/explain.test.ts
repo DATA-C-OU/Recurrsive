@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Opportunity } from '#core';
 import type { LLMAdapter, LLMMessage, LLMOptions, LLMResponse } from '../llm/adapter.js';
-import { explainOpportunities, explainEntity, excerptedFiles, explanationInput, ungroundedFigures, withoutStaleExplanations } from '../explain.js';
+import { explainOpportunities, explainEntity, excerptedFiles, explanationInput, explanationInputHash, ungroundedFigures, withoutStaleExplanations } from '../explain.js';
 
 function adapter(replies: string[]): LLMAdapter & { calls: number } {
   let i = 0;
@@ -195,10 +195,51 @@ describe('explanations across analyses', () => {
 
   it('drops explanations whose input changed, and keeps the rest', async () => {
     const written = (await explainOpportunities([opp('a'), opp('b')], new RecordingAdapter(good))).opportunities;
-    const moved = { ...written[1]!, locations: [{ file: 'src/ai.ts', start_line: 50 }] };
-    const r = withoutStaleExplanations([written[0]!, moved, opp('c')]);
+    const elsewhere = { ...written[1]!, locations: [{ file: 'src/other.ts', start_line: 42 }] };
+    const r = withoutStaleExplanations([written[0]!, elsewhere, opp('c')]);
     expect(r.dropped).toBe(1);
     expect(r.opportunities.map((o) => !!o.explanation)).toEqual([true, false, false]);
+  });
+
+  describe('when the code only moved', () => {
+    /** The file as it is read: the call at a line, with one line before and after it. */
+    const file = (line: number, call = 'await client.messages.create({})') => (_: string, at: number) =>
+      (at === line ? [`${line - 1} | const client = connect();`, `${line} | ${call}`, `${line + 1} | return answer;`].map((l) => l.padStart(l.length + 3)).join('\n') : null);
+    const said = answer({
+      summary: 'The call in src/ai.ts:42 waits without end, and line 43 returns what it gives.', findings: [{ location: 'src/ai.ts:42', verdict: 'confirmed', reason: 'The client made at line 41 has no timeout.' }],
+      steps: ['Give ai.ts:42 a timeout.'],
+    });
+    const at = (o: Opportunity, line: number): Opportunity => ({ ...o, locations: [{ file: 'src/ai.ts', start_line: line }] });
+
+    it('keeps what was written, and names its lines where they are now', async () => {
+      const [written] = (await explainOpportunities([opp('a')], new RecordingAdapter(said), { excerpt: file(42) })).opportunities;
+      const r = withoutStaleExplanations([at(written!, 45)], file(45));
+      expect(r.dropped).toBe(0);
+      expect(r.opportunities[0]!.explanation).toMatchObject({
+        summary: 'The call in src/ai.ts:45 waits without end, and line 46 returns what it gives.', places: ['src/ai.ts:45', 'src/ai.ts:45'],
+        findings: [{ location: 'src/ai.ts:45', reason: 'The client made at line 44 has no timeout.' }], steps: ['Give ai.ts:45 a timeout.'],
+      });
+      // And the model is not asked again, this time or when it moves once more
+      const again = new RecordingAdapter(said);
+      expect(await explainOpportunities(r.opportunities, again, { excerpt: file(45) })).toMatchObject({ reused: 1, explained: 0 });
+      expect(withoutStaleExplanations([at(r.opportunities[0]!, 40)], file(40)).opportunities[0]!.explanation!.summary).toContain('src/ai.ts:40');
+    });
+
+    it('drops it when the code there says something else, or it names a line nobody can place', async () => {
+      const [written] = (await explainOpportunities([opp('a')], new RecordingAdapter(said), { excerpt: file(42) })).opportunities;
+      expect(withoutStaleExplanations([at(written!, 45)], file(45, 'await client.messages.create({ timeout: 60_000 })')).dropped).toBe(1);
+      const unplaced = { ...written!, explanation: { ...written!.explanation!, caveats: ['See src/ai.ts:300 too.'] } };
+      expect(withoutStaleExplanations([unplaced], file(42)).dropped).toBe(0); // nothing moved
+      expect(withoutStaleExplanations([at(unplaced, 45)], file(45)).dropped).toBe(1);
+    });
+
+    it('keeps one written when the lines were part of the fingerprint, until they move', async () => {
+      const [written] = (await explainOpportunities([opp('a')], new RecordingAdapter(said), { excerpt: file(42) })).opportunities;
+      const { places: _later, ...then } = written!.explanation!;
+      const before = { ...written!, explanation: { ...then, input_hash: explanationInputHash(explanationInput(opp('a'), file(42))) } };
+      expect(withoutStaleExplanations([before], file(42))).toMatchObject({ dropped: 0, opportunities: [before] });
+      expect(withoutStaleExplanations([at(before, 45)], file(45)).dropped).toBe(1);
+    });
   });
 
   it('a failed attempt leaves no explanation rather than one written for different input', async () => {

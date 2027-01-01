@@ -10942,15 +10942,15 @@
      "says": "The opportunity's id."
     },
     {
-     "name": "state",
-     "takes": "accepted, false_positive, open, fixed or set_aside",
-     "required": true
-    },
-    {
      "name": "places",
      "takes": "number",
      "required": true,
      "says": "In how many places it is now; none once it is fixed."
+    },
+    {
+     "name": "state",
+     "takes": "accepted, false_positive, open, fixed or set_aside",
+     "required": true
     }
    ]
   },
@@ -12330,7 +12330,13 @@
      "name": "input_hash",
      "takes": "text",
      "required": true,
-     "says": "SHA-256 of everything the model was given (prompt, evidence, code excerpts). The explanation stands while the same input would be sent, and is reused instead of asking again; once the input differs it is stale."
+     "says": "SHA-256 of everything the model was given (prompt, evidence, code excerpts) but the numbers of the lines. The explanation stands while the same would be sent, and is reused instead of asking again; once it differs it is stale."
+    },
+    {
+     "name": "places",
+     "takes": "list of text",
+     "required": false,
+     "says": "The places the model was given, as it was given them (`src/a.ts:12`) and in that order: when the code moves and says the same, what was written of a line is found again at the line it is now."
     }
    ]
   },

@@ -141,13 +141,22 @@ describe('analyze --explain', () => {
     expect((await read<AnalysisSummaryFile>('analysis.json')).explanations?.brief).toEqual({ status: 'reused' });
   }, 120_000);
 
-  it('drops what the model wrote about code that changed, on a run that does not ask it', async () => {
+  it('keeps what the model wrote about code that moved, and drops it where the code changed, on runs that do not ask it', async () => {
     const before = calls();
-    const explained = (await read<Opportunity[]>('opportunities.json')).filter((o) => o.explanation?.findings.some((f) => f.location.startsWith('src/server.ts:')));
+    const inServer = (o: Opportunity | undefined): string[] => (o?.explanation?.findings ?? []).map((f) => f.location).filter((at) => at.startsWith('src/server.ts:'));
+    const explained = (await read<Opportunity[]>('opportunities.json')).filter((o) => inServer(o).length > 0);
     expect(explained.length).toBeGreaterThan(0);
-    // A comment at the top moves every line of the file: what was read there is no longer what is there
+    // A comment at the top moves every line of the file and changes none: what was read there is there, one line lower
     const server = join(dir, 'src', 'server.ts');
-    await writeFile(server, `// moved\n${await readFile(server, 'utf8')}`);
+    const code = await readFile(server, 'utf8');
+    await writeFile(server, `// moved\n${code}`);
+    const moved = await runCli(dir, 'analyze', dir);
+    expect(moved.exitCode, moved.output).toBe(0);
+    const lower = (at: string): string => at.replace(/\d+$/, (n) => String(Number(n) + 1));
+    const since = await read<Opportunity[]>('opportunities.json');
+    for (const o of explained) expect(inServer(since.find((x) => x.id === o.id)), o.title).toEqual(inServer(o).map(lower));
+    // Every line of it written differently: what was read there is no longer what is there
+    await writeFile(server, `// moved\n${code.split('\n').map((line) => (line.trim() ? `${line} // again` : line)).join('\n')}`);
     const plain = await runCli(dir, 'analyze', dir);
     expect(plain.exitCode, plain.output).toBe(0);
     expect(calls()).toBe(before);

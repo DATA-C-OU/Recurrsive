@@ -1285,7 +1285,12 @@ sent to the provider with the rest. The step reads what it needs first, a few
 files at a time and without holding the thread (a `Checkout`: the files the
 opportunities point at, and the code files a debate's lookups search when a
 debate is held or checked), then serves them from memory; a file it did not
-load is refused, never read on the spot. On a server the step runs beside the
+load is refused, never read on the spot. A lookup searches all of them and
+shows lines of a few, so a file is searched as it is written and redacted
+when its lines are asked for, a search never answers with what is there, and a
+small table of the runs of three characters each file is made of
+(`runs-of-three.ts`) rules out the files that cannot hold the text. A file
+that is not text (a zero byte in its first 8,000) is not read further. On a server the step runs beside the
 requests it answers, and `performance.blocking-work` found it reading every
 file with `readFileSync` there. Every line it reads is redacted first
 (`redactSecretLines` in `@recurrsive/core`): a token of a known format (the
@@ -1317,10 +1322,14 @@ so the count survives a restart mid-reasoning, history pruned to its last
 runs and a deleted project; a provider that reports no usage is estimated at
 four characters a token.
 
-Each explanation and brief carries the SHA-256 of its input. A later run reuses
-it while the input is unchanged (the model is not asked again) and drops it
-once the input changes, even when the step is off, so nothing describes code or
-numbers that are no longer there. The server reports progress and records what
+Each explanation and brief carries the SHA-256 of its input, an explanation's
+without the numbers of the lines. A later run reuses it while the input says
+the same (the model is not asked again) and drops it once it does not, even
+when the step is off, so nothing describes code or numbers that are no longer
+there. Code that only moved says the same: every line the explanation names
+(`src/a.ts:12`, `a.ts:12`, "line 12") is then named where it stands now, and
+where one cannot be told for certain the explanation is dropped, for it would
+point at the wrong code (`moved.ts`). The server reports progress and records what
 the step did with each run (`explanations` in the analysis history: written,
 reused, failed, stale dropped, model, first error, each failure with its
 opportunity, the brief's status, and the tokens the model read and wrote). An
@@ -1399,9 +1408,12 @@ grounded readings that still disagree when nothing new can be shown leave it
 "unclear" (disputed) with both arguments; an exchange that fails leaves the
 first reading (unresolved, held again by the next run), never counted as
 agreement. Every debate keeps its first reading and its rounds, and the
-SHA-256 of everything it was shown: a later run asks its lookups again and
-keeps the debate while the evidence is the same, and drops it, restoring the
-first reading, once the code it read changes. No number, rank or severity is
+SHA-256 of what it rests on: a later run asks its lookups again and keeps the
+debate while they show the same words in the same files, moving the lines it
+cites with the code, and drops it, restoring the first reading, once they do
+not. How many files were searched, and how many more lines there are than
+those shown, is said to the debaters and is no ground: it moves with every
+commit, and nobody can cite it (`groundOf`). No number, rank or severity is
 touched. Measured with the real model (2026-12-08, `docs/ROADMAP.md`): on
 chatbot-ui all 7 "unclear" readings were settled, each right against the code
 and the same in a second run; on WeRhythm 16 verdicts were upheld. On the

@@ -8,6 +8,7 @@
  * kept while its evidence is unchanged.
  */
 
+import { createHash } from 'node:crypto';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -20,7 +21,7 @@ import { citationProblem, debatable, debateVerdicts, withoutStaleDebates } from 
 import { explainOpportunities, explanationInput, explanationInputHash, VERDICT_MEANINGS } from '../explain.js';
 import { Checkout, sourceExcerpt } from '#engine';
 import { filesTheStepReads, reasonOverAnalysis } from '../step.js';
-import { ShownLines } from '../context.js';
+import { renderEvidence, ShownLines } from '../context.js';
 
 let repo = '';
 let facts: ProjectFacts;
@@ -249,17 +250,85 @@ describe('a debate on a verdict', () => {
     const again = await debateVerdicts(first.opportunities, model, { context });
     expect(model.turns).toHaveLength(0);
     expect(again.reused).toBe(1);
-    expect(withoutStaleDebates(first.opportunities, context).dropped).toBe(0);
+    expect((await withoutStaleDebates(first.opportunities, context)).dropped).toBe(0);
     // The definition the debate read changes: the debate no longer describes the code
     await writeFile(join(repo, 'src/db.ts'), 'export async function withTransaction<T>(fn: () => Promise<T>): Promise<T> {\n  return await fn();\n}\n');
     try {
       const changed = codeContext(await loaded(), facts);
-      const stale = withoutStaleDebates(first.opportunities, changed);
+      const stale = await withoutStaleDebates(first.opportunities, changed);
       expect(stale.dropped).toBe(1);
       expect(stale.opportunities[0]!.explanation!.findings[0]).toEqual({ location: 'src/save.ts:4', verdict: 'confirmed', reason: 'Each item waits for the one before.' });
     } finally {
       await writeFile(join(repo, 'src/db.ts'), FILES['src/db.ts']!);
     }
+  });
+});
+
+describe('a debate kept through commits that do not touch what it was shown', () => {
+  const o = () => explained('m', 'low', [{ file: 'package.json', line: lineOf('csv-kit'), verdict: 'unclear', reason: 'A loader may need it.' }]);
+  const held = async () => (await debateVerdicts([o()], scripted((t) => (isChallenge(t)
+    ? { readings: [{ location: location('csv-kit'), stands: false, verdict: 'likely_false_positive', reason: `The loaders package declares it (${PEER()}).`, cites: [{ at: PEER(), quote: '"csv-kit": "^1.0.0"' }], look_for: [] }] }
+    : { answers: [{ location: location('csv-kit'), concedes: true, reason: 'The lockfile settles it.', cites: [], look_for: [] }] })), { context })).opportunities;
+  /** The repository with some files written differently, read again; put back after. */
+  const after = async <T>(files: Record<string, string>, look: (now: CodeContext) => Promise<T>): Promise<T> => {
+    for (const [path, text] of Object.entries(files)) await writeFile(join(repo, path), text);
+    try {
+      const now = await extractFacts(repo);
+      const c = new Checkout(repo);
+      await c.load(filesTheStepReads({ opportunities: [], facts: now }, true));
+      return await look(codeContext(c, now));
+    } finally {
+      for (const path of Object.keys(files)) await (FILES[path] === undefined ? rm(join(repo, path)) : writeFile(join(repo, path), FILES[path]));
+    }
+  };
+
+  it('stands when files are added that say nothing of it: how many were searched is no ground', async () => {
+    const before = await held();
+    const r = await after({ 'src/new.ts': 'export const unrelated = 1;\n' }, (now) => withoutStaleDebates(before, now));
+    expect(r.dropped).toBe(0);
+    expect(r.opportunities).toEqual(before);
+  });
+
+  it('names the lines it cites where they are now, when they moved', async () => {
+    const before = await held();
+    const lockfile = FILES['package-lock.json']!.replace('"lockfileVersion": 3,', '"lockfileVersion": 3,\n  "requires": true,');
+    const r = await after({ 'package-lock.json': lockfile }, (now) => withoutStaleDebates(before, now));
+    expect(r.dropped).toBe(0);
+    const [file, line] = PEER().split(':');
+    const peerNow = `${file}:${Number(line) + 1}`;
+    const debate = r.opportunities[0]!.explanation!.findings[0]!.debate!;
+    expect(debate.rounds[0]!.challenge!.cites[0]!.at).toBe(peerNow);
+    expect(debate.rounds[0]!.evidence.join(' ')).toContain(peerNow);
+    expect(r.opportunities[0]!.explanation!.findings[0]!.reason).toBe(`The loaders package declares it (${peerNow}).`);
+    // Moved again, it is found again
+    expect((await withoutStaleDebates(r.opportunities, context)).opportunities).toEqual(before);
+  });
+
+  it('falls when a file says something of it that it was not shown', async () => {
+    const before = await held();
+    const r = await after({ 'src/use.ts': "import { parse } from 'csv-kit';\nexport const rows = parse;\n" }, (now) => withoutStaleDebates(before, now));
+    expect(r.dropped).toBe(1);
+    expect(r.opportunities[0]!.explanation!.findings[0]).toEqual({ location: location('csv-kit'), verdict: 'unclear', reason: 'A loader may need it.' });
+  });
+
+  it('stands when it was held on every word it was shown, as before 2027, and carries the fingerprint of now from then on', async () => {
+    const [now] = await held();
+    const f = now!.explanation!.findings[0]!;
+    // As it was made: the prompts, the reading it debated, and for each round its lookups and its evidence as the model read it
+    const system = { challenge: '', defense: '' };
+    await debateVerdicts([o()], scripted((t) => {
+      system[isChallenge(t) ? 'challenge' : 'defense'] = t.system;
+      return isChallenge(t) ? { readings: [{ location: location('csv-kit'), stands: false, verdict: 'likely_false_positive', reason: 'It is a peer.', cites: [{ at: PEER(), quote: '"csv-kit"' }], look_for: [] }] }
+        : { answers: [{ location: location('csv-kit'), concedes: true, reason: 'Yes.', cites: [], look_for: [] }] };
+    }), { context });
+    const shown = new ShownLines();
+    const first = context.construct('package.json', lineOf('csv-kit'))!;
+    shown.add(first.file, first.excerpt);
+    const evidence = f.debate!.rounds[0]!.lookups.flatMap((l) => context.answer(l, { file: 'package.json', line: lineOf('csv-kit') }, shown)).map(renderEvidence);
+    const words = ['debate-2', system.challenge, system.defense, now!.explanation!.input_hash, f.location, f.debate!.first.verdict, f.debate!.first.reason, JSON.stringify(f.debate!.rounds[0]!.lookups), ...evidence];
+    const then = { ...now!, explanation: { ...now!.explanation!, findings: [{ ...f, debate: { ...f.debate!, input_hash: createHash('sha256').update(words.join('\n\u0000\n')).digest('hex') } }] } };
+    expect(then).not.toEqual(now);
+    expect(await withoutStaleDebates([then], context)).toEqual({ dropped: 0, opportunities: [now] });
   });
 });
 
