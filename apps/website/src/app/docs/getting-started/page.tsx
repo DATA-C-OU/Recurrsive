@@ -164,7 +164,7 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
         </p>
       </Section>
 
-      <Section id="mcp" title="6. Give your coding agent the analysis (MCP)">
+      <Section id="mcp" title="7. Give your coding agent the analysis (MCP)">
         <p>To your server, with the address of your dashboard. The agent opens it, and you say what it may do:</p>
         <Code label="Claude Code">{`claude mcp add --transport http ${PRODUCT.id} https://${PRODUCT.id}.example.com/mcp`}</Code>
         <p>To the directories of your machine, with no server, or with the one you signed in to with <code>{PRODUCT.command} login</code>:</p>

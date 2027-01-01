@@ -202,14 +202,14 @@ export default function HomePage() {
         title="Run it on your code"
         isQuiet
         art="yours"
-        says={<>One line installs it, for you alone and with everything it needs. Your code stays on your machine: <Link href="/docs/your-data" style={{ textDecoration: 'underline' }}>every request it can make, and what turns each on</Link>.</>}
+        says={<>One line installs it, for you alone and with everything it needs; one command opens the whole dashboard on your computer, with no account. Your code stays there: <Link href="/docs/your-data" style={{ textDecoration: 'underline' }}>every request it can make, and what turns each on</Link>.</>}
       >
         <div className="both">
           <Code label="Linux and macOS">{INSTALL}</Code>
           <Code label="Windows, in PowerShell">{INSTALL_ON_WINDOWS}</Code>
         </div>
         <div style={{ marginTop: 'var(--rc-space-5)' }}>
-          <Code label="Then, in a repository of yours: the whole dashboard, on your computer">{`${PRODUCT.command} open`}</Code>
+          <Code label="Then, in a repository of yours">{`${PRODUCT.command} open`}</Code>
         </div>
         <div className="actions" style={{ marginTop: 'var(--rc-space-6)' }}>
           <Link href="/docs/getting-started" className="btn btn-primary">Get started <ArrowRight size={18} aria-hidden="true" /></Link>
