@@ -81,7 +81,7 @@ export default function PullRequestsPage() {
     >
       <Section title="In GitHub Actions">
         <Code label="A workflow: .github/workflows/review.yml">{GITHUB}</Code>
-        <Shot name="remark" alt="The files of a pull request on GitHub. Under a line that evaluates what a request sends, a remark of the check: Dynamic code evaluation, request data is in it, and how to fix it." />
+        <Shot name="remark" isFirst alt="The files of a pull request on GitHub. Under a line that evaluates what a request sends, a remark of the check: Dynamic code evaluation, request data is in it, and how to fix it." />
         <p>
           Each finding the change introduces stands beside its line under <em>Files changed</em>, with what is wrong and how to fix it. The job&apos;s summary
           has all of it with the code. It needs no token, no upload and no paid plan, on a private repository too. The checkout may be the usual one, of one
