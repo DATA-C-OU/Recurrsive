@@ -247,12 +247,15 @@ describe('explanations across analyses', () => {
       expect(withoutStaleExplanations([at(unplaced, 45)], file(45)).dropped).toBe(1);
     });
 
-    it('keeps one written when the lines were part of the fingerprint, until they move', async () => {
+    it('keeps one written when the lines were part of the fingerprint, and lets it move from then on', async () => {
       const [written] = (await explainOpportunities([opp('a')], new RecordingAdapter(said), { excerpt: file(42) })).opportunities;
       const { places: _later, ...then } = written!.explanation!;
       const before = { ...written!, explanation: { ...then, input_hash: explanationInputHash(explanationInput(opp('a'), file(42))) } };
-      expect(withoutStaleExplanations([before], file(42))).toMatchObject({ dropped: 0, opportunities: [before] });
-      expect(withoutStaleExplanations([at(before, 45)], file(45)).dropped).toBe(1);
+      const r = withoutStaleExplanations([before], file(42));
+      expect(r.dropped).toBe(0);
+      expect(r.opportunities).toEqual([written]); // as it would be written now
+      expect(withoutStaleExplanations([at(r.opportunities[0]!, 45)], file(45)).dropped).toBe(0);
+      expect(withoutStaleExplanations([at(before, 45)], file(45)).dropped).toBe(1); // moved before it was ever found to stand
     });
   });
 

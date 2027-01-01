@@ -377,7 +377,11 @@ export function withoutStaleExplanations(opportunities: Opportunity[], excerpt?:
     const explanation = explanationStands(o, code) ? explanationMoved(written, moved, placesOf(o, code)) : null;
     if (explanation) {
       shownOf.set(o.id, moved);
-      return { ...rest, explanation: { ...explanation, findings: withGrounds(o, explanation.findings, code) } };
+      // One written before its places were kept is given them, and the fingerprint of now, so that it can move. Not while a debate still
+      // rests on the one it has: that debate is checked after this, rests on its own reading from then on, and the next analysis does it
+      const ready = explanation.findings.every((f) => !f.debate || f.rests_on);
+      const now = ready ? { places: placesOf(o, code), input_hash: explanationHash(o, code) } : {};
+      return { ...rest, explanation: { ...explanation, ...now, findings: withGrounds(o, explanation.findings, code) } };
     }
     dropped++;
     return keepReadings(rest, code, o);
