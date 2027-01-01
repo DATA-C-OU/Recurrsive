@@ -24,6 +24,12 @@ function Install-CommandLine([switch]$Remove) {
   $needs = '@needs@'
   $nodeRelease = '@node@'
 
+  # .NET's own, which is there however PowerShell was started: a command of a module is not
+  function Get-Sum([string]$file) {
+    $stream = [IO.File]::OpenRead($file)
+    try { -join ([Security.Cryptography.SHA256]::Create().ComputeHash($stream) | ForEach-Object { $_.ToString('x2') }) } finally { $stream.Dispose() }
+  }
+
   $kept = Join-Path $env:LOCALAPPDATA $command
   $bin = Join-Path $kept 'bin'
   $onPath = @([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ })
@@ -58,8 +64,8 @@ function Install-CommandLine([switch]$Remove) {
         Write-Host "Node.js $needs or later is not here: fetching $nodeRelease from $mirror, for $command alone."
         Invoke-WebRequest -UseBasicParsing "$from/$name.zip" -OutFile "$work\node.zip"
         Invoke-WebRequest -UseBasicParsing "$from/SHASUMS256.txt" -OutFile "$work\sums"
-        $sum = (Select-String -Path "$work\sums" -Pattern "^([0-9a-f]{64})  $([regex]::Escape("$name.zip"))$").Matches
-        if (-not $sum -or (Get-FileHash "$work\node.zip" -Algorithm SHA256).Hash -ne $sum[0].Groups[1].Value) {
+        $sum = [regex]::Match([IO.File]::ReadAllText("$work\sums"), "(?m)^([0-9a-f]{64})  $([regex]::Escape("$name.zip"))\r?$")
+        if (-not $sum.Success -or (Get-Sum "$work\node.zip") -ne $sum.Groups[1].Value) {
           throw "What came from $from is not what its sums say. Nothing was installed."
         }
         & "$env:SystemRoot\System32\tar.exe" -xf "$work\node.zip" -C $work "$name/node.exe" "$name/LICENSE"
@@ -73,7 +79,7 @@ function Install-CommandLine([switch]$Remove) {
     $place = Join-Path $kept "versions\$($archive -replace '\.tgz$', '')"
     if (-not (Test-Path $place)) {
       Invoke-WebRequest -UseBasicParsing "$address/install/$archive" -OutFile "$work\$archive"
-      if ((Get-FileHash "$work\$archive" -Algorithm SHA256).Hash -ne $sha256) {
+      if ((Get-Sum "$work\$archive") -ne $sha256) {
         throw "What came from $address is not what it says it gives. Nothing was installed: try again."
       }
       New-Item -ItemType Directory "$work\new" | Out-Null

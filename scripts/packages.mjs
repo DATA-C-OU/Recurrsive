@@ -242,13 +242,13 @@ async function publish(dryRun) {
 /** What Node runs, and the notices that go with it: types, maps, sources and documents of the packages stay behind. */
 const RUNS = /\.(?:[cm]?js|json|node|wasm)$|^(?:licen[cs]e|notice|copying|thirdpartynotice)/i;
 
-/** Leaves of a folder what Node runs, and says which packages in it have a native module. */
+/** Leaves of a folder what Node runs, and says where the packages in it that have a native module are. */
 function onlyWhatRuns(dir, natives = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
     if (entry.isDirectory() && entry.name === 'prebuilds') {
       builtHere(dir);
-      natives.push(readJson(join(dir, 'package.json')).name);
+      natives.push(dir);
     } else if (entry.isDirectory() && !(entry.name === 'build' && existsSync(join(dir, 'prebuilds')))) onlyWhatRuns(path, natives);
     else if (!entry.isFile() || !RUNS.test(entry.name)) rmSync(path, { recursive: true, force: true });
   }
@@ -269,6 +269,37 @@ function builtHere(dir) {
     const [named] = readdirSync(into);
     copyFileSync(join(release, file), join(into, named.replace(/\.node$/, '.musl.node')));
   }
+}
+
+/** The systems the command line is handed out for. */
+const SYSTEMS = ['linux', 'darwin', 'win32'].flatMap((system) => ['x64', 'arm64'].map((cpu) => `${system}-${cpu}`));
+
+/** The system a native build is for, as its own first bytes say: a program of Linux (ELF), macOS (Mach-O) or Windows (PE). */
+function builtFor(file) {
+  const bytes = readFileSync(file);
+  const named = (system, cpu, [x64, arm64]) => (cpu === x64 ? `${system}-x64` : cpu === arm64 ? `${system}-arm64` : `${system} for another machine`);
+  if (bytes.readUInt32BE(0) === 0x7f454c46) return named('linux', bytes.readUInt16LE(18), [0x3e, 0xb7]);
+  if (bytes.readUInt32LE(0) === 0xfeedfacf) return named('darwin', bytes.readUInt32LE(4), [0x01000007, 0x0100000c]);
+  if (bytes.readUInt16LE(0) === 0x5a4d) return named('win32', bytes.readUInt16LE(bytes.readUInt32LE(0x3c) + 4), [0x8664, 0xaa64]);
+  return 'no system known here';
+}
+
+/**
+ * What of a package's native builds would fail on a person's computer: a system it has none for, and a build that is
+ * not for the system it is kept as. The Python and Go grammars shipped an x64 program as the one for ARM Linux until
+ * their version 0.25, and every test on an x64 machine passed.
+ */
+function buildProblems(dir) {
+  const { name, version } = readJson(join(dir, 'package.json'));
+  const builds = readdirSync(join(dir, 'prebuilds'), { recursive: true }).filter((file) => file.endsWith('.node'))
+    .map((file) => ({ file, system: file.replace(/^linuxmusl-/, 'linux-').split(/[\\/.]/)[0] }));
+  return [
+    ...SYSTEMS.filter((system) => !builds.some((b) => b.system === system)).map((system) => `${name} ${version} has no build for ${system}`),
+    ...builds.flatMap(({ file, system }) => {
+      const is = builtFor(join(dir, 'prebuilds', file));
+      return SYSTEMS.includes(system) && is !== system ? [`${name} ${version}: prebuilds/${file} is a program for ${is}`] : [];
+    }),
+  ];
 }
 
 /** Loads each native module once, as an analysis would: what an installer asks before it puts a new version in place. */
@@ -295,7 +326,9 @@ async function bundle(into) {
     const cli = workspace().find((pkg) => pkg.name === CLI);
     const whole = join(work, 'whole');
     must('pnpm', ['--config.node-linker=hoisted', `--filter=${CLI}`, 'deploy', '--prod', whole], { cwd: ROOT });
-    const natives = onlyWhatRuns(whole);
+    const withNatives = onlyWhatRuns(whole);
+    report(withNatives.flatMap(buildProblems));
+    const natives = withNatives.map((dir) => readJson(join(dir, 'package.json')).name);
     const commit = commitHere();
     const { devDependencies: _, scripts: __, ...manifest } = readJson(join(whole, 'package.json'));
     // What npm calls the commit a package was packed from; the command line says it with its version

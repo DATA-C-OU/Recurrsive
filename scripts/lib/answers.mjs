@@ -56,7 +56,7 @@ export const withNode = (bin, ...first) => (project) => ({ command: 'node', args
 /** This checkout's build of a package. */
 export const built = (pkg) => withNode(join(ROOT, pkg.dir, binOf(pkg)));
 
-/** A small project with something for a TypeScript rule and a Python rule to find. */
+/** A small project with something to find in each language that is read by a parser of its own: TypeScript, Python and Go. */
 export function writeFixture(dir) {
   mkdirSync(join(dir, 'src'), { recursive: true });
   writeFileSync(join(dir, 'package.json'), `${JSON.stringify({ name: 'fixture', version: '1.0.0', type: 'module' }, null, 2)}\n`);
@@ -88,6 +88,9 @@ export function writeFixture(dir) {
     ].join('\n'),
   );
   writeFileSync(join(dir, 'src', 'tool.py'), ['import subprocess', '', '', 'def run(cmd):', '    return subprocess.call(cmd, shell=True)', ''].join('\n'));
+
+  writeFileSync(join(dir, 'go.mod'), 'module fixture\n\ngo 1.24\n');
+  writeFileSync(join(dir, 'src', 'tool.go'), ['package src', '', 'import (', '\t"net/http"', '\t"os/exec"', ')', '', 'func Run(w http.ResponseWriter, r *http.Request) {', '\tout, _ := exec.Command("sh", "-c", r.URL.Query().Get("cmd")).Output()', '\tw.Write(out)', '}', ''].join('\n'));
 
   // The comparison expects a complete analysis. Give each generated fixture
   // the same complete, reproducible Git history so evidence prerequisites run.

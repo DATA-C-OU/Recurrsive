@@ -72,9 +72,12 @@ function personIn(work, name, path) {
   mkdirSync(home, { recursive: true });
   const env = { ...process.env, HOME: home, USERPROFILE: home, LOCALAPPDATA: join(home, 'AppData'), ...(path ? { PATH: path, Path: path } : {}) };
   for (const own of ['XDG_DATA_HOME', 'XDG_BIN_HOME', 'GITHUB_PATH', 'CI', 'NODE_OPTIONS']) delete env[own];
+  // Windows comes with one PowerShell, and a person may have put the newer one beside it: the line is run in each, one a home
+  const newer = join(process.env.ProgramFiles ?? '', 'PowerShell', '7', 'pwsh.exe');
+  const powerShell = path && existsSync(newer) ? newer : join(process.env.SystemRoot ?? '', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   const line = (remove) => {
     const result = ON_WINDOWS
-      ? spawnSync('powershell.exe', ['-NoProfile', '-Command', remove ? `& ([scriptblock]::Create((irm ${ADDRESS}/install.ps1))) -Remove` : `irm ${ADDRESS}/install.ps1 | iex`], { env, encoding: 'utf8' })
+      ? spawnSync(powerShell, ['-NoProfile', '-Command', remove ? `& ([scriptblock]::Create((irm ${ADDRESS}/install.ps1))) -Remove` : `irm ${ADDRESS}/install.ps1 | iex`], { env, encoding: 'utf8' })
       : spawnSync('/bin/sh', ['-c', `curl -fsSL ${ADDRESS}/install.sh | sh${remove ? ' -s -- --remove' : ''}`], { env, encoding: 'utf8' });
     return { ok: result.status === 0, says: `${result.stdout ?? ''}${result.stderr ?? ''}${result.error ?? ''}` };
   };

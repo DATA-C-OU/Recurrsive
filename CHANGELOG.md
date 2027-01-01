@@ -24,6 +24,8 @@ they remain in the git history.
   graph was not saved there, and `recurrsive graph` said to run the analysis that
   had just been run. SQLite now comes built (`better-sqlite3` 13), and the
   packages' rule installs them with no script run.
+- Python and Go are read on ARM Linux without a compiler: their grammars shipped
+  an x64 program for it until version 0.25, which is the one used now.
 - What the model wrote is kept while the code says the same. A debate on a
   verdict was fingerprinted on every word it was shown, "searched the 10,545
   files" included, so adding any file to a repository threw all of them away
