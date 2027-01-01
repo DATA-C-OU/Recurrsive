@@ -5,15 +5,16 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu, X } from 'lucide-react';
-import { pageAt } from '@/lib/pages';
+import type { ListedPage } from '@/lib/pages';
 import { MARK } from '../../../../packages/brand/mark';
 import { SiteSearch } from './SiteSearch';
 import { PRODUCT } from '@/lib/product';
 
-/** The site's places, one press each: nothing is behind a menu that opens on hover. */
-const PLACES = (['/product', '/example', '/compare', '/docs', '/changelog'] as const).map(pageAt);
-
-export function Navbar() {
+/**
+ * The bar on every page. What it leads to is given to it by the server: it
+ * runs in the browser, and the list of pages knows all the site says.
+ */
+export function Navbar({ places: pages }: { places: ReadonlyArray<Pick<ListedPage, 'path' | 'title'>> }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname() ?? '';
 
@@ -26,7 +27,7 @@ export function Navbar() {
     return () => window.removeEventListener('keydown', onKey);
   }, [open]);
 
-  const places = PLACES.map((p) => (
+  const places = pages.map((p) => (
     <Link
       key={p.path}
       href={p.path}

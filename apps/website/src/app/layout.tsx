@@ -5,6 +5,7 @@ import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { CopyCode } from '@/components/CopyCode';
 import { THEME_SCRIPT } from '../../../../packages/brand/theme';
+import { PLACES } from '@/lib/pages';
 import { PRODUCT } from '@/lib/product';
 import { DESCRIPTION, NAME_AND_PROMISE } from '@/lib/site';
 
@@ -44,7 +45,7 @@ export default function RootLayout({
       </head>
       <body>
         <a href="#main-content" className="skip-nav">Skip to main content</a>
-        <Navbar />
+        <Navbar places={PLACES} />
         <main id="main-content">{children}</main>
         <Footer />
         <CopyCode />

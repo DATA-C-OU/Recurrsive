@@ -28,6 +28,8 @@ they remain in the git history.
   their lines are shown; images and programs are not read whole. Redacting
   credentials is three times faster everywhere, with the same result, and a
   server answers its requests between two debates.
+- The website no longer sends every visitor the API reference, the rules and
+  an analysis inside its script: 493 KB of script a page where it was 1,210.
 - A gate that a codebase which was there before anybody looked can pass, and
   that holds it there. Every opportunity keeps how many of its places were
   there when it was first found (`baseline`). What the code adds to it fails
