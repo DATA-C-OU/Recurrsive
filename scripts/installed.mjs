@@ -17,7 +17,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CLI, MCP, ROOT, analysisOf, built, must, readJson, said, toolsOf, workspace } from './lib/answers.mjs';
 import { PRODUCT } from './lib/product.mjs';
@@ -56,7 +56,10 @@ async function serving(folder) {
 
 /** What a computer that never had Node.js has on its PATH. */
 function withoutNode(work) {
-  if (ON_WINDOWS) return ['', '\\System32\\WindowsPowerShell\\v1.0', '\\System32'].map((dir) => `${process.env.SystemRoot}${dir}`).join(';');
+  if (ON_WINDOWS) {
+    const git = dirname(must('where.exe', ['git']).split(/\r?\n/)[0]);
+    return [git, ...['', '\\System32\\WindowsPowerShell\\v1.0', '\\System32'].map((dir) => `${process.env.SystemRoot}${dir}`)].join(';');
+  }
   const tools = join(work, 'tools');
   mkdirSync(tools, { recursive: true });
   for (const tool of ['sh', 'uname', 'curl', 'tar', 'gzip', 'sha256sum', 'shasum', 'perl', 'grep', 'cut', 'mkdir', 'mktemp', 'rm', 'mv', 'cat', 'chmod', 'find', 'ls', 'dirname', 'sysctl', 'git']) {
