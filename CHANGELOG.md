@@ -19,6 +19,10 @@ they remain in the git history.
   written of it. Both now rest on the words and the files. Where the code
   moved, every line an explanation or a debate names is named where it stands
   now, and one that cannot be placed for certain is not kept.
+- An explanation that says "answers with a 403" is no longer thrown away for
+  a figure it made up: an HTTP status is told by what stands around it
+  (`a 403`, `(403)`, `401/403`), and a quantity that could be one ("403
+  users") is still held to the evidence.
 - Checking what is kept no longer takes a quarter of an analysis. Files are
   searched as they are written, with a small index, and redacted only when
   their lines are shown; images and programs are not read whole. Redacting

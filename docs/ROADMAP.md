@@ -1298,6 +1298,10 @@ The owner asked for the entire product to be understood, not only the code (ever
     - *Held*: `moved.test.ts` (each form a line is named in, and the ones that cannot be told), `debate.test.ts` and `explain.test.ts` (files added, lines moved there and back, a new mention, the old fingerprints), `checkout.test.ts`, `runs-of-three.test.ts` (never rules out a file that holds the text), and the credentials' forms.
     - *Left out, and why*: a debate goes when its explanation goes, and an explanation goes when its opportunity gains or loses one place: 12 of the 16 debates of one repository went that way. A reading belongs to its place and could outlive that; it changes what the model is asked, so it is measured with the real model first. What the whole analysis takes beside this step is as it was.
 
+145. **A status is no figure** (2027-01-01, branch `claude/a-status-is-no-figure`). Production's log of the day has one warning: an explanation of litellm refused twice, and lost, because it "introduced figures not present in the evidence: 403, 403, 403". A figure the evidence does not hold is refused, and an HTTP status was let through only after "HTTP", "status" or "returns". *Now* it is told by what stands around it, as a reader tells it: an article, a bracket or "with" before it and a sentence or a word of HTTP's after it, for the codes HTTP gives a meaning to; the first of each hundred (400, 500), as often a quantity, only after "a"; and two codes side by side. For explanations, debates and the brief, which share the rule.
+
+    - *Held*: `explain.test.ts`, six ways of saying a status and seven quantities that could be one ("403 users", "a 500 ms delay", "the priority is 422"). On the 2,183 texts production holds of its public projects, with no evidence given at all, it lets through six numbers more: two statuses, rightly, and four line numbers, which their evidence holds anyway.
+
 ## Phase 0 — Stop the bleeding (now)
 
 - [x] CI workflow: install, build, typecheck, lint, hermetic tests on every PR

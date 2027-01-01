@@ -73,6 +73,20 @@ describe('explanations that are rejected once', () => {
     expect(ungroundedFigures('Return HTTP 400 for invalid bodies and 429 Too Many Requests when limited.', 'Validate request bodies.')).toEqual([]);
     expect(ungroundedFigures('This affects 400 users.', 'Validate request bodies.')).toEqual(['400']);
   });
+
+  it.each([
+    'It answers every request with a 403, signed in or not.', 'A missing role is refused (403) before the handler runs.', 'Map 401/403 to the sign-in page.',
+    'The caller sees 404 when the row is another tenant\'s.', 'An unhandled rejection becomes a 500.', 'Give a 400 for a body that does not parse, and a 422 when it parses and is wrong.',
+  ])('accept a status by what stands around it: %s', (text) => {
+    expect(ungroundedFigures(text, 'The handler checks nothing.')).toEqual([]);
+  });
+
+  it.each([
+    ['It affects 403 users.', '403'], ['That saves 404 hours.', '404'], ['A 500 ms delay follows.', '500'], ['The priority is 422.', '422'], ['With 403 calls a day it adds up.', '403'],
+    ['It costs $403 and then some.', '$403'], ['About 400 in all.', '400'],
+  ])('still refuse a quantity that could be one: %s', (text, figure) => {
+    expect(ungroundedFigures(text, 'The handler checks nothing.')).toEqual([figure]);
+  });
 });
 
 describe('explanations with the code at hand', () => {

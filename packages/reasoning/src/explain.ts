@@ -101,14 +101,37 @@ const FIGURE = /[$€£]\s?\d[\d,.]*|\d[\d,.]*\s?%|\b\d{2,}(?:[.,]\d+)?\b/g;
  * protocol constants, not quantities, so they are not held to the evidence.
  */
 const HTTP_STATUS = /\b(?:HTTP|status(?:\s+code)?|returns?|respond(?:s|ing)?\s+with|answers?)\s+[1-5]\d\d\b|\b[1-5]\d\d\s+(?:Bad Request|Unauthori[sz]ed|Forbidden|Not Found|Conflict|Gone|Payload Too Large|Unprocessable(?: Entity| Content)?|Too Many Requests|Internal Server Error|Bad Gateway|Service Unavailable|Gateway Timeout|response|status|error)\b/gi;
+/** The codes HTTP gives a meaning to (the registry of RFC 9110), but the first of each hundred, which are as often a quantity. */
+const REGISTERED = new Set([
+  101, 102, 103, 201, 202, 203, 204, 205, 206, 207, 208, 226, 301, 302, 303, 304, 305, 307, 308, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 421, 422,
+  423, 424, 425, 426, 428, 429, 431, 451, 501, 502, 503, 504, 505, 506, 507, 508, 511,
+]);
+/** What stands before a code where an answer is meant: `a 403`, `(403)`, `401/403`, `with 403`. */
+const ANSWERED = /(?:[(/`'"]|\b(?:an?|the|with|as|or|and|gets?|got|gives?|sends?|sent|sees?|raises?|throws?|receives?)\s+)$/i;
+const AN_ANSWER = /\ban?\s+$/i;
+/** What goes on after it: a sentence, or a word of HTTP's. What it would count is neither (`403 users`, `a 500 ms delay`). */
+const GOES_ON = /^(?:[),.;:/`'"]|\s*$|\s+(?:and|or|to|for|from|when|where|if|unless|on|in|at|by|with|without|instead|rather|because|before|after|is|was|are|means|here|there|not|responses?|errors?|status(?:es)?|codes?|answers?|repl(?:y|ies)|pages?|bod(?:y|ies))\b)/i;
+
+/** Two codes side by side say of each other what they are: `401/403`. */
+const PAIRED = /^\/([1-5]\d\d)\b/;
+
+/** A text with the codes that name an HTTP answer made none, so that what is left are figures. */
+function withoutStatuses(text: string): string {
+  return text.replace(HTTP_STATUS, (m) => m.replace(/\d/g, 'x')).replace(/(?<![\w.,$€£-])[1-5]\d\d(?![\w%-]|[.,]\d)/g, (code, at: number) => {
+    const [before, after] = [text.slice(0, at), text.slice(at + code.length)];
+    const registered = REGISTERED.has(Number(code));
+    if (registered && REGISTERED.has(Number(PAIRED.exec(after)?.[1]))) return 'xxx';
+    const lead = code.endsWith('00') ? AN_ANSWER : registered ? ANSWERED : null;
+    return lead?.test(before) && GOES_ON.test(after) ? 'xxx' : code;
+  });
+}
 
 export function ungroundedFigures(output: string, input: string): string[] {
-  output = output.replace(HTTP_STATUS, (m) => m.replace(/\d/g, 'x'));
   const norm = (s: string): string => s.replace(/[\s,$€£%]/g, '');
   const grounded = new Set((input.match(FIGURE) ?? []).map(norm));
   // also accept any digit run that appears verbatim in the input (line numbers, versions)
   const inputDigits = new Set(input.match(/\d+/g) ?? []);
-  return (output.match(FIGURE) ?? []).filter((f) => {
+  return (withoutStatuses(output).match(FIGURE) ?? []).filter((f) => {
     const n = norm(f);
     return !grounded.has(n) && !(n.match(/\d+/g) ?? []).every((d) => inputDigits.has(d));
   });
