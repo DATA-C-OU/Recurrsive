@@ -10765,6 +10765,12 @@
      "name": "debate",
      "takes": "FindingDebate",
      "required": false
+    },
+    {
+     "name": "rests_on",
+     "takes": "text",
+     "required": false,
+     "says": "SHA-256 of what the reading rests on: the rule and what it says is at stake, and the code at this place, without the numbers of its lines. The reading stands while they are the same, whatever becomes of the others."
     }
    ]
   },
@@ -12174,6 +12180,12 @@
      "name": "explanation",
      "takes": "OpportunityExplanation",
      "required": false
+    },
+    {
+     "name": "readings",
+     "takes": "list of FindingReading",
+     "required": false,
+     "says": "The readings of places whose code says the same since, kept when the explanation they were part of no longer holds (a place more, another number): the next explanation is written with them, and reads the others. None beside an explanation, which has its own."
     },
     {
      "name": "implemented_at",

@@ -13,8 +13,8 @@
 
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import type { Opportunity, OpportunityExplanation } from '#core';
-import { PRODUCT, commitLine, FindingVerdictSchema, historyEvidenceOf, nowISO, plural, wayShown, withoutLineNumbers } from '#core';
+import type { FindingReading, Opportunity, OpportunityExplanation } from '#core';
+import { PRODUCT, commitLine, FindingVerdictSchema, historyEvidenceOf, nowISO, plural, readingsOf, wayShown, withoutLineNumbers } from '#core';
 import { explanationMoved, MovedLines, withoutPlaces } from './moved.js';
 import { priorityBreakdown, priorityFormula, SEVERITY_WEIGHTS_TEXT } from '#opportunities';
 import type { LLMAdapter } from './llm/adapter.js';
@@ -275,10 +275,61 @@ export function explanationStands(o: Opportunity, code: readonly Given[]): boole
   return written !== undefined && (written === explanationHash(o, code) || written === explanationInputHash(inputWithExcerpts(o, code)));
 }
 
+/**
+ * What the reading of one place rests on: the rule and what it says is at
+ * stake, the way there, and the words of the code there and beside it. It is
+ * the same while they are, whatever becomes of the opportunity's other places.
+ */
+function readingGround(o: Opportunity, c: Given): string {
+  const way = o.locations.find((l) => at(l) === c.at)?.way;
+  return createHash('sha256').update([
+    PROMPT_VERSION, SYSTEM_PROMPT, ruleIdOf(o), o.expected_impact.summary, c.file, withoutLineNumbers(c.text),
+    c.beside ? `${c.beside.says}\n${c.beside.file}\n${withoutLineNumbers(c.beside.text)}` : '', way ? withoutPlaces(wayShown(way)) : '', ...historyOf(o, [c]),
+  ].join('\n\u0000\n')).digest('hex');
+}
+
+/** The readings with what each rests on said, where the code they were made from is the code there is. */
+const withGrounds = (o: Opportunity, findings: readonly FindingReading[], code: readonly Given[]): FindingReading[] => {
+  const grounds = new Map(code.map((c) => [c.at, c]));
+  return findings.map((f) => (f.rests_on || !grounds.has(f.location) ? f : { ...f, rests_on: readingGround(o, grounds.get(f.location)!) }));
+};
+
+/**
+ * The readings that still describe a place whose code is shown, each at the
+ * place it is now, in the order of the code; and where their lines stand.
+ */
+function readingsThatStand(o: Opportunity, code: readonly Given[]): { readings: FindingReading[]; shown: MovedLines } {
+  const shown = new MovedLines();
+  const left = [...readingsOf(o)];
+  const readings = code.flatMap((c) => {
+    const ground = readingGround(o, c);
+    const i = left.findIndex((f) => f.rests_on === ground);
+    const [found] = i < 0 ? [] : left.splice(i, 1);
+    if (!found) return [];
+    const line = lineOf(c.at);
+    shown.add(c.file, line - lineOf(found.location), line, covered(c.text));
+    return [{ ...found, location: c.at }];
+  });
+  // A debated reading is moved with its debate, whose evidence has lines of its own
+  return { readings: readings.flatMap((f) => {
+    const reason = f.debate ? f.reason : shown.in(f.reason, withoutPlaces(f.location));
+    return reason === null ? [] : [{ ...f, reason }];
+  }), shown };
+}
+
+/** The line of a place: 12 of `src/a.ts:12`. */
+const lineOf = (place: string): number => Number(/:(\d+)$/.exec(place)?.[1]);
+
 /** Every place the model is given, in the order it is given them: the locations with the steps of the way to each, then each that code is shown of and the one beside it. */
 function placesOf(o: Opportunity, code: readonly Given[]): string[] {
   return [...o.locations.slice(0, MAX_LOCATIONS).flatMap((l) => [l, ...(l.way ?? [])]).map(at), ...code.flatMap((c) => [c.at, ...(c.beside ? [c.beside.at] : [])])];
 }
+
+/** What the model is told of the locations read before: how they were read, and that they are not asked about. */
+const readBefore = (readings: readonly FindingReading[]): string => [
+  'Read before, and the code there says the same since. These readings stand: take them into account in the summary, the steps and the caveats, and give no entry in "findings" for these locations.',
+  ...readings.map((f) => `- ${f.location}: ${f.verdict}. ${f.reason}`),
+].join('\n');
 
 /** The lines an excerpt covers, from its first to its last: those left out between them too, whose numbers it says. */
 function covered(text: string): number[] {
@@ -295,8 +346,7 @@ function movedSince(places: readonly string[], o: Opportunity, code: readonly Gi
   const around = new Map(code.flatMap((c) => [[c.at, covered(c.text)] as const, ...(c.beside ? [[c.beside.at, covered(c.beside.text)] as const] : [])]));
   for (const [i, place] of now.entries()) {
     const [, file, line] = /^(.*):(\d+)$/.exec(place) ?? [];
-    const before = Number(/:(\d+)$/.exec(places[i]!)?.[1]);
-    if (file) moved.add(file, Number(line) - before, Number(line), around.get(place));
+    if (file) moved.add(file, Number(line) - lineOf(places[i]!), Number(line), around.get(place));
   }
   return moved;
 }
@@ -306,23 +356,35 @@ function movedSince(places: readonly string[], o: Opportunity, code: readonly Gi
  * the locations, the evidence or the measured impact): they may describe what
  * is no longer there. One whose code only moved is kept and names its lines
  * where they are now; the lines each was shown, and where they stand, are
- * given by opportunity, for the debates.
+ * given by opportunity, for the debates. Of one that falls, the readings of
+ * the places whose own code says the same are kept (`readings`).
  */
 export function withoutStaleExplanations(opportunities: Opportunity[], excerpt?: ExplainOptions['excerpt']): { opportunities: Opportunity[]; dropped: number; shown: ReadonlyMap<string, MovedLines> } {
   let dropped = 0;
   const shownOf = new Map<string, MovedLines>();
+  const keepReadings = (rest: Opportunity, code: readonly Given[], from: Opportunity): Opportunity => {
+    const { readings, shown } = readingsThatStand(from, code);
+    if (readings.length === 0) return rest;
+    shownOf.set(rest.id, shown);
+    return { ...rest, readings };
+  };
   const out = opportunities.map((o) => {
-    if (!o.explanation) return o;
+    if (!o.explanation && !o.readings) return o;
+    const { explanation: written, readings: _kept, ...rest } = o;
     const code = excerptsOf(o, excerpt);
-    const moved = movedSince(o.explanation.places ?? placesOf(o, code), o, code);
-    const explanation = explanationStands(o, code) ? explanationMoved(o.explanation, moved, placesOf(o, code)) : null;
+    if (!written) return keepReadings(rest, code, o);
+    const moved = movedSince(written.places ?? placesOf(o, code), o, code);
+    const explanation = explanationStands(o, code) ? explanationMoved(written, moved, placesOf(o, code)) : null;
     if (explanation) {
       shownOf.set(o.id, moved);
-      return explanation === o.explanation ? o : { ...o, explanation };
+      // One written before its places were kept is given them, and the fingerprint of now, so that it can move. Not while a debate still
+      // rests on the one it has: that debate is checked after this, rests on its own reading from then on, and the next analysis does it
+      const ready = explanation.findings.every((f) => !f.debate || f.rests_on);
+      const now = ready ? { places: placesOf(o, code), input_hash: explanationHash(o, code) } : {};
+      return { ...rest, explanation: { ...explanation, ...now, findings: withGrounds(o, explanation.findings, code) } };
     }
     dropped++;
-    const { explanation: _stale, ...rest } = o;
-    return rest;
+    return keepReadings(rest, code, o);
   });
   return { opportunities: out, dropped, shown: shownOf };
 }
@@ -381,25 +443,31 @@ export async function explainOpportunities(
    * location whose code was shown (and no other), and every figure grounded
    * in the input.
    */
-  const check = (content: string, input: string, shown: readonly string[]): z.infer<typeof ExplanationSchema> => {
-    const d = readAnswer(content, ExplanationSchema);
+  const check = (content: string, input: string, asked: readonly string[], read: readonly string[]): z.infer<typeof ExplanationSchema> => {
+    const answered = readAnswer(content, ExplanationSchema);
+    // A location read before keeps the reading it has: one more of it is no mistake, and is not taken. Nor is the same reading given twice
+    const d = { ...answered, findings: answered.findings.filter((f, i, all) => !read.includes(f.location) && !all.slice(0, i).some((g) => g.location === f.location && g.verdict === f.verdict)) };
     const named = d.findings.map((f) => f.location);
-    const unknown = named.filter((l) => !shown.includes(l));
-    const missing = shown.filter((l) => !named.includes(l));
+    const unknown = named.filter((l) => !asked.includes(l));
+    const missing = asked.filter((l) => !named.includes(l));
     if (unknown.length > 0 || missing.length > 0 || new Set(named).size !== named.length) {
-      throw new RejectedAnswer(`"findings" must read each location whose code is shown exactly once (${shown.join(', ') || 'none'})${unknown.length > 0 ? `; not shown: ${unknown.join(', ')}` : ''}${missing.length > 0 ? `; missing: ${missing.join(', ')}` : ''}`);
+      throw new RejectedAnswer(`"findings" must read each location whose code is shown exactly once (${asked.join(', ') || 'none'})${unknown.length > 0 ? `; not shown: ${unknown.join(', ')}` : ''}${missing.length > 0 ? `; missing: ${missing.join(', ')}` : ''}`);
     }
     const invented = ungroundedFigures([d.summary, d.priority, d.effort, ...d.findings.map((f) => f.reason), ...d.steps, ...d.caveats].join('\n'), input);
     if (invented.length > 0) throw new RejectedAnswer(`it introduced figures not present in the evidence: ${invented.join(', ')}`);
     return d;
   };
 
-  const explainOne = async (o: Opportunity, code: readonly ShownCode[], input: string): Promise<OpportunityExplanation> => {
-    const shown = code.map((c) => c.at);
+  const explainOne = async (o: Opportunity, code: readonly ShownCode[], given: string): Promise<OpportunityExplanation> => {
+    const kept = new Map((o.readings ?? []).filter((f) => code.some((c) => c.at === f.location)).map((f) => [f.location, f]));
+    // One place may be shown twice, beside two others: it is one place to read
+    const places = [...new Set(code.map((c) => c.at))];
+    const asked = places.filter((place) => !kept.has(place));
+    const input = kept.size > 0 ? `${given}\n\n${readBefore([...kept.values()])}` : given;
     const { answer, model } = await ask(adapter, {
       system: SYSTEM_PROMPT, user: input, schema: EXPLANATION_JSON_SCHEMA, timeoutMs: options.timeoutMs ?? 120_000,
-      judge: (content) => check(content, input, shown),
-      again: 'keeping to the limits, reading each location whose code is shown exactly once, and using only figures that appear in the evidence or the code above.',
+      judge: (content) => check(content, input, asked, [...kept.keys()]),
+      again: 'keeping to the limits, reading each location whose code is shown and was not read before exactly once, and using only figures that appear in the evidence or the code above.',
     }, {
       maxTokens: options.maxTokens,
       onAnswer: (res) => {
@@ -408,7 +476,9 @@ export async function explainOpportunities(
       },
     });
     answeredBy = model || options.model;
-    return { ...answer, model: model || options.model || 'unknown', generated_at: nowISO(), places: placesOf(o, code), input_hash: explanationHash(o, code) };
+    const read = new Map(withGrounds(o, answer.findings, code).map((f) => [f.location, f]));
+    const findings = places.flatMap((place) => kept.get(place) ?? read.get(place) ?? []);
+    return { ...answer, findings, model: model || options.model || 'unknown', generated_at: nowISO(), places: placesOf(o, code), input_hash: explanationHash(o, code) };
   };
 
   const worker = async (): Promise<void> => {
@@ -419,7 +489,9 @@ export async function explainOpportunities(
         if (explanationStands(next.o, code)) {
           reused++; // the same question was answered already
         } else {
-          out[next.i] = { ...next.o, explanation: await explainOne(next.o, code, input) };
+          const explanation = await explainOne(next.o, code, input);
+          const { readings: _taken, ...o } = next.o;
+          out[next.i] = { ...o, explanation };
           explained++;
         }
       } catch (err) {

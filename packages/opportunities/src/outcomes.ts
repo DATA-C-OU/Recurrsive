@@ -325,6 +325,7 @@ class Reconciliation {
       ...(old.status === 'rejected' && old.false_positive !== undefined ? { false_positive: old.false_positive } : {}),
       ...(old.implemented_at ? { implemented_at: old.implemented_at } : {}),
       ...(old.explanation && !cur.explanation ? { explanation: old.explanation } : {}),
+      ...(old.readings && !cur.explanation ? { readings: old.readings } : {}),
       ...(old.came_back_at && old.status === 'proposed' ? { came_back_at: old.came_back_at } : {}),
     };
     if (closedByAnalysis(old)) return this.detectedAgain(carried);
@@ -625,7 +626,10 @@ export function settleRun(judgment: Judgment, read: readonly Opportunity[], late
   const opportunities = again.opportunities.map((o): Opportunity => {
     const reading = said.get(o.id);
     if (!reading) return o;
-    return decided.has(o.id) ? { ...o, ...(reading.explanation ? { explanation: reading.explanation } : {}) } : reading;
+    if (!decided.has(o.id)) return reading;
+    // The decision as it is, and what the model wrote as the run left it: what the run dropped is not brought back with the decision
+    const { explanation: _explanation, readings: _readings, ...now } = o;
+    return { ...now, ...(reading.explanation ? { explanation: reading.explanation } : {}), ...(reading.readings ? { readings: reading.readings } : {}) };
   });
   return { opportunities: rankOpportunities(opportunities), outcomes: again.outcomes };
 }

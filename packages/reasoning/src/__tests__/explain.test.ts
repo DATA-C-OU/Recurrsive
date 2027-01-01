@@ -247,12 +247,72 @@ describe('explanations across analyses', () => {
       expect(withoutStaleExplanations([at(unplaced, 45)], file(45)).dropped).toBe(1);
     });
 
-    it('keeps one written when the lines were part of the fingerprint, until they move', async () => {
+    it('keeps one written when the lines were part of the fingerprint, and lets it move from then on', async () => {
       const [written] = (await explainOpportunities([opp('a')], new RecordingAdapter(said), { excerpt: file(42) })).opportunities;
       const { places: _later, ...then } = written!.explanation!;
       const before = { ...written!, explanation: { ...then, input_hash: explanationInputHash(explanationInput(opp('a'), file(42))) } };
-      expect(withoutStaleExplanations([before], file(42))).toMatchObject({ dropped: 0, opportunities: [before] });
-      expect(withoutStaleExplanations([at(before, 45)], file(45)).dropped).toBe(1);
+      const r = withoutStaleExplanations([before], file(42));
+      expect(r.dropped).toBe(0);
+      expect(r.opportunities).toEqual([written]); // as it would be written now
+      expect(withoutStaleExplanations([at(r.opportunities[0]!, 45)], file(45)).dropped).toBe(0);
+      expect(withoutStaleExplanations([at(before, 45)], file(45)).dropped).toBe(1); // moved before it was ever found to stand
+    });
+  });
+
+  describe('a reading belongs to its place', () => {
+    const CODE: Record<string, string> = { 'src/ai.ts:42': 'await client.messages.create({})', 'src/chat.ts:7': 'await client.complete(prompt)', 'src/new.ts:3': 'await client.embed(text)' };
+    const excerpt = (over: Record<string, string> = {}) => (file: string, line: number) => `${String(line).padStart(5)} | ${{ ...CODE, ...over }[`${file}:${line}`]}`;
+    const at = (...places: string[]): Opportunity => ({ ...opp('a'), title: `LLM calls without a timeout (${places.length})`, locations: places.map((p) => ({ file: p.split(':')[0]!, start_line: Number(p.split(':')[1]) })) });
+    /** A model that reads each location it is asked about, and says which it was told were read before. */
+    const reader = (verdict = 'confirmed') => {
+      const asked: string[][] = [];
+      const before: string[] = [];
+      const a: LLMAdapter & { asked: string[][]; before: string[] } = {
+        asked, before, getModel: () => 'reader', getProvider: () => 'test', chatJSON: async () => { throw new Error('not used'); },
+        async chat(messages: LLMMessage[]): Promise<LLMResponse> {
+          const input = messages.at(-1)!.content;
+          const shown = [...input.matchAll(/^Code at (.+):$/gm)].map((m) => m[1]!);
+          asked.push(shown);
+          before.push(...[...input.matchAll(/^- (\S+): \w+\. /gm)].map((m) => m[1]!));
+          return { content: answer({ findings: shown.map((location) => ({ location, verdict, reason: `Read as ${verdict}: no timeout is passed.` })) }), model: 'reader', finish_reason: 'stop', usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } };
+        },
+      };
+      return a;
+    };
+
+    it('and outlives the explanation it was part of, when another place is found', async () => {
+      const [first] = (await explainOpportunities([at('src/ai.ts:42', 'src/chat.ts:7')], reader(), { excerpt: excerpt() })).opportunities;
+      const more = { ...at('src/ai.ts:42', 'src/chat.ts:7', 'src/new.ts:3'), explanation: first!.explanation! };
+      // Not asked: the text is of two places and goes; what was read of each stays
+      const kept = withoutStaleExplanations([more], excerpt());
+      expect(kept.dropped).toBe(1);
+      expect(kept.opportunities[0]!.explanation).toBeUndefined();
+      expect(kept.opportunities[0]!.readings).toEqual(first!.explanation!.findings);
+      expect(withoutStaleExplanations(kept.opportunities, excerpt()).opportunities).toEqual(kept.opportunities); // and through the next analysis too
+      // Asked: it is told what was read, and its reading of the new place alone is taken
+      const second = reader('unclear');
+      const r = await explainOpportunities(kept.opportunities, second, { excerpt: excerpt() });
+      expect(second.before).toEqual(['src/ai.ts:42', 'src/chat.ts:7']);
+      expect(r.opportunities[0]!.explanation!.findings.map((f) => [f.location, f.verdict])).toEqual([['src/ai.ts:42', 'confirmed'], ['src/chat.ts:7', 'confirmed'], ['src/new.ts:3', 'unclear']]);
+      expect(r.opportunities[0]).not.toHaveProperty('readings');
+    });
+
+    it('moves with it, and goes when its own code changes', async () => {
+      const [first] = (await explainOpportunities([at('src/ai.ts:42', 'src/chat.ts:7')], reader(), { excerpt: excerpt() })).opportunities;
+      const now = { 'src/ai.ts:50': CODE['src/ai.ts:42']!, 'src/chat.ts:7': 'await client.complete(prompt, { timeout: 60_000 })' };
+      const r = withoutStaleExplanations([{ ...at('src/ai.ts:50', 'src/chat.ts:7'), explanation: first!.explanation! }], excerpt(now));
+      expect(r.opportunities[0]!.readings!.map((f) => f.location)).toEqual(['src/ai.ts:50']);
+      expect(withoutStaleExplanations([{ ...at('src/chat.ts:7'), explanation: first!.explanation! }], excerpt(now)).opportunities[0]).not.toHaveProperty('readings');
+    });
+
+    it('is read once where the place is shown twice, beside two others', async () => {
+      const [a, b] = [{ says: 'the same function', file: 'src/chat.ts', start_line: 7 }, { says: 'the same function', file: 'src/new.ts', start_line: 3 }];
+      const twice = { ...opp('a'), locations: [{ file: 'src/ai.ts', start_line: 42, beside: a }, { file: 'src/ai.ts', start_line: 42, beside: b }] };
+      const model = reader();
+      const r = await explainOpportunities([twice], model, { excerpt: excerpt() });
+      expect(model.asked).toEqual([['src/ai.ts:42', 'src/ai.ts:42']]); // and the model answers each entry
+      expect(r.failed).toEqual([]);
+      expect(r.opportunities[0]!.explanation!.findings.map((f) => f.location)).toEqual(['src/ai.ts:42']);
     });
   });
 

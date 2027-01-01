@@ -514,6 +514,21 @@ describe('a decision made while an analysis runs', () => {
     expect(now.get('new')?.explanation).toBe(explanation);
   });
 
+  it('brings back nothing of what the run dropped: what the model wrote is as the run left it', () => {
+    const readings = [{ location: 'src/a.ts:1', verdict: 'confirmed' as const, reason: 'It does.' }];
+    const before = [{ ...opp('stale', 2), explanation }, { ...opp('part', 2), explanation }];
+    const judged = judgeRun(before, [opp('stale', 3), opp('part', 3)], T1);
+    expect(judged.opportunities.every((o) => o.explanation === explanation)).toBe(true); // carried, for the run to check
+    const left = judged.opportunities.map(({ explanation: _gone, ...o }) => (o.id === 'part' ? { ...o, readings } : o));
+    const now = new Map(settleRun(judged, left, [decide(before[0]!, 'accepted'), decide(before[1]!, 'accepted')]).opportunities.map((o) => [o.id, o]));
+    expect(now.get('stale')).toMatchObject({ status: 'accepted' });
+    expect(now.get('stale')).not.toHaveProperty('explanation');
+    expect(now.get('part')).toMatchObject({ status: 'accepted', readings });
+    expect(now.get('part')).not.toHaveProperty('explanation');
+    // And the readings go on to the next run
+    expect(judgeRun([...now.values()], [opp('part', 3)], T1).opportunities.find((o) => o.id === 'part')).toMatchObject({ readings });
+  });
+
   it('changes nothing when there was none: the run stands as it was read', () => {
     const before = [opp('a', 2), opp('b', 2)];
     const judged = judgeRun(before, [opp('a', 2), opp('b', 1)], T1);

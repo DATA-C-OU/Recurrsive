@@ -17,7 +17,7 @@ import { debateVerdicts, withoutStaleDebates, type DebateResult } from './debate
 import { codeContext, lookupFilesOf } from './context.js';
 import { Checkout, sourceExcerpt } from '#engine';
 import { briefProject, briefStillStands, type BriefSource } from './brief.js';
-import { PRODUCT } from '#core';
+import { PRODUCT, readingsOf } from '#core';
 
 /** What the reasoning step of a run did. */
 export interface ReasoningRecord {
@@ -145,7 +145,7 @@ export async function reasonOverAnalysis(input: ReasoningInput, options: Reasoni
   // What the step reads of the checkout is read first, without holding the thread: the code the opportunities
   // point at, and the code files a debate's lookups search when a debate is held or checked
   const checkout = new Checkout(input.root);
-  const debates = (options.requested && options.llm !== null) || input.opportunities.some((o) => o.explanation?.findings.some((f) => f.debate));
+  const debates = (options.requested && options.llm !== null) || input.opportunities.some((o) => readingsOf(o).some((f) => f.debate));
   await checkout.load(filesTheStepReads(input, debates));
   const excerpt = (file: string, line: number, endLine?: number) => sourceExcerpt(checkout, file, line, endLine);
   const explanations = withoutStaleExplanations(input.opportunities, excerpt);
@@ -248,7 +248,7 @@ function standing(opportunities: readonly Opportunity[]): Record<DebateOutcome, 
   const counts: Record<DebateOutcome, number> = { upheld: 0, changed: 0, disputed: 0, unresolved: 0 };
   for (const o of opportunities) {
     if (isClosed(o)) continue;
-    for (const f of o.explanation?.findings ?? []) if (f.debate) counts[f.debate.outcome]++;
+    for (const f of readingsOf(o)) if (f.debate) counts[f.debate.outcome]++;
   }
   return counts;
 }

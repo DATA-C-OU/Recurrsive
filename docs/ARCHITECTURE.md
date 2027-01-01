@@ -1329,7 +1329,12 @@ when the step is off, so nothing describes code or numbers that are no longer
 there. Code that only moved says the same: every line the explanation names
 (`src/a.ts:12`, `a.ts:12/40`, "lines 12 and 14") is then named where it stands now, and
 where one cannot be told for certain the explanation is dropped, for it would
-point at the wrong code (`moved.ts`). The server reports progress and records what
+point at the wrong code (`moved.ts`). A reading belongs to its place: it
+carries the SHA-256 of what it rests on (the rule, what that says is at stake,
+the code there and beside it, the way to it), so when the explanation goes
+because the opportunity gained a place or a number in it moved, the readings
+of the other places stay, with their debates, and the next explanation is
+written with them (`readingsThatStand`). The server reports progress and records what
 the step did with each run (`explanations` in the analysis history: written,
 reused, failed, stale dropped, model, first error, each failure with its
 opportunity, the brief's status, and the tokens the model read and wrote). An

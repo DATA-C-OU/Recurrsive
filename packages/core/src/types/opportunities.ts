@@ -439,6 +439,12 @@ export const FindingReadingSchema = z.object({
   verdict: FindingVerdictSchema,
   reason: z.string(),
   debate: FindingDebateSchema.optional(),
+  /**
+   * SHA-256 of what the reading rests on: the rule and what it says is at
+   * stake, and the code at this place, without the numbers of its lines. The
+   * reading stands while they are the same, whatever becomes of the others.
+   */
+  rests_on: z.string().optional(),
 });
 export type FindingReading = z.infer<typeof FindingReadingSchema>;
 
@@ -589,6 +595,13 @@ export const OpportunitySchema = z.object({
   /** Measured impact after implementation (filled post-validation). */
   actual_impact: ImpactSchema.optional(),
   explanation: OpportunityExplanationSchema.optional(),
+  /**
+   * The readings of places whose code says the same since, kept when the
+   * explanation they were part of no longer holds (a place more, another
+   * number): the next explanation is written with them, and reads the others.
+   * None beside an explanation, which has its own.
+   */
+  readings: z.array(FindingReadingSchema).optional(),
   /** ISO-8601 creation timestamp. */
   created_at: z.iso.datetime(),
   /** ISO-8601 last-update timestamp. */
@@ -630,3 +643,6 @@ export const OpportunitySchema = z.object({
 
 /** Inferred TypeScript type for {@link OpportunitySchema}. */
 export type Opportunity = z.infer<typeof OpportunitySchema>;
+
+/** What the model read at the places of an opportunity: with its explanation, or kept from the one before. */
+export const readingsOf = (o: Pick<Opportunity, 'explanation' | 'readings'>): readonly FindingReading[] => o.explanation?.findings ?? o.readings ?? [];

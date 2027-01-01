@@ -320,6 +320,8 @@ export interface Opportunity {
   /** Effort formula and confidence basis, as stated by the engine. */
   assumptions?: string[];
   explanation?: OpportunityExplanation;
+  /** What the model read at places whose code says the same since, when the explanation they were part of no longer holds. */
+  readings?: FindingReading[];
   /** Where it ranks and why (computed by the server on every read). */
   ranking: Ranking;
   /** What the rest of the world calls what its rule finds. Absent from an analysis made before it was said. */

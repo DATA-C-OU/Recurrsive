@@ -19,6 +19,11 @@ they remain in the git history.
   written of it. Both now rest on the words and the files. Where the code
   moved, every line an explanation or a debate names is named where it stands
   now, and one that cannot be placed for certain is not kept.
+- What the model read at one place outlives a change at another. When an
+  opportunity gains a place its explanation is written again, and the readings
+  of the places that did not change stay, with their debates: the verdict a
+  person saw there does not flip, and the model reads only what is new. A
+  place listed twice no longer makes its explanation impossible to accept.
 - An explanation that says "answers with a 403" is no longer thrown away for
   a figure it made up: an HTTP status is told by what stands around it
   (`a 403`, `(403)`, `401/403`), and a quantity that could be one ("403
