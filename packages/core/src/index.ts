@@ -156,6 +156,7 @@ export {
   excerptOf,
   numberedLine,
   renderExcerpt,
+  withoutLineNumbers,
   MAX_EXCERPT_LINES,
   CodeExcerptSchema,
   keepCode,

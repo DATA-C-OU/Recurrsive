@@ -11,7 +11,7 @@
  */
 
 import type { SecretKind } from '../types/facts.js';
-import { credentialsWritten, SECRET_NAME } from './credentials.js';
+import { credentialsWritten, saysASecretsName, SECRET_NAME } from './credentials.js';
 
 /** Token and key formats, each with the kind of secret it is. Global: a text may hold several. */
 export const SECRET_PATTERNS: ReadonlyArray<readonly [SecretKind, RegExp]> = [
@@ -84,7 +84,7 @@ function redactLine(line: string, preview: (value: string) => string): string {
       out = `${out.slice(0, afterHeader)}${REDACTED_KEY_MATERIAL}${end ? out.slice(afterHeader + end.index) : ''}`;
     }
   }
-  if (/[:=]/.test(out)) {
+  if (/[:=]/.test(out) && saysASecretsName(out)) {
     out = out.replace(SECRET_ASSIGNMENT, (whole, name: string, op: string, quote: string, value: string) =>
       (SECRET_NAME.test(name) && !value.includes('…') && !EXPRESSION.test(value) ? `${name}${op}${quote}${preview(value)}${quote}` : whole));
     const line = LINE_ASSIGNMENT.exec(out);

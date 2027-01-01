@@ -457,9 +457,16 @@ export const OpportunityExplanationSchema = z.object({
   model: z.string(),
   generated_at: z.iso.datetime(),
   /**
+   * The places the model was given, as it was given them (`src/a.ts:12`) and
+   * in that order: when the code moves and says the same, what was written of
+   * a line is found again at the line it is now.
+   */
+  places: z.array(z.string()).optional(),
+  /**
    * SHA-256 of everything the model was given (prompt, evidence, code
-   * excerpts). The explanation stands while the same input would be sent, and
-   * is reused instead of asking again; once the input differs it is stale.
+   * excerpts) but the numbers of the lines. The explanation stands while the
+   * same would be sent, and is reused instead of asking again; once it
+   * differs it is stale.
    */
   input_hash: z.string(),
 });

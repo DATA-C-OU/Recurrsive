@@ -18,6 +18,12 @@ export interface Change {
 
 export const CHANGES: ReadonlyArray<{ on: string; changes: readonly Change[] }> = [
   {
+    on: '2027-01-01',
+    changes: [
+      { what: 'What the model explained stays explained', says: 'An explanation, and the debate behind a verdict, are kept as long as the code they describe says the same. Adding a file, or editing above a line, used to throw them away and ask the model again. Now they stay, and the lines they name move with your code. Checking them takes seconds where it took up to a quarter of an analysis.', see: '/docs/architecture' },
+    ],
+  },
+  {
     on: '2026-12-31',
     changes: [
       { what: 'No more grey buttons', says: 'A form in the dashboard no longer waits with a grey button until you have typed what it wants. Its button can be pressed, and what is missing is said where it is missing: an empty name, a token that is too short, a webhook with no event chosen. What a browser or a tool filled in for you is sent as it stands.' },

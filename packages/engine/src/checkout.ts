@@ -10,9 +10,10 @@
  * first characters and its length, never the key.
  */
 
-import { lstat, readFile, realpath } from 'node:fs/promises';
+import { lstat, open, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { excerptOf, isConfiguration, plural, redactSecretLines, renderExcerpt } from '#core';
+import { canHold, runsOf, tableOf } from './runs-of-three.js';
 
 function within(root: string, child: string): boolean {
   const rel = path.relative(root, child);
@@ -30,28 +31,58 @@ const MAX_FILE_BYTES = 8 * 1024 * 1024;
  */
 const MAX_READ_LINE_CHARS = 2_000;
 
+/** How much of a file is looked at to tell whether it is text, as git does it: an image, a font or a program has a zero byte there, and no lines to show. */
+const TELLS_TEXT = 8_000;
+
+/** Reads the files of one checkout as they are written, credentials too: for this module, which shows none of it unredacted. */
+class Reader {
+  /** Where each directory really is: null for one that leads out of the checkout. Asked once, not once for each of its files. */
+  private readonly directories = new Map<string, Promise<string | null>>();
+  private readonly realRoot: Promise<string>;
+
+  constructor(root: string) {
+    this.realRoot = realpath(root);
+    this.realRoot.catch(() => undefined); // a root that is not there is said by each file, which cannot be read
+  }
+
+  /** What a regular text file holds, or null when it cannot or may not be read. */
+  async text(file: string): Promise<string | null> {
+    try {
+      const root = await this.realRoot;
+      const full = path.resolve(root, file);
+      if (!within(root, full) || !(await this.inside(root, path.dirname(full)))) return null;
+      const stat = await lstat(full);
+      if (!stat.isFile() || stat.size > MAX_FILE_BYTES) return null; // a symbolic link, a directory, a device
+      const handle = await open(full);
+      try {
+        const { buffer, bytesRead } = await handle.read(Buffer.alloc(Math.min(TELLS_TEXT, stat.size)), 0, undefined, 0);
+        return buffer.subarray(0, bytesRead).includes(0) ? null : await handle.readFile('utf8');
+      } finally {
+        await handle.close();
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  /** Whether a directory is in the checkout by its real path too: a parent that is a link may lead anywhere. */
+  private async inside(root: string, directory: string): Promise<boolean> {
+    let real = this.directories.get(directory);
+    if (!real) this.directories.set(directory, (real = realpath(directory).then((at) => (within(root, at) ? at : null), () => null)));
+    return (await real) !== null;
+  }
+}
+
 /**
  * The lines of a regular file inside the checkout (without the newline that
  * ends the file), credentials redacted, or null when it cannot or may not be
- * read: outside the checkout, a symbolic link, a directory, a device, or too
- * large. Read without holding the thread: the reasoning step runs on a
- * server, beside the requests it answers. Every line an excerpt or a
- * debate's lookup shows comes through here.
+ * read: outside the checkout, a symbolic link, a directory, a device, not
+ * text, or too large. Read without holding the thread: the reasoning step
+ * runs on a server, beside the requests it answers.
  */
 export async function readCheckoutLines(root: string, file: string): Promise<string[] | null> {
-  let text: string;
-  try {
-    const realRoot = await realpath(root);
-    const full = path.resolve(realRoot, file);
-    if (!within(realRoot, full)) return null;
-    const stat = await lstat(full);
-    if (!stat.isFile() || stat.size > MAX_FILE_BYTES) return null; // a symbolic link, a directory, a device
-    if (!within(realRoot, await realpath(full))) return null; // a parent directory that is a link
-    text = await readFile(full, 'utf8');
-  } catch {
-    return null;
-  }
-  return linesAsShown(file, text);
+  const text = await new Reader(root).text(file);
+  return text === null ? null : linesAsShown(file, text);
 }
 
 /** The lines of a file as they may be shown, sent or kept: credentials redacted, a line too long to read said to be one. */
@@ -64,33 +95,77 @@ export function linesAsShown(file: string, text: string): string[] {
 /** Files read at once while a checkout is loaded. */
 const READ_AT_ONCE = 16;
 
+/** A file as it was read, what it can hold, and its lines once they were asked for. */
+interface Loaded {
+  text: string;
+  table: Uint32Array;
+  lines?: string[];
+}
+
 /**
  * The files of a checkout that a reasoning step reads: loaded first, a few
  * at a time and without holding the thread, then served from memory to the
- * step's code, which reads them line by line many times over.
+ * step's code, which searches all of them many times over and shows the lines
+ * of a few. So a file is redacted when its lines are asked for, which is the
+ * costly part of reading it, and searched as it is written.
  */
 export class Checkout {
-  private readonly read = new Map<string, string[] | null>();
+  private readonly read = new Map<string, Loaded | null>();
+  private readonly searched = new Map<string, ReadonlySet<string>>();
 
   constructor(readonly root: string) {}
 
   /** Read the files not read yet. */
   async load(files: Iterable<string>): Promise<void> {
     const pending = [...new Set(files)].filter((f) => !this.read.has(f));
+    if (pending.length > 0) this.searched.clear(); // what was searched is no longer all there is
+    const reader = new Reader(this.root);
     const next = async (): Promise<void> => {
-      for (let file = pending.pop(); file !== undefined; file = pending.pop()) this.read.set(file, await readCheckoutLines(this.root, file));
+      for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
+        const text = await reader.text(file);
+        this.read.set(file, text === null ? null : { text, table: tableOf(text) });
+      }
     };
     await Promise.all(Array.from({ length: Math.min(READ_AT_ONCE, pending.length) }, next));
   }
 
   /**
-   * A file's lines as loaded: null when it cannot or may not be read. Never
-   * reads: a file that was not loaded is a mistake of the code that asks,
-   * and saying it cannot be read would be a wrong answer, not a slow one.
+   * A file's lines as they may be shown: null when it cannot or may not be
+   * read. Never reads: a file that was not loaded is a mistake of the code
+   * that asks, and saying it cannot be read would be a wrong answer, not a
+   * slow one.
    */
   lines(file: string): string[] | null {
-    if (!this.read.has(file)) throw new Error(`${file} was asked for before it was read from the checkout`);
-    return this.read.get(file) ?? null;
+    const loaded = this.loaded(file);
+    if (!loaded) return null;
+    return (loaded.lines ??= linesAsShown(file, loaded.text));
+  }
+
+  /**
+   * Whether a text, or what a pattern describes, stands in a file as it is written. It says where to look
+   * and never what is there: a credential may hold it, or a line too long to
+   * read, so whoever asks reads {@link lines} for the answer.
+   */
+  mayHold(file: string, text: string | RegExp): boolean {
+    const written = this.loaded(file)?.text;
+    return written !== undefined && (typeof text === 'string' ? written.includes(text) : text.test(written));
+  }
+
+  /** The files loaded that may hold a text ({@link mayHold}), searched once for each text. */
+  thatMayHold(text: string): ReadonlySet<string> {
+    let found = this.searched.get(text);
+    if (!found) {
+      const runs = runsOf(text);
+      found = new Set([...this.read].filter(([, loaded]) => loaded && canHold(loaded.table, runs) && loaded.text.includes(text)).map(([file]) => file));
+      this.searched.set(text, found);
+    }
+    return found;
+  }
+
+  private loaded(file: string): Loaded | null {
+    const loaded = this.read.get(file);
+    if (loaded === undefined) throw new Error(`${file} was asked for before it was read from the checkout`);
+    return loaded;
   }
 }
 

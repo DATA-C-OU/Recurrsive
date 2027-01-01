@@ -23,6 +23,8 @@ beforeAll(async () => {
   await writeFile(join(base, 'outside', 'secret.ts'), 'OUTSIDE-THE-CHECKOUT\n');
   await writeFile(join(repo, 'src', 'a.ts'), Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join('\n'));
   await writeFile(join(repo, 'src', 'long.ts'), `${Array.from({ length: 1812 }, (_, i) => `row ${i + 1}`).join('\n')}\n`);
+  await writeFile(join(repo, 'src', 'picture.png'), Buffer.concat([Buffer.from('\x89PNG line 7\n'), Buffer.from([0, 1, 2]), Buffer.from('line 7\n'.repeat(4000))]));
+  await writeFile(join(repo, 'src', 'keys.ts'), `const password = 'Vq8-rT2xLm9pZ4w';\nconnect(line7);\n`);
   await symlink('../../outside/secret.ts', join(repo, 'src', 'linked.ts'));
   await symlink('../outside', join(repo, 'linked-dir'));
 });
@@ -68,7 +70,8 @@ describe('the code at a place, read from the checkout', () => {
     expect(await readSourceExcerpt(repo, 'linked-dir/secret.ts', 1)).toBeNull();
   });
 
-  it('is null for a missing file, a directory or a line out of range', async () => {
+  it('is null for a missing file, a directory, a file that is not text or a line out of range', async () => {
+    expect(await readSourceExcerpt(repo, 'src/picture.png', 1)).toBeNull();
     expect(await readSourceExcerpt(repo, 'src/missing.ts', 1)).toBeNull();
     expect(await readSourceExcerpt(repo, 'src', 1)).toBeNull();
     expect(await readSourceExcerpt(repo, 'src/a.ts', 99)).toBeNull();
@@ -85,5 +88,23 @@ describe('a checkout, read before the step that reads it', () => {
     expect(checkout.lines('../outside/secret.ts')).toBeNull();
     expect(sourceExcerpt(checkout, 'src/a.ts', 10)).toBe(await readSourceExcerpt(repo, 'src/a.ts', 10));
     expect(() => checkout.lines('src/long.ts')).toThrow('src/long.ts was asked for before it was read from the checkout');
+  });
+
+  it('says which files may hold a text, and never shows what is there', async () => {
+    const checkout = new Checkout(repo);
+    await checkout.load(['src/a.ts', 'src/keys.ts', 'src/picture.png', 'src/linked.ts', 'linked-dir/secret.ts']);
+    expect([...checkout.thatMayHold('line 7')]).toEqual(['src/a.ts']);
+    expect([...checkout.thatMayHold('OUTSIDE')]).toEqual([]);
+    expect(checkout.thatMayHold('li').size).toBe(2); // shorter than a run of three: each file is searched
+    expect(checkout.mayHold('src/a.ts', /^line 1\d$/m)).toBe(true);
+    expect(checkout.mayHold('src/picture.png', 'line 7')).toBe(false);
+    // A credential is found where it is written, and is not in the lines anybody is shown
+    expect([...checkout.thatMayHold('rT2xLm9')]).toEqual(['src/keys.ts']);
+    expect(checkout.lines('src/keys.ts')!.join('\n')).not.toContain('rT2xLm9');
+    // What is read later is searched too
+    await checkout.load(['src/long.ts']);
+    await writeFile(join(repo, 'src', 'later.ts'), 'line 7 again\n');
+    await checkout.load(['src/later.ts']);
+    expect([...checkout.thatMayHold('line 7')]).toEqual(['src/a.ts', 'src/later.ts']);
   });
 });

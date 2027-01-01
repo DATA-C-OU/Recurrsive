@@ -9233,6 +9233,10 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     "type": "string",
     "description": "The opportunity's id."
    },
+   "places": {
+    "type": "number",
+    "description": "In how many places it is now; none once it is fixed."
+   },
    "state": {
     "type": "string",
     "enum": [
@@ -9242,17 +9246,13 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "fixed",
      "set_aside"
     ]
-   },
-   "places": {
-    "type": "number",
-    "description": "In how many places it is now; none once it is fixed."
    }
   },
   "required": [
    "project",
    "opportunity",
-   "state",
-   "places"
+   "places",
+   "state"
   ]
  },
  "GateHit": {
@@ -10829,7 +10829,14 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    },
    "input_hash": {
     "type": "string",
-    "description": "SHA-256 of everything the model was given (prompt, evidence, code excerpts). The explanation stands while the same input would be sent, and is reused instead of asking again; once the input differs it is stale."
+    "description": "SHA-256 of everything the model was given (prompt, evidence, code excerpts) but the numbers of the lines. The explanation stands while the same would be sent, and is reused instead of asking again; once it differs it is stale."
+   },
+   "places": {
+    "type": "array",
+    "items": {
+     "type": "string"
+    },
+    "description": "The places the model was given, as it was given them (`src/a.ts:12`) and in that order: when the code moves and says the same, what was written of a line is found again at the line it is now."
    }
   },
   "required": [

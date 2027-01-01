@@ -19,7 +19,7 @@
  */
 
 import type { FileRole, Lookup, ProjectFacts, SymbolFact } from '#core';
-import { addUnder, excerptOf, inTextOrder, plural, renderExcerpt, type CodeExcerpt, counted } from '#core';
+import { addUnder, excerptOf, inTextOrder, plural, renderExcerpt, type CodeExcerpt, counted, withoutLineNumbers } from '#core';
 import type { Checkout } from '#engine';
 
 /** A piece of evidence: what it is, and its numbered lines. */
@@ -27,17 +27,41 @@ export interface Evidence {
   /** What it is, as the debaters and the people reading the debate see it. */
   label: string;
   file: string;
-  /** The line it is about, where its lines have others around it. */
+  /** The line its label names, and the last one where it names a stretch; none when it is about no line. */
   line?: number;
+  endLine?: number;
   excerpt: CodeExcerpt;
   /** A note under the lines (what else was found and not shown). */
   note?: string;
+  /**
+   * What of the note a verdict can rest on, where that is not all of it: that
+   * there are more lines, and not how many, nor in how many files they were
+   * looked for. Those move with every commit, and nobody can cite them.
+   */
+  restsOn?: string;
 }
 
 /** Render evidence for the model: its label, its lines, its note. A lookup that found nothing is a label and a note. */
 export function renderEvidence(e: Evidence): string {
   if (e.excerpt.lines.length === 0) return [`${e.label}.`, ...(e.note ? [e.note] : [])].join('\n');
   return [`${e.label}:`, '```', renderExcerpt(e.excerpt), '```', ...(e.note ? [e.note] : [])].join('\n');
+}
+
+/** The place a piece of evidence is at, as its label names it. */
+const placeOf = (e: Pick<Evidence, 'file' | 'line' | 'endLine'>): string => `${e.file}:${e.line}${e.endLine ? `-${e.endLine}` : ''}`;
+
+/**
+ * What a verdict rests on of a piece of evidence: what it is, in which file,
+ * and what its lines say; not the numbers of those lines, and of its note
+ * only what says something of them ({@link Evidence.restsOn}). While it is
+ * the same, a debate held on it still describes the repository.
+ */
+export function groundOf(e: Evidence): string {
+  return [
+    e.line === undefined ? e.label : e.label.replace(placeOf(e), () => e.file),
+    withoutLineNumbers(renderExcerpt(e.excerpt)),
+    e.restsOn ?? e.note ?? '',
+  ].join('\n');
 }
 
 /** The lines shown so far in a debate: answers leave them out, and citations must name one of them. */
@@ -105,8 +129,8 @@ export interface CodeContext {
   construct(file: string, line: number, endLine?: number): Evidence | null;
   /** The first round's lookups for a location: chosen by rule from its code. */
   firstLookups(file: string, line: number, endLine?: number): Lookup[];
-  /** On how many lines a text appears, outside the lines already shown. */
-  count(term: string, shown: ShownLines): number;
+  /** Whether a text appears on at most so many lines, outside the lines already shown: one that is everywhere is not looked for to its end. */
+  onAtMost(most: number, term: string, shown: ShownLines): boolean;
   /** Answer a lookup asked about a location, leaving out lines already shown. Empty when there is nothing new to show. */
   answer(lookup: Lookup, from: LookupOrigin, shown: ShownLines): Evidence[];
 }
@@ -203,10 +227,11 @@ export function codeContext(checkout: Checkout, facts: Pick<ProjectFacts, 'files
 
   /** Declaration lines of a name in a file that the symbol table does not hold (constants, variables, enums, types). */
   const declarationsIn = (term: string, file: string): number[] => {
-    const lines = /^[A-Za-z_$][\w$]*$/.test(term) ? read(file) : null;
+    if (!/^[A-Za-z_$][\w$]*$/.test(term) || !checkout.mayHold(file, term)) return [];
+    const declaration = new RegExp(`(?:^|[\\s(])(?:export\\s+)?(?:declare\\s+)?(?:const|let|var|enum|type|interface|class|function\\*?|def|func)\\s+${term.replace(/\$/g, '\\$')}\\b`, 'm');
+    const lines = checkout.mayHold(file, declaration) ? read(file) : null;
     if (!lines) return [];
     const held = new Set((symbolsByFile.get(file) ?? []).filter((s) => s.name === term).map((s) => s.loc.line));
-    const declaration = new RegExp(`(?:^|[\\s(])(?:export\\s+)?(?:declare\\s+)?(?:const|let|var|enum|type|interface|class|function\\*?|def|func)\\s+${term.replace(/\$/g, '\\$')}\\b`);
     const out: number[] = [];
     for (let i = 0; i < lines.length; i++) if (!held.has(i + 1) && declaration.test(lines[i]!)) out.push(i + 1);
     return out;
@@ -309,11 +334,12 @@ export function codeContext(checkout: Checkout, facts: Pick<ProjectFacts, 'files
       const last = d.endLine ?? (symbol ? d.line : Math.min(lines.length, d.line + DECLARATION_LINES - 1));
       const excerpt = excerptOf(lines, d.line, last, { context: 0, max: symbol ? MAX_DEFINITION_LINES : DECLARATION_LINES });
       if (!excerpt) continue;
-      const span = d.endLine && d.endLine > d.line ? `-${d.endLine}` : '';
-      pieces.push({ label: `Definition of ${term} (${d.what}) at ${d.file}:${d.line}${span}`, file: d.file, excerpt });
+      const at = { file: d.file, line: d.line, ...(d.endLine && d.endLine > d.line ? { endLine: d.endLine } : {}) };
+      pieces.push({ label: `Definition of ${term} (${d.what}) at ${placeOf(at)}`, ...at, excerpt });
     }
     const others = fresh.slice(MAX_DEFINITIONS);
     if (others.length > 0 && pieces.length > 0) {
+      pieces[pieces.length - 1]!.restsOn = `More definitions named ${term}, not shown.`;
       pieces[pieces.length - 1]!.note = `${counted(others.length)} more ${others.length === 1 ? 'definition' : 'definitions'} named ${term}, not shown: ${others.slice(0, MAX_LISTED_FILES).map((d) => `${d.file}:${d.line}`).join(', ')}${others.length > MAX_LISTED_FILES ? ', …' : ''}`;
     }
     return pieces;
@@ -328,9 +354,10 @@ export function codeContext(checkout: Checkout, facts: Pick<ProjectFacts, 'files
     let sites = resolve(term, from);
     let elsewhere: Site[] = [];
     if (sites.length === 0) {
+      const may = checkout.thatMayHold(term);
       const all = [
         ...(symbolsByName.get(term) ?? []).map(symbolSite),
-        ...codeFiles.flatMap((f) => declarationsIn(term, f).filter((n) => functionAround(f, n) === undefined).map((line) => ({ file: f, line, what: 'declaration' }))),
+        ...codeFiles.filter((f) => may.has(f)).flatMap((f) => declarationsIn(term, f).filter((n) => functionAround(f, n) === undefined).map((line) => ({ file: f, line, what: 'declaration' }))),
       ].sort((a, b) => inTextOrder(a.file, b.file) || a.line - b.line);
       if (all.length <= MAX_DISTINCTIVE) sites = all;
       else elsewhere = all;
@@ -343,28 +370,44 @@ export function codeContext(checkout: Checkout, facts: Pick<ProjectFacts, 'files
       label: `No definition of ${term} that ${from.file}:${from.line} can reach (in its own file or a module it imports by name)`,
       file: from.file,
       excerpt: { lines: [] },
+      ...(elsewhere.length > 0 ? { restsOn: `${term} is defined elsewhere in the project, nowhere reachable from this line.` } : {}),
       note: elsewhere.length > 0
         ? `${term} is defined in ${elsewhere.length} places in the project, none of them reachable from this line: ${elsewhere.slice(0, MAX_LISTED_FILES).map((d) => `${d.file}:${d.line}`).join(', ')}${elsewhere.length > MAX_LISTED_FILES ? ', …' : ''}`
         : `Nothing named ${term} is defined in the project's code that was read: it comes from a dependency, the runtime, or nowhere.`,
     }];
   };
 
-  /** The lines of each file that contain a text, outside the lines already shown; files in role order. */
-  const hitsOf = (term: string, shown: ShownLines): Array<{ file: string; lines: number[] }> => {
-    const hits: Array<{ file: string; lines: number[] }> = [];
-    const searched = new Set(lookupFilesOf(facts));
-    const files = facts.files.filter((f) => searched.has(f.path)).sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || inTextOrder(a.path, b.path));
-    for (const f of files) {
-      const lines = read(f.path);
-      if (!lines) continue;
-      const found: number[] = [];
-      for (let i = 0; i < lines.length; i++) if (lines[i]!.includes(term) && !shown.has(f.path, i + 1)) found.push(i + 1);
-      if (found.length > 0) hits.push({ file: f.path, lines: found });
+  /** What a mention is searched for in, in the order it is shown from. */
+  const searched = lookupFilesOf(facts).sort((a, b) => ROLE_ORDER.indexOf(roleOf.get(a)!) - ROLE_ORDER.indexOf(roleOf.get(b)!) || inTextOrder(a, b));
+  type Hits = { file: string; lines: number[] };
+  /** The lines of one file that contain a text. */
+  const linesOf = (file: string, term: string): Hits => ({ file, lines: (read(file) ?? []).flatMap((text, i) => (text.includes(term) ? [i + 1] : [])) });
+  const holding = new Map<string, Hits[]>();
+  /** The lines of each file that contain a text: found once for each text, which several verdicts ask about. */
+  const linesWith = (term: string): Hits[] => {
+    let hits = holding.get(term);
+    if (!hits) {
+      const may = checkout.thatMayHold(term);
+      hits = searched.filter((file) => may.has(file)).map((file) => linesOf(file, term));
+      holding.set(term, hits);
     }
     return hits;
   };
 
-  const count = (term: string, shown: ShownLines): number => hitsOf(term, shown).reduce((sum, h) => sum + h.lines.length, 0);
+  /** Those lines, outside the ones already shown; files in role order. */
+  const hitsOf = (term: string, shown: ShownLines): Hits[] => linesWith(term)
+    .map(({ file, lines }) => ({ file, lines: lines.filter((n) => !shown.has(file, n)) }))
+    .filter((h) => h.lines.length > 0);
+
+  const onAtMost = (most: number, term: string, shown: ShownLines): boolean => {
+    let found = 0;
+    for (const file of checkout.thatMayHold(term)) {
+      if (!roleOf.has(file)) continue; // read for its own sake, and no part of what is searched
+      found += linesOf(file, term).lines.filter((n) => !shown.has(file, n)).length;
+      if (found > most) return false;
+    }
+    return true;
+  };
 
   /** Every line that contains a text, outside the lines already shown: spread over kinds of file and files, with what else was found. */
   const mentions = (term: string, shown: ShownLines): Evidence[] => {
@@ -394,20 +437,22 @@ export function codeContext(checkout: Checkout, facts: Pick<ProjectFacts, 'files
         const excerpt = excerptOf(lines, n, n, { context: 1, max: 3 });
         if (!excerpt) continue;
         const where = within(h.file, n, lines);
-        pieces.push({ label: `"${term}" at ${h.file}:${n}${where ? ` (${where})` : ''}`, file: h.file, line: n, excerpt });
+        const at = { file: h.file, line: n };
+        pieces.push({ label: `"${term}" at ${placeOf(at)}${where ? ` (${where})` : ''}`, ...at, excerpt });
       }
     }
     // What was searched, so that what is not there can be told from what is not shown
-    const searched = `the ${plural(facts.files.length, 'file')} the analysis read (the repository, without what .gitignore excludes, dependencies and build output)`;
+    const whereSearched = `the ${plural(facts.files.length, 'file')} the analysis read (the repository, without what .gitignore excludes, dependencies and build output)`;
     if (pieces.length === 0) {
-      return [{ label: `No line contains "${term}", besides those already shown`, file: '', excerpt: { lines: [] }, note: `Searched ${searched}.` }];
+      return [{ label: `No line contains "${term}", besides those already shown`, file: '', excerpt: { lines: [] }, restsOn: '', note: `Searched ${whereSearched}.` }];
     }
     const shownCount = [...take.values()].reduce((sum, l) => sum + l.length, 0);
     const rest = hits.map((h) => ({ file: h.file, more: h.lines.length - (take.get(h.file)?.length ?? 0) })).filter((h) => h.more > 0);
     const more = rest.reduce((sum, h) => sum + h.more, 0);
+    pieces[pieces.length - 1]!.restsOn = rest.length > 0 ? `More lines contain "${term}" than those shown.` : `No other line contains "${term}".`;
     pieces[pieces.length - 1]!.note = rest.length > 0
       ? `"${term}" appears on ${counted(more)} more ${more === 1 ? 'line' : 'lines'} than the ${shownCount} shown: ${rest.slice(0, MAX_LISTED_FILES).map((h) => `${h.file} (${h.more})`).join(', ')}${rest.length > MAX_LISTED_FILES ? ', …' : ''}`
-      : `These are all the lines that contain "${term}", besides those already shown, in ${searched}.`;
+      : `These are all the lines that contain "${term}", besides those already shown, in ${whereSearched}.`;
     return pieces;
   };
 
@@ -442,7 +487,7 @@ export function codeContext(checkout: Checkout, facts: Pick<ProjectFacts, 'files
     const out: Lookup[] = [];
     for (const t of [...new Set(literals)].filter(distinctive)) {
       if (out.length >= FIRST_MENTIONS) break;
-      if (count(t, shown) <= MAX_FIRST_MENTIONS) out.push({ kind: 'mentions', term: t });
+      if (onAtMost(MAX_FIRST_MENTIONS, t, shown)) out.push({ kind: 'mentions', term: t });
     }
     return out;
   };
@@ -468,5 +513,5 @@ export function codeContext(checkout: Checkout, facts: Pick<ProjectFacts, 'files
     return definitions(term, from, shown);
   };
 
-  return { construct, firstLookups, count, answer };
+  return { construct, firstLookups, onAtMost, answer };
 }

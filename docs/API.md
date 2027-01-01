@@ -600,7 +600,7 @@ one in the language of its first place as `example`. A lookup that does not comp
 Explanations: with `include_reasoning` (or the analysis setting
 `enable_reasoning`) and `RECURRSIVE_LLM_API_KEY` set, every open opportunity
 gets an `explanation` (`summary`, `findings`, `priority`, `effort`, `steps`,
-`caveats`, `model`, `generated_at`, `input_hash`): `findings` reads each
+`caveats`, `model`, `generated_at`, `places`, `input_hash`): `findings` reads each
 location whose code the model was shown (`confirmed`: the code does what the
 rule describes and what the rule says is at stake can happen there;
 `likely_false_positive`: it does not, or nothing is at stake at that location;
@@ -610,7 +610,9 @@ the work consists of and whether the estimate looks low or high. The model
 changes no number or rank; an answer with a figure that is not in its input,
 or that does not read each shown location exactly once, is rejected. One whose
 input (evidence, locations, code at its first locations, the rules' numbers)
-is unchanged keeps its explanation without asking the model again.
+says the same keeps its explanation without asking the model again. Code that
+only moved in its file says the same: the lines the explanation names are then
+given where they stand now (`places` are those the model was given, in order).
 `include_reasoning: true` spends on the model, so while the setting
 `enable_reasoning` is off only an admin may send it (others get
 `403 { code: 'REASONING_OFF' }`); `false` is always accepted. The model is

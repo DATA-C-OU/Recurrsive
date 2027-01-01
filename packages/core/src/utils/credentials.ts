@@ -14,11 +14,22 @@
  * and, where the value is quoted, for every programming language.
  */
 
+/** What the name of a credential ends with. */
+const SECRET_WORDS = '(?:passw(?:or)?d|passphrase|secret|secret[_-]?(?:access[_-]?)?key|api[_-]?key|(?:api|auth|access|refresh|bearer|session)[_-]?token|private[_-]?key|(?:signing|encryption|master)[_-]?key|client[_-]?secret)';
+
 /**
  * Names whose string value is a credential (`password = "…"`, `apiKey: '…'`),
  * at the end of a variable, property or key name.
  */
-export const SECRET_NAME = /(passw(or)?d|passphrase|secret|secret[_-]?(access[_-]?)?key|api[_-]?key|(api|auth|access|refresh|bearer|session)[_-]?token|private[_-]?key|(signing|encryption|master)[_-]?key|client[_-]?secret)$/i;
+export const SECRET_NAME = new RegExp(`${SECRET_WORDS}$`, 'i');
+
+/**
+ * Whether a line says a secret's name anywhere: one that does not gives none
+ * a value. Asked first of every line, for nearly none does, and the forms a
+ * credential is written in take many times longer to try.
+ */
+const SAYS_ONE = new RegExp(SECRET_WORDS, 'i');
+export const saysASecretsName = (line: string): boolean => SAYS_ONE.test(line);
 
 const PLACEHOLDER = /(example|sample|dummy|placeholder|change[-_]?(me|this|it)|replace[-_]?(me|this|with)|your[-_ ]|xxx|\*\*\*|<[^>]+>|\$\{|\{\{|test|fake|mock|redacted|todo|none|null|undefined|secret|password|0123456789|123456789|abcdefgh)/i;
 /** A hash of a password, by the mark of what made it: whoever reads it still has to find the password. */
@@ -72,6 +83,9 @@ export interface WrittenCredential {
   line: number;
   column: number;
 }
+
+/** What a connection string is written with: an address's password, or a `Password=`. */
+const MAY_CONNECT = /:\/\/|pwd/i;
 
 /** Longer lines are data or minified code: nobody wrote a credential there by hand, and reading them takes time. */
 const MAX_LINE = 2_000;
@@ -142,6 +156,7 @@ export function credentialsWritten(lines: readonly string[], configuration: bool
   let pairOf: string | null = null; // the name a `value` on the next line belongs to
   for (const [line, text] of lines.entries()) {
     if (text.length > MAX_LINE || !/[:=>,]|^\s*ENV\s/.test(text)) continue;
+    if (pairOf === null && !saysASecretsName(text) && !MAY_CONNECT.test(text)) continue;
     const here = [...connecting(text), ...givenOn(text, configuration)];
     const value = pairOf === null ? null : PAIR_VALUE.exec(text);
     if (value && namesASecret(pairOf!) && looksLikeRealSecret(value[2]!)) here.push({ name: pairOf, ...part(value, 2) });

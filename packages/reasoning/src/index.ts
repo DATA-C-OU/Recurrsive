@@ -38,6 +38,7 @@ export {
   explainOpportunities,
   explainEntity,
   explanationInput,
+  explanationHash,
   explanationInputHash,
   withoutStaleExplanations,
   ExplanationSchema,
