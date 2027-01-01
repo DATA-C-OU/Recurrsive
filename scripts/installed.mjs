@@ -125,7 +125,8 @@ async function check(folder) {
     }
   } finally {
     server.kill();
-    rmSync(work, { recursive: true, force: true });
+    // Windows lets go of a program's folder a moment after the program ended
+    rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
   for (const problem of problems) console.error(`  ✗ ${problem}`);
   if (problems.length > 0) process.exit(1);

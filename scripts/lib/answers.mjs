@@ -138,7 +138,9 @@ export function toolsOf(start, project) {
     let errors = '';
     const finish = (outcome) => {
       clearTimeout(timer);
-      child.kill();
+      // An agent that is done closes what it speaks through, and the program ends: one started through a shell would outlive it
+      child.stdin.end();
+      if (process.platform !== 'win32') child.kill();
       outcome();
     };
     const timer = setTimeout(() => finish(() => reject(new Error(`${name} did not list its tools within 30 s\n${errors.trim()}`))), 30_000);
