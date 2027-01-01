@@ -37,6 +37,8 @@ export interface AnthropicAdapterConfig {
   model?: string;
   /** API base URL (default: the SDK's). */
   baseUrl?: string;
+  /** How requests go out (default: this process's `fetch`). */
+  fetch?: typeof fetch;
   /** Effort when a call names none (default `medium`). */
   defaultEffort?: Effort;
   /** Output cap when a call names none; thinking counts toward it (default 16000). */
@@ -98,6 +100,7 @@ export class AnthropicAdapter implements LLMAdapter, Converser {
     this.client = new Anthropic({
       apiKey: config.apiKey,
       ...(config.baseUrl ? { baseURL: config.baseUrl } : {}),
+      ...(config.fetch ? { fetch: config.fetch } : {}),
       maxRetries: config.maxRetries ?? 2,
       timeout: this.defaultTimeoutMs,
     });

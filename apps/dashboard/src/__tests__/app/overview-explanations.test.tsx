@@ -8,7 +8,6 @@ import { screen } from '@testing-library/react';
 import OverviewPage from '../../app/projects/[project]/page';
 import { answerProjects, renderProjectPage } from '../project-page';
 import { fetchMock, jsonResponse } from '../fixtures';
-import { PRODUCT } from '@/lib/product';
 
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', username: 'ana', role: 'analyst' }, loading: false }) }));
 
@@ -76,10 +75,10 @@ describe('Overview: the explanation step of the latest analysis', () => {
     expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
   });
 
-  it('a missing key says the step did not run', async () => {
-    withRun({ requested: true, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 0, error: `${PRODUCT.setting('LLM_API_KEY')} is not set` });
+  it('no model configured says the step did not run', async () => {
+    withRun({ requested: true, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 0, error: 'no language model is configured' });
     renderProjectPage(<OverviewPage />);
-    expect(await screen.findByText(new RegExp(`Explanations were not written: ${PRODUCT.setting('LLM_API_KEY')} is not set\\.`))).toBeInTheDocument();
+    expect(await screen.findByText(/Explanations were not written: no language model is configured\./)).toBeInTheDocument();
   });
 
   it('says nothing when explanations were not asked for, or for runs recorded before this was stored', async () => {

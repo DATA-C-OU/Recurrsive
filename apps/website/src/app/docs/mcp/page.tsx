@@ -101,7 +101,7 @@ url = "https://${PRODUCT.id}.example.com/mcp"`}</Code>
             [<code key="v">{PRODUCT.setting('API_URL')}</code>, `The ${PRODUCT.name} server the tools of the second list ask, when it is not the one you signed in to.`],
             [<code key="v">{PRODUCT.setting('API_KEY')}</code>, 'An API key on it, in place of your sign-in: where nobody can sign in, or for the tools of an admin.'],
             [<code key="v">{PRODUCT.setting('PROJECT')}</code>, 'The project they are about when a call does not name one with project, by id or slug, when it is not the one of the repository.'],
-            [<code key="v">{PRODUCT.setting('LLM_API_KEY')}</code>, 'A language model’s key, for the two tools that can ask one: analyze_here with include_reasoning, and explain_entity_here.'],
+            [<code key="v">{PRODUCT.setting('LLM_API_KEY')}</code>, `A language model’s key, for the two tools that can ask one: analyze_here with include_reasoning, and explain_entity_here. Without it they ask the one you chose with ${PRODUCT.command} model.`],
           ]}
         />
       </Section>

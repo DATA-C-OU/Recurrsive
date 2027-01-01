@@ -13,6 +13,7 @@ import { usePathname } from 'next/navigation';
 import { Lock } from 'lucide-react';
 import clsx from 'clsx';
 import Header from './header';
+import { useLands } from '@/hooks/useLands';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole, requiredRole } from '@/lib/navigation';
 import { buttonClass } from '@/components/button-class';
@@ -44,6 +45,7 @@ export function Page({
   className?: string;
 }) {
   const embedded = useContext(EmbeddedContext);
+  useLands();
   const pathname = usePathname();
   const { user } = useAuth();
   // A page a role may not open says so, instead of loading and failing (a bookmark, a shared link)

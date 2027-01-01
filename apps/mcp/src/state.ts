@@ -14,7 +14,7 @@ import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 import { createGraphClient, type ExtendedGraphClient } from '#graph';
 import { OpportunityManager, rankOpportunities, reconcileOpportunities, type Outcome } from '#opportunities';
-import { llmFromEnvironment, reasonOverAnalysis } from '#reasoning';
+import { modelHere, reasonOverAnalysis } from '#reasoning';
 import { analyzeProject, outputDirectoryOf, ranInFull, readStoredAnalysis, reconcileScopeOf, userFactCacheFile, describeCoverage, evaluateGate, healthIndex, healthOfWeight, productionEstimators, projectInbox, readProductionMetrics, scoreFindings, sizeFactor, SEVERITY_WEIGHT, type AnalysisCoverage, type ProductionSignals, type ProjectInbox } from '#engine';
 import type {
   Finding,
@@ -240,9 +240,9 @@ export class ServerState {
     const previous = new Map((this.analysisCache?.opportunities ?? []).map((o) => [o.id, { ...(o.explanation ? { explanation: o.explanation } : {}), ...(o.readings ? { readings: o.readings } : {}) }]));
     const carried = compared.map((o) => (o.explanation ? o : { ...o, ...previous.get(o.id) }));
     const index = healthIndex(run.findings, run.coverage);
-    const llm = includeReasoning ? llmFromEnvironment() : null;
+    const llm = includeReasoning ? await modelHere() : null;
     if (includeReasoning && !llm) {
-      throw new Error(`include_reasoning requires ${PRODUCT.setting('LLM_API_KEY')} (explanations are written by an LLM)`);
+      throw new Error(`include_reasoning asks a language model, and none is chosen on this computer: \`${PRODUCT.command} model\`, or ${PRODUCT.setting('LLM_API_KEY')}`);
     }
     const reasoned = await reasonOverAnalysis(
       {

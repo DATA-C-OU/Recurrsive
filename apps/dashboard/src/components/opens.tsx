@@ -18,8 +18,8 @@ function Turn({ className }: { className?: string }) {
 }
 
 /**
- * What a link to `id` opens, and brings to the top: a row is drawn after what
- * it shows was read, when the browser has already looked for it.
+ * What a link to `id` opens: a row is drawn after what it shows was read, when
+ * the browser has already looked for it. The page goes there by itself (`useLands`).
  */
 export function useOpenIfAsked(id: string | undefined): RefObject<HTMLDetailsElement | null> {
   const row = useRef<HTMLDetailsElement>(null);
@@ -28,7 +28,6 @@ export function useOpenIfAsked(id: string | undefined): RefObject<HTMLDetailsEle
     const openIfAsked = () => {
       if (window.location.hash !== `#${id}` || !row.current) return;
       row.current.open = true;
-      row.current.scrollIntoView();
     };
     openIfAsked();
     window.addEventListener('hashchange', openIfAsked);
@@ -51,7 +50,7 @@ export function Opens({ id, summary, open = false, onOpen, className, children, 
 }) {
   const row = useOpenIfAsked(id);
   return (
-    <details ref={row} id={id} open={open} onToggle={onOpen && ((e) => { if (e.currentTarget.open) onOpen(); })} className={clsx('group scroll-mt-20 rounded-lg border border-edge bg-surface', className)} {...rest}>
+    <details ref={row} id={id} open={open} onToggle={onOpen && ((e) => { if (e.currentTarget.open) onOpen(); })} className={clsx('group scroll-mt-6 rounded-lg border border-edge bg-surface', className)} {...rest}>
       <summary className="flex cursor-pointer list-none items-start gap-2 rounded-lg px-3 py-2 text-sm text-ink hover:bg-raised [&::-webkit-details-marker]:hidden">
         <Turn className="mt-0.5 h-4 w-4 text-muted" />
         <span className="min-w-0 flex-1 break-words">{summary}</span>

@@ -12,6 +12,17 @@ they remain in the git history.
 
 ### The product
 
+- A language model is chosen in the dashboard (Settings, "Language model") or with
+  `recurrsive model`, and not only by the environment, which still comes first.
+  Anthropic, OpenAI, Google, OpenRouter, any other that speaks OpenAI's protocol,
+  or one on the person's own computer in Ollama. The maker's own list of models
+  proves the key before it is kept, encrypted on a server and for one person alone on
+  their computer, where the terminal, an agent's tools and `open` share it.
+  `GET/PUT/DELETE /api/v1/model`, `POST /api/v1/model/offers`.
+- A link to a place in a dashboard page (`/settings#analysis`) lands there, also when
+  the place is drawn later than the page.
+- A model that refuses `max_tokens` or `temperature`, as OpenAI's newer ones do, is
+  asked again at once without it. It answered with an error.
 - `recurrsive open` opens the whole dashboard on one person's computer, at the
   project they are in: no account, no Docker, no database. It starts the server and
   the dashboard for as long as it runs, on this computer alone. The terminal, a

@@ -77,7 +77,7 @@ TRUST_PROXY=1`}</Code>
             ['SESSION_MAX_AGE_HOURS', 'Absolute session lifetime (default 168)'],
             [PRODUCT.setting('MAX_JOB_MEMORY_MB'), 'Memory one analysis may use (default: half of the machine, at least 2,048)'],
             ['OUTBOUND_ALLOWED_HOSTS', 'Internal hosts webhooks or git may reach (public addresses only by default)'],
-            [PRODUCT.setting('LLM_API_KEY'), 'Optional: a language model’s key. It answers what people ask in the dashboard, writes the fixes they ask for, and explains opportunities once an admin turns that on'],
+            [PRODUCT.setting('LLM_API_KEY'), 'Optional: a language model’s key, where you set it here and not in the dashboard (Settings, Language model). What is set here comes first, and is changed here'],
           ].map(([v, p]) => [<code key="v">{v}</code>, p])}
         />
       </Section>

@@ -129,6 +129,8 @@
 
 html {
   accent-color: var(--rc-brand);
+  /* The bar at the top stays: whatever the browser scrolls to, a field that needs an answer or a link's place, stands below it */
+  scroll-padding-top: 3.5rem;
   scrollbar-width: thin;
   scrollbar-color: var(--rc-border-strong) transparent;
 }

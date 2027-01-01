@@ -268,7 +268,7 @@ export function registerAnalyzeTools(box: Toolbox): void {
         .describe(
           'Whether to add LLM-written explanations to every open opportunity (the findings and ranking ' +
           'do not change; an explanation whose evidence is unchanged since the previous run is reused). ' +
-          `Requires the ${PRODUCT.setting('LLM_API_KEY')} env var. Defaults to false.`,
+          `Needs a language model, chosen with \`${PRODUCT.command} model\` or named in ${PRODUCT.setting('LLM_API_KEY')}. Defaults to false.`,
         ),
       metrics_url: z
         .string()

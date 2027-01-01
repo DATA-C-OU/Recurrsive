@@ -22,7 +22,7 @@ import { exampleFor } from '#analyzers';
 import { PRODUCT, CHECK_YOURSELF, placeName, plural, type Opportunity } from '#core';
 import { git, gitLine, loadOpportunityManager, readAnalysisSummary, readFindings, readStoredCode, selectAnalyzers, sidesKeptIn, userFactCacheFile } from '#engine';
 import { casesOf, ruleOf, type OpportunityCase } from '#opportunities';
-import { llmFromEnvironment, whyNoFix, whyNoFixOf, writeFixAt, type FixStage, type LLMAdapter, type WrittenFix } from '#reasoning';
+import { modelHere, whyNoFix, whyNoFixOf, writeFixAt, type FixStage, type LLMAdapter, type WrittenFix } from '#reasoning';
 import { loadConfig } from '../config/loader.js';
 import { outputDirOf } from '../local/analysis-output.js';
 import { wholeNumber } from '../options.js';
@@ -125,7 +125,7 @@ async function writeIt(toFix: ToFix, adapter: LLMAdapter, { apply, quiet }: { ap
 export function registerFixCommand(program: Command): void {
   program
     .command('fix')
-    .description(`Have the language model you configured write a fix of an opportunity, and the rules prove it on a copy of the commit (${PRODUCT.setting('LLM_API_KEY')}; it costs tokens)`)
+    .description(`Have the language model you configured write a fix of an opportunity, and the rules prove it on a copy of the commit (chosen with \`${PRODUCT.command} model\`; it costs tokens)`)
     .argument('<id>', 'The opportunity: its id, or the first characters of it that the list shows')
     .option('--case <n>', `Which of its cases, by its number in \`${PRODUCT.command} opportunities <id>\` (default: the first a fix can be written of)`, wholeNumber())
     .option('--apply', 'Make the change in the working tree, when the rules proved it')
@@ -133,9 +133,9 @@ export function registerFixCommand(program: Command): void {
     .action(async (ref: string, { case: asked, apply = false, json = false }: FixFlags) => {
       if (!json) banner();
       const toFix = await whatToFix(ref, asked);
-      const llm = llmFromEnvironment();
+      const llm = await modelHere();
       if (typeof toFix === 'string' || !llm) {
-        error(typeof toFix === 'string' ? toFix : `A fix is written by a language model, and none is configured: set ${PRODUCT.setting('LLM_API_KEY')} (${PRODUCT.setting('LLM_PROVIDER')} and ${PRODUCT.setting('LLM_MODEL')} choose which one; Claude by default).`);
+        error(typeof toFix === 'string' ? toFix : `A fix is written by a language model, and none is chosen: ${PRODUCT.command} model (or name one in ${PRODUCT.setting('LLM_API_KEY')})`);
         process.exitCode = 1;
         return;
       }

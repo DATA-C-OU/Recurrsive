@@ -69,6 +69,7 @@ export const ADMIN_PREFIXES: readonly string[] = [
   '/api/v1/api-keys',
   '/api/v1/sso',
   '/api/v1/git-credentials',
+  '/api/v1/model',
   // A token that acts on the team's issue tracker, and which projects it acts for
   '/api/v1/connections',
   '/api/v1/push-hook',

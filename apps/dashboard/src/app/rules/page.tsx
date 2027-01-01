@@ -135,7 +135,7 @@ function RuleRow({
     <li className="py-3">
       {/* The switch stands beside the rule's own line; what opens under it has the whole width, on a phone too */}
       <div className="relative">
-        <details ref={row} id={r.id} onToggle={(e) => { if (e.currentTarget.open) setOpened(true); }} className="group scroll-mt-20">
+        <details ref={row} id={r.id} onToggle={(e) => { if (e.currentTarget.open) setOpened(true); }} className="group scroll-mt-6">
           <summary className={clsx("cursor-pointer list-none rounded-lg hover:bg-fill", canEdit && "mr-28")}>
             <span className="block text-sm font-medium text-ink group-open:underline">{r.title}</span>
             <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">

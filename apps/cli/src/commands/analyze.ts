@@ -6,7 +6,7 @@
  * analyzers → ranked opportunities. Deterministic and offline.
  *
  * `--explain` then has the language model you configured read them
- * (LLM_API_KEY; it costs tokens): the one reasoning step every
+ * (`model`; it costs tokens): the one reasoning step every
  * surface runs (`reasonOverAnalysis`), which explains each open opportunity,
  * debates its verdicts against more of the code and briefs the analysis. It
  * changes no finding, rank or number. What it wrote is kept with the
@@ -39,7 +39,7 @@ import {
   SEVERITY_WEIGHT, sizeFactor, userFactCacheFile, withFailOn,
 } from '#engine';
 import { notAskedLines } from '../output/not-asked.js';
-import { llmFromEnvironment, reasonOverAnalysis } from '#reasoning';
+import { modelHere, reasonOverAnalysis, type Model } from '#reasoning';
 import type { ProductionNote, ProductionSignals } from '#engine';
 import { CLOSED_STATUSES, describeOutcomes, judgeRun, outcomeLines, priority, ruleFeedback, settleRun, type Judgment } from '#opportunities';
 import type { Opportunity } from '#core';
@@ -66,7 +66,7 @@ export function registerAnalyzeCommand(program: Command): void {
     .option('--no-graph', 'Do not persist the knowledge graph')
     .option('--metrics-url <url>', `Read the deployment's Prometheus metrics first (token from ${PRODUCT.setting('METRICS_TOKEN')})`)
     .option('--vulnerabilities', 'Ask an advisory database (osv.dev) which installed package versions have known vulnerabilities. It sends the names and versions in your lockfiles, never those under a scope your .npmrc keeps on another registry (vulnerabilities.lookup in the config asks in every run)')
-    .option('--explain', `Have the language model you configured read the open opportunities: an explanation of each, a debate on its verdicts, a brief of the analysis (${PRODUCT.setting('LLM_API_KEY')}; it costs tokens)`)
+    .option('--explain', `Have the language model you configured read the open opportunities: an explanation of each, a debate on its verdicts, a brief of the analysis (chosen with \`${PRODUCT.command} model\`; it costs tokens)`)
     .option('--verbose', 'Show parse errors and every opportunity')
     .action(async (pathArg: string, opts: AnalyzeFlags) => {
       // Each phase reads what the ones before it produced; nothing is written until the analysis and its reading are whole
@@ -111,7 +111,7 @@ interface Request {
   loaded: Loaded;
   format: (typeof REPORT_FORMATS)[number];
   analyzerIds: string[] | undefined;
-  llm: ReturnType<typeof llmFromEnvironment>;
+  llm: Model | null;
   outputDir: string;
 }
 
@@ -145,8 +145,8 @@ async function requestOf(pathArg: string, opts: AnalyzeFlags): Promise<Request> 
   for (const unknown of selection.unknown) warning(`No analyzer is called "${unknown}"; known: ${ANALYZER_DEFINITIONS.map((a) => a.id).join(', ')}.`);
   if (selection.ids?.length === 0) refuse('No analyzer is left to run: check analyzers.enabled and analyzers.disabled in the config, or --analyzers.');
   if (opts.failOn && !SEVERITIES.includes(opts.failOn as Severity)) refuse(`--fail-on must be one of ${SEVERITIES.join(', ')}`);
-  const llm = opts.explain ? llmFromEnvironment() : null;
-  if (opts.explain && !llm) refuse(`--explain asks a language model, and none is configured: set ${PRODUCT.setting('LLM_API_KEY')} (${PRODUCT.setting('LLM_PROVIDER')} and ${PRODUCT.setting('LLM_MODEL')} choose which one; Claude by default).`);
+  const llm = opts.explain ? await modelHere() : null;
+  if (opts.explain && !llm) refuse(`--explain asks a language model, and none is chosen: ${PRODUCT.command} model (or name one in ${PRODUCT.setting('LLM_API_KEY')})`);
   if (opts.metricsUrl && !/^https?:\/\//i.test(opts.metricsUrl)) refuse('--metrics-url must be an http(s) URL, e.g. https://app.example.com/metrics');
   const outputDir = resolve(projectRoot, config.output.directory);
   // Where the analysis is kept must take it, and that is found out before the reading, not after it

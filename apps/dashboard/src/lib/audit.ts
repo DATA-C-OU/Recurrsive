@@ -52,6 +52,8 @@ const SENTENCES: ReadonlyArray<readonly [string, string, Says]> = [
   ['POST', '/api/v1/schedules/:id/run', 'ran a schedule now'],
   ['PUT', '/api/v1/git-credentials/:id', (id) => `saved the repository access for ${id}`],
   ['DELETE', '/api/v1/git-credentials/:id', (id) => `removed the repository access for ${id}`],
+  ['PUT', '/api/v1/model', 'chose the language model'],
+  ['DELETE', '/api/v1/model', 'forgot the language model'],
   ['POST', '/api/v1/push-hook/secret', 'set the secret for re-analysis on push'],
   ['DELETE', '/api/v1/push-hook', 'turned off re-analysis on push'],
   ['PUT', '/api/v1/production/source', "connected a project's production metrics"],

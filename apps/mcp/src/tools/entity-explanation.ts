@@ -13,6 +13,7 @@
 import type { Entity } from '#core';
 import { PRODUCT, placeName } from '#core';
 import type { ConnectionGroup } from '#graph';
+import type { Model } from '#reasoning';
 import { connectionLines } from './connections.js';
 
 /** Connections of each kind given to the model: enough to say what the entity is for, whatever their number. */
@@ -32,7 +33,7 @@ export function entityContext(entity: Entity, connections: readonly ConnectionGr
 }
 
 /** What is known without the model: the entity and its graph context, saying why no model wrote it. */
-export function structuredExplanation(entity: Entity, connections: readonly ConnectionGroup[], why = `${PRODUCT.setting('LLM_API_KEY')} is not set`): string {
+export function structuredExplanation(entity: Entity, connections: readonly ConnectionGroup[], why = `no language model is chosen on this computer (${PRODUCT.command} model)`): string {
   return [
     `# Entity Explanation: ${entity.name}`,
     '',
@@ -45,17 +46,8 @@ export function structuredExplanation(entity: Entity, connections: readonly Conn
 }
 
 /** The model's explanation of the context, validated against it, with what it rests on. */
-export async function modelExplanation(entity: Entity, connections: readonly ConnectionGroup[], apiKey: string): Promise<string> {
-  const { createLLMAdapter, defaultLLMModel, explainEntity } = await import('#reasoning');
-  const provider = process.env[PRODUCT.setting('LLM_PROVIDER')] ?? 'anthropic';
-  const model = process.env[PRODUCT.setting('LLM_MODEL')] || defaultLLMModel(provider);
-  const adapter = createLLMAdapter({
-    llm_provider: provider,
-    llm_model: model,
-    llm_api_key: apiKey,
-    ...(process.env[PRODUCT.setting('LLM_BASE_URL')] ? { llm_base_url: process.env[PRODUCT.setting('LLM_BASE_URL')] } : {}),
-    temperature: 0.2, // OpenAI-compatible providers only
-  });
+export async function modelExplanation(entity: Entity, connections: readonly ConnectionGroup[], { adapter, model }: Model): Promise<string> {
+  const { explainEntity } = await import('#reasoning');
   const explanation = await explainEntity(entityContext(entity, connections), adapter, { model });
   return [
     `# Entity Explanation: ${entity.name}`,

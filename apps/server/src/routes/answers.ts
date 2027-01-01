@@ -102,6 +102,15 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
   },
   "404": {}
  },
+ "DELETE /api/v1/model": {
+  "204": {},
+  "404": {},
+  "409": {
+   "codes": [
+    "SET_BY_ENVIRONMENT"
+   ]
+  }
+ },
  "DELETE /api/v1/production/source": {
   "204": {},
   "400": {
@@ -781,6 +790,18 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
         ],
         "description": "Why none is."
        },
+       "not": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "enum": [
+         "NO_MODEL",
+         "ASSISTANT_OFF",
+         null
+        ],
+        "description": "The same for a program: whether there is a model to choose, or the assistant to turn on."
+       },
        "model": {
         "type": [
          "object",
@@ -804,6 +825,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
       "required": [
        "answers",
        "why",
+       "not",
        "model"
       ]
      }
@@ -1186,7 +1208,10 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
           "type": "boolean"
          },
          "provider": {
-          "type": "string"
+          "type": [
+           "string",
+           "null"
+          ]
          },
          "enabled_by_default": {
           "type": "boolean"
@@ -2682,6 +2707,126 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
     "NO_ANALYSIS",
     "UNKNOWN_PROJECT"
    ]
+  }
+ },
+ "GET /api/v1/model": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "in_use": {
+        "type": [
+         "object",
+         "null"
+        ],
+        "properties": {
+         "provider": {
+          "type": "object",
+          "properties": {
+           "id": {
+            "type": "string"
+           },
+           "name": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "id",
+           "name"
+          ]
+         },
+         "name": {
+          "type": "string"
+         },
+         "base_url": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "has_key": {
+          "type": "boolean"
+         },
+         "from": {
+          "type": "string",
+          "enum": [
+           "environment",
+           "saved"
+          ]
+         },
+         "saved_by": {
+          "type": [
+           "string",
+           "null"
+          ]
+         },
+         "saved_at": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        },
+        "required": [
+         "provider",
+         "name",
+         "base_url",
+         "has_key",
+         "from",
+         "saved_by",
+         "saved_at"
+        ]
+       },
+       "providers": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "name": {
+           "type": "string"
+          },
+          "needs_key": {
+           "type": "boolean"
+          },
+          "needs_address": {
+           "type": "boolean"
+          },
+          "keys_at": {
+           "type": [
+            "string",
+            "null"
+           ]
+          }
+         },
+         "required": [
+          "id",
+          "name",
+          "needs_key",
+          "needs_address",
+          "keys_at"
+         ]
+        }
+       }
+      },
+      "required": [
+       "in_use",
+       "providers"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
   }
  },
  "GET /api/v1/openapi.json": {
@@ -5404,6 +5549,49 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
    ]
   }
  },
+ "POST /api/v1/model/offers": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "models": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/ListedModel"
+        }
+       },
+       "usual": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "models",
+       "usual"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "422": {
+   "codes": [
+    "MODEL_ADDRESS",
+    "MODEL_ANSWER",
+    "MODEL_KEY"
+   ]
+  }
+ },
  "POST /api/v1/opportunities/:id/fix": {
   "202": {
    "media": [
@@ -6386,6 +6574,94 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
    }
   },
   "400": {}
+ },
+ "PUT /api/v1/model": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "object",
+      "properties": {
+       "provider": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "id",
+         "name"
+        ]
+       },
+       "name": {
+        "type": "string"
+       },
+       "base_url": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "has_key": {
+        "type": "boolean"
+       },
+       "from": {
+        "type": "string",
+        "enum": [
+         "environment",
+         "saved"
+        ]
+       },
+       "saved_by": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "saved_at": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "provider",
+       "name",
+       "base_url",
+       "has_key",
+       "from",
+       "saved_by",
+       "saved_at"
+      ]
+     }
+    },
+    "required": [
+     "data"
+    ]
+   }
+  },
+  "409": {
+   "codes": [
+    "SET_BY_ENVIRONMENT"
+   ]
+  },
+  "422": {
+   "codes": [
+    "MODEL_ADDRESS",
+    "MODEL_ANSWER",
+    "MODEL_KEY",
+    "MODEL_UNKNOWN"
+   ]
+  }
  },
  "PUT /api/v1/production/source": {
   "200": {
@@ -9980,6 +10256,21 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "dependents"
     ]
    }
+  ]
+ },
+ "ListedModel": {
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string"
+   },
+   "name": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "id",
+   "name"
   ]
  },
  "Liveness": {

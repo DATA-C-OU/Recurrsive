@@ -48,24 +48,31 @@ export const SENT: readonly Sent[] = [
     code: ['apps/cli/src/local/pipeline.ts'],
   },
   {
-    to: 'The model provider you configure',
+    to: 'A model provider, when its key is checked',
+    name: 'Your model provider',
+    what: 'The key, to ask which models it opens: nothing about a project, and nothing it charges for.',
+    when: `Somebody chooses a language model: an admin in the settings, or a person with \`${PRODUCT.command} model\``,
+    code: ['packages/reasoning/src/llm/models.ts'],
+  },
+  {
+    to: 'The model provider you choose',
     name: 'Your model provider',
     what: 'The evidence of open opportunities, short excerpts of the code it points at and of code that bears on it, the commits a finding from the history counted (day, id and subject, never their authors), and the analysis’s own figures. Every credential the secret patterns recognize is redacted first.',
-    when: 'A model key is set, and an analysis is explained: because an admin said so for the workspace or for the project, or because somebody asked for it',
+    when: 'A model is chosen, and an analysis is explained: because an admin said so for the workspace or for the project, or because somebody asked for it',
     code: ['packages/reasoning/src/llm/anthropic-adapter.ts', 'packages/reasoning/src/llm/openai-adapter.ts'],
   },
   {
     to: 'The same model provider, when somebody asks a question in words',
     name: 'Your model provider',
     what: 'The question, what was said before in that conversation, and what the assistant looks up for it with that person’s own rights: findings and opportunities with their excerpts of code, how files are connected, history, decisions and settings. Credentials are redacted first. Nothing about a project whose settings say that no model may read it.',
-    when: 'A model key is set, an admin has not turned the assistant off, and somebody asks',
+    when: 'A model is chosen, an admin has not turned the assistant off, and somebody asks',
     code: ['packages/reasoning/src/llm/anthropic-adapter.ts', 'packages/reasoning/src/llm/openai-adapter.ts'],
   },
   {
     to: 'The same model provider, when somebody has a fix written',
     name: 'Your model provider',
     what: 'What is wrong in one case and what its rule advises, and the files the case is in: six at most, whole up to 600 lines, longer ones in part; and lines elsewhere in the project that show how it does the same thing: those chosen by rule, and those the model asks to see. Credentials are redacted first. Nothing about a project whose settings say that no model may read it.',
-    when: `A model key is set, and somebody presses “Write a fix”, runs \`${PRODUCT.command} fix\` or has an agent ask for one`,
+    when: `A model is chosen, and somebody presses “Write a fix”, runs \`${PRODUCT.command} fix\` or has an agent ask for one`,
     code: ['packages/reasoning/src/llm/anthropic-adapter.ts', 'packages/reasoning/src/llm/openai-adapter.ts'],
   },
   {
@@ -173,9 +180,9 @@ export const KEPT: readonly Kept[] = [
   },
   {
     what: 'Connections',
-    holds: 'Addresses, and the tokens and secrets for them encrypted with AES-256-GCM, a webhook’s address too; a single sign-on provider’s settings',
+    holds: 'Addresses, and the tokens, keys and secrets for them encrypted with AES-256-GCM, a language model’s key and a webhook’s address too; a single sign-on provider’s settings',
     until: 'An admin removes the connection',
-    tables: ['git_credentials', 'issue_tokens', 'production_sources', 'webhooks', 'push_hook', 'sso_configs'],
+    tables: ['git_credentials', 'issue_tokens', 'production_sources', 'webhooks', 'push_hook', 'sso_configs', 'model'],
   },
   {
     what: 'What was delivered',

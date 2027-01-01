@@ -76,7 +76,7 @@ describe('fix', () => {
   it('says what it needs, before anything is asked of a model', async () => {
     const without = await runCli(dir, 'fix', id.slice(0, 8));
     expect(without.exitCode).toBe(1);
-    expect(without.output).toContain(`none is configured: set ${PRODUCT.setting('LLM_API_KEY')}`);
+    expect(without.output).toContain(`none is chosen: ${PRODUCT.command} model`);
     model();
     expect((await runCli(dir, 'fix', 'nothing')).output).toContain('Opportunity not found: nothing');
     expect((await runCli(dir, 'fix', id, '--case', '9')).output).toContain('It has 1 case: there is no case 9.');

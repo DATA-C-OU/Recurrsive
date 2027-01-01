@@ -61,7 +61,7 @@
     ],
     [
      "--explain",
-     "Have the language model you configured read the open opportunities: an explanation of each, a debate on its verdicts, a brief of the analysis (RECURRSIVE_LLM_API_KEY; it costs tokens)"
+     "Have the language model you configured read the open opportunities: an explanation of each, a debate on its verdicts, a brief of the analysis (chosen with `recurrsive model`; it costs tokens)"
     ],
     [
      "--verbose",
@@ -215,7 +215,7 @@
    "usage": "fix [options] <id>",
    "group": "Decide and fix",
    "scope": "local",
-   "description": "Have the language model you configured write a fix of an opportunity, and the rules prove it on a copy of the commit (RECURRSIVE_LLM_API_KEY; it costs tokens)",
+   "description": "Have the language model you configured write a fix of an opportunity, and the rules prove it on a copy of the commit (chosen with `recurrsive model`; it costs tokens)",
    "options": [
     [
      "--case <n>",
@@ -461,6 +461,36 @@
      "Reset configuration to defaults"
     ]
    ]
+  },
+  {
+   "name": "model",
+   "usage": "model [options] [who]",
+   "group": "Reports and settings",
+   "scope": "local",
+   "description": "Choose the language model that explains findings, writes fixes and answers questions on this computer: yours, with your key, or one that runs here",
+   "options": [
+    [
+     "--model <id>",
+     "Which of its models (default: asked, or its usual one)"
+    ],
+    [
+     "--base-url <address>",
+     "Its address, for one that is none of these"
+    ],
+    [
+     "--key-stdin",
+     "Read the key from stdin (for scripts)"
+    ],
+    [
+     "--forget",
+     "Forget the one that was chosen, and its key"
+    ],
+    [
+     "--json",
+     "Print the one in use as JSON, without its key"
+    ]
+   ],
+   "subcommands": []
   },
   {
    "name": "mcp",

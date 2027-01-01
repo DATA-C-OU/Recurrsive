@@ -508,10 +508,16 @@ What holds state, and what a restore needs:
   `node scripts/packages.mjs bundle apps/server/install/archive`.
 - Internal git hosts or webhook targets must be allowed explicitly
   (`OUTBOUND_ALLOWED_HOSTS`). Private addresses are refused by default.
-- Optional: `RECURRSIVE_LLM_API_KEY` for a model (Claude by default,
-  `RECURRSIVE_LLM_PROVIDER` and `RECURRSIVE_LLM_MODEL` to change it). It
+- Optional: a language model. An admin chooses it in the dashboard (Settings,
+  "Language model"): the provider's own list of models proves the key, which is
+  then kept encrypted and never shown. An address given there is asked as a
+  webhook's is: a public one over HTTPS, or a host you allow
+  (`OUTBOUND_ALLOWED_HOSTS`, with `OUTBOUND_ALLOW_HTTP` for one without TLS).
+  Or set it here, and it comes first and is changed here alone:
+  `RECURRSIVE_LLM_API_KEY` (Claude by default, `RECURRSIVE_LLM_PROVIDER` and
+  `RECURRSIVE_LLM_MODEL` to change it). The model
   answers what people ask in the dashboard and writes the fixes they ask for,
-  as soon as there is a key, and writes the explanations and the brief of an analysis once an admin turns
+  as soon as there is one, and writes the explanations and the brief of an analysis once an admin turns
   them on. Settings turns the assistant off for everybody, and a project's
   own settings keep that project from every model, or leave its analyses
   unexplained. The model spends at most `RECURRSIVE_LLM_DAILY_TOKENS` tokens

@@ -17,60 +17,10 @@ import { createInterface } from 'node:readline';
 import type { Command } from 'commander';
 import { apiGet, ApiError, keepLogin, resolveAuth, resolveServerUrl, savedLogin, sourceSaid, userConfigPath, type Login } from '../config.js';
 import { reportApiError } from '../api-errors.js';
+import { prompt, readStdin } from '../prompt.js';
 import { openInBrowser, SignInError, signInThroughBrowser, signInWithPassword, signOut } from '../sign-in.js';
 import { header, success, error, info, warning, bold, cyan, dim } from '../output/terminal.js';
 import { PRODUCT } from '#core';
-
-// ---------------------------------------------------------------------------
-// Input helpers
-// ---------------------------------------------------------------------------
-
-/** Prompt for a line of input; hides typed characters when `hidden` and stdin is a TTY. */
-function prompt(question: string, hidden = false): Promise<string> {
-  return new Promise((resolve) => {
-    if (hidden && process.stdin.isTTY) {
-      process.stdout.write(question);
-      let input = '';
-      process.stdin.setRawMode(true);
-      process.stdin.resume();
-      process.stdin.setEncoding('utf-8');
-      const onData = (ch: string): void => {
-        if (ch === '\n' || ch === '\r' || ch === '\u0004') {
-          process.stdin.setRawMode(false);
-          process.stdin.pause();
-          process.stdin.removeListener('data', onData);
-          process.stdout.write('\n');
-          resolve(input);
-        } else if (ch === '\u007F' || ch === '\b') {
-          if (input.length > 0) {
-            input = input.slice(0, -1);
-            process.stdout.write('\b \b');
-          }
-        } else if (ch === '\u0003') {
-          process.stdin.setRawMode(false);
-          process.exit(130);
-        } else {
-          input += ch;
-          process.stdout.write('*');
-        }
-      };
-      process.stdin.on('data', onData);
-      return;
-    }
-    const rl = createInterface({ input: process.stdin, output: process.stdout });
-    rl.question(question, (answer) => {
-      rl.close();
-      resolve(answer);
-    });
-  });
-}
-
-/** Read all of stdin (for `--password-stdin`), without the trailing newline. */
-async function readStdin(): Promise<string> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
-  return Buffer.concat(chunks).toString('utf-8').replace(/\r?\n$/, '');
-}
 
 // ---------------------------------------------------------------------------
 // Response shapes (data inside the { data } envelope)

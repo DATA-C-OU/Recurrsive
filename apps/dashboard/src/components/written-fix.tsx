@@ -14,6 +14,7 @@
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Download, GitPullRequestArrow, Loader2, WandSparkles } from 'lucide-react';
+import { ChooseAModel } from '@/components/model';
 import { buttonClass } from '@/components/button-class';
 import { Callout, Tag } from '@/components/callout';
 import { ChangedFile, filesOfDiff } from '@/components/changed-file';
@@ -186,6 +187,12 @@ const PRESSED = { write: askForFix, open: openPullRequest } as const;
 const canBeOpened = (asked: FixAsked | undefined, here: OpportunityFixes['pull_requests']): boolean =>
   here !== null && here.refused === null && asked?.fix?.proven === true && asked.fix.applies && asked.pull_request === null;
 
+/** Where none can be asked for: why of this case; or, once on a page, the model that is missing where that is all. */
+function NoFix({ why, first }: { why: string | null; first: boolean }) {
+  if (why) return <p className="text-xs text-muted" data-testid="no-fix">{why}</p>;
+  return first ? <ChooseAModel does="It writes this fix, and the rules check it on a copy." /> : null;
+}
+
 /** The fix of one case: what came of it, or the button that asks for one. Nothing where none can be asked for and none was. */
 export function WrittenFix({ opportunity, finding, fixes, onAsked, first = false }: {
   opportunity: string;
@@ -234,7 +241,7 @@ export function WrittenFix({ opportunity, finding, fixes, onAsked, first = false
   const failure = error && <p role="alert" className="text-sm text-danger">{error}</p>;
 
   if (!asked) {
-    if (!may) return fixes.refused === null && not ? <p className="text-xs text-muted" data-testid="no-fix">{not}</p> : null;
+    if (!may) return <NoFix why={fixes.refused === null ? not : null} first={first} />;
     return (
       <div className="space-y-1.5" data-testid="write-fix">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">

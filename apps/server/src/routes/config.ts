@@ -21,7 +21,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { ANALYZER_DEFINITIONS } from '#analyzers';
-import { PRODUCT, VERSION } from '#core';
+import { VERSION } from '#core';
 import { store } from '../store.js';
 import { sessionMaxAgeMs } from '../middleware/sessions.js';
 import { effectiveRateLimit } from '../middleware/rate-limit.js';
@@ -29,6 +29,7 @@ import { getRuleConfig } from './rules.js';
 import { setupTokenRequired } from './setup.js';
 import { forgetKeptCode } from '../kept-code.js';
 import { getAnalysisSettings, saveAnalysisSettings, type AnalysisSettings } from '../analysis-settings.js';
+import { modelInUse } from '../model.js';
 import { LOOK_EVERY_MINUTES } from '../staying-current.js';
 
 const ANALYZER_IDS = ANALYZER_DEFINITIONS.map((a) => a.id);
@@ -40,6 +41,7 @@ export async function registerConfigRoutes(app: FastifyInstance): Promise<void> 
     const enabled = new Set(settings.enabled_analyzers ?? ANALYZER_IDS);
     const ssoProviders = (await store.list<{ enabled?: boolean }>('sso_configs', { limit: 1000 })).data.filter((c) => c.enabled !== false).length;
     const rate = effectiveRateLimit();
+    const used = await modelInUse();
 
     return reply.send({
       data: {
@@ -54,8 +56,8 @@ export async function registerConfigRoutes(app: FastifyInstance): Promise<void> 
           rules_disabled: a.rules.filter((r) => disabledRules.has(r.id)).length,
         })),
         reasoning: {
-          configured: Boolean(process.env[PRODUCT.setting('LLM_API_KEY')]),
-          provider: process.env[PRODUCT.setting('LLM_PROVIDER')] ?? 'anthropic',
+          configured: used !== null,
+          provider: used?.choice.provider ?? null,
           enabled_by_default: settings.enable_reasoning ?? false,
         },
         assistant: {

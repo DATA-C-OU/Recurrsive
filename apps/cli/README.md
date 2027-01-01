@@ -28,7 +28,7 @@ docker run --rm --user "$(id -u):$(id -g)" --volume "$PWD:/repo" recurrsive gate
 
 Give a command its environment with `--env` (`--env RECURRSIVE_LLM_API_KEY` for
 `--explain`). What a command keeps outside the repository (the facts of files
-that did not change, the session `login` saves) is under `/home/recurrsive` and
+that did not change, the session `login` saves, the language model `model` chose) is under `/home/recurrsive` and
 goes with the container; mount a volume there to keep it.
 
 A project without a `package.json` is named after its directory, which in the

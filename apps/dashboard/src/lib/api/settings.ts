@@ -26,7 +26,7 @@ export interface EffectiveConfig {
   graph: { provider: string };
   store: { backend: string };
   analyzers: AnalyzerConfig[];
-  reasoning: { configured: boolean; provider: string; enabled_by_default: boolean };
+  reasoning: { configured: boolean; provider: string | null; enabled_by_default: boolean };
   /** Whether people may ask in words; answered where a model is configured. */
   assistant: { enabled: boolean };
   /** The advisory database asked about installed packages, and whether every analysis on this server asks it. */

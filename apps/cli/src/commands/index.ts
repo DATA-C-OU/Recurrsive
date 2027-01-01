@@ -29,3 +29,4 @@ export { registerAuditCommand } from './audit.js';
 export { registerProjectsCommand } from './projects.js';
 export { registerLoginCommand } from './login.js';
 export { registerMcpCommand } from './mcp.js';
+export { registerModelCommand } from './model.js';

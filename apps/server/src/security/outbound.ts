@@ -120,3 +120,7 @@ export async function safeFetch(raw: string, init: RequestInit = {}): Promise<Re
   await assertPublicUrl(raw);
   return undiciFetch(raw, { ...init, redirect: 'manual', dispatcher: guardedAgent });
 }
+
+/** {@link safeFetch} for a library that takes a `fetch` of the platform's: one and the same, by the two names their types have. */
+export const guardedFetch: typeof fetch = async (input, init) =>
+  (await safeFetch(input instanceof Request ? input.url : String(input), init as unknown as RequestInit)) as unknown as Awaited<ReturnType<typeof fetch>>;

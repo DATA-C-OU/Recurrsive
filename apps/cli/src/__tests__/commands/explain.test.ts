@@ -86,7 +86,7 @@ describe('analyze --explain', () => {
     for (const k of ENV) delete process.env[k];
     const { output, exitCode } = await runCli(dir, 'analyze', dir, '--explain');
     expect(exitCode).toBe(1);
-    expect(output).toContain(`--explain asks a language model, and none is configured: set ${PRODUCT.setting('LLM_API_KEY')}`);
+    expect(output).toContain(`--explain asks a language model, and none is chosen: ${PRODUCT.command} model`);
     expect(existsSync(join(dir, PRODUCT.folder, 'analysis.json'))).toBe(false);
     expect(calls()).toBe(0);
   });

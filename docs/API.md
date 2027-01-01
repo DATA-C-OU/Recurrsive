@@ -598,7 +598,8 @@ one in the language of its first place as `example`. A lookup that does not comp
 "The analysis is incomplete".
 
 Explanations: with `include_reasoning` (or the analysis setting
-`enable_reasoning`) and `RECURRSIVE_LLM_API_KEY` set, every open opportunity
+`enable_reasoning`) and a language model chosen (`/api/v1/model`, or
+`RECURRSIVE_LLM_API_KEY`, which comes first), every open opportunity
 gets an `explanation` (`summary`, `findings`, `priority`, `effort`, `steps`,
 `caveats`, `model`, `generated_at`, `places`, `input_hash`): `findings` reads each
 location whose code the model was shown (`confirmed`: the code does what the

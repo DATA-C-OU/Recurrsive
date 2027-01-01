@@ -9,31 +9,13 @@
 import type { DebateOutcome, Opportunity, ProjectBrief, ProjectFacts, ReasoningRecord } from '#core';
 import { isClosed } from '#opportunities';
 import type { LLMAdapter } from './llm/adapter.js';
-import type { Converser } from './llm/conversation.js';
-import { createLLMAdapter, defaultLLMModel } from './llm/index.js';
 import { TokenBudgetAdapter } from './llm/budget.js';
 import { excerptedFiles, explainOpportunities, withoutStaleExplanations } from './explain.js';
 import { debateVerdicts, withoutStaleDebates, type DebateResult } from './debate.js';
 import { codeContext, lookupFilesOf } from './context.js';
 import { Checkout, sourceExcerpt } from '#engine';
 import { briefProject, briefStillStands, type BriefSource } from './brief.js';
-import { PRODUCT, readingsOf } from '#core';
-
-/** The model configured in the environment (LLM_*), or null without a key. */
-export function llmFromEnvironment(env: NodeJS.ProcessEnv = process.env): { adapter: LLMAdapter & Converser; model: string } | null {
-  const apiKey = env[PRODUCT.setting('LLM_API_KEY')];
-  if (!apiKey) return null;
-  const provider = env[PRODUCT.setting('LLM_PROVIDER')] ?? 'anthropic';
-  const model = env[PRODUCT.setting('LLM_MODEL')] || defaultLLMModel(provider);
-  const adapter = createLLMAdapter({
-    llm_provider: provider,
-    llm_model: model,
-    llm_api_key: apiKey,
-    ...(env[PRODUCT.setting('LLM_BASE_URL')] ? { llm_base_url: env[PRODUCT.setting('LLM_BASE_URL')] } : {}),
-    temperature: 0.2, // OpenAI-compatible providers only; Claude takes no sampling parameters
-  });
-  return { adapter, model };
-}
+import { readingsOf } from '#core';
 
 export interface ReasoningInput {
   /** The analyzed checkout: excerpts and debate evidence are read from it. */
@@ -111,7 +93,7 @@ export async function reasonOverAnalysis(input: ReasoningInput, options: Reasoni
     budget: options.llm?.adapter instanceof TokenBudgetAdapter ? options.llm.adapter : null,
   };
   // A spending limit already reached: the model is not asked at all
-  const unavailable = !options.llm ? `${PRODUCT.setting('LLM_API_KEY')} is not set` : prep.budget?.spent ? prep.budget.reason : null;
+  const unavailable = !options.llm ? 'no language model is configured' : prep.budget?.spent ? prep.budget.reason : null;
   if (!options.requested || !options.llm || unavailable) return notAsked(input, options, prep, unavailable);
 
   const { adapter, model } = options.llm;
@@ -140,7 +122,7 @@ function notAsked(input: ReasoningInput, options: ReasoningOptions, prep: Prepar
     ...(options.requested && unavailable ? { error: unavailable } : {}),
     ...(dropped > 0 || debatesIn(opportunities) > 0 ? { debate: debateRecordOf(prep, opportunities) } : {}),
   };
-  if (options.requested) options.log?.warn(options.llm ? `The model was not asked: ${unavailable}` : `The model was asked for but ${PRODUCT.setting('LLM_API_KEY')} is not set`);
+  if (options.requested) options.log?.warn(options.llm ? `The model was not asked: ${unavailable}` : 'The model was asked for, and none is configured');
   const previous = input.previousBrief;
   const kept = previous && briefStillStands(previous, { ...input.brief, opportunities }) ? previous : undefined;
   return { opportunities, ...withBrief(kept), record };

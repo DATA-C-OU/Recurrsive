@@ -47,12 +47,12 @@ const debateAll = has('--debate-all');
 
 const { analyzeProject } = await import(join(ROOT, 'packages/engine/dist/index.js'));
 const { buildOpportunities } = await import(join(ROOT, 'packages/opportunities/dist/index.js'));
-const { explainOpportunities, explanationInput, explanationInputHash, debateVerdicts, codeContext, readSourceExcerpt, llmFromEnvironment } = await import(join(ROOT, 'packages/reasoning/dist/index.js'));
+const { explainOpportunities, explanationInput, explanationInputHash, debateVerdicts, codeContext, readSourceExcerpt, modelHere } = await import(join(ROOT, 'packages/reasoning/dist/index.js'));
 
 const corpus = JSON.parse(readFileSync(resolve(flag('--cases') ?? join(ROOT, 'evaluation/reasoning/cases.json')), 'utf8'));
-const llm = dryRun ? null : llmFromEnvironment();
+const llm = dryRun ? null : await modelHere();
 if (!dryRun && !llm) {
-  console.error(`${PRODUCT.setting('LLM_API_KEY')} is not set: the evaluation asks the configured model (see docs/DEPLOYMENT.md). --dry-run lists what it would ask.`);
+  console.error(`No language model is chosen, and the evaluation asks one: ${PRODUCT.command} model, or ${PRODUCT.setting('LLM_API_KEY')}. --dry-run lists what it would ask.`);
   process.exit(2);
 }
 
