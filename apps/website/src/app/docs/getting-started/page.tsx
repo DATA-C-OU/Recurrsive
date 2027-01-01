@@ -33,7 +33,21 @@ export default function GettingStartedPage() {
         </Section>
       </Section>
 
-      <Section title="2. Analyze a repository">
+      <Section id="open" title="2. Open your project">
+        <Code label="In a repository of yours">{`${PRODUCT.command} open`}</Code>
+        <p>
+          The whole dashboard opens in your browser, with this project analyzed: what to do now and its code, the map of its parts, its health and
+          history, and the decisions you make. It runs on your computer for as long as the command does, answers nobody but this computer, and asks for
+          no account, no Docker and no database. Another project joins it with the same command in its folder.
+        </p>
+        <p>
+          The dashboard, the terminal and an agent on this computer share one record, the project&apos;s own folder: a finding you reject in the
+          terminal leaves the page that is open, and what you decide on the page is what the next command says. Where you are signed in to your
+          team&apos;s server and it has the project, <code>open</code> goes to the project there; <code>open --here</code> keeps it on your computer.
+        </p>
+      </Section>
+
+      <Section title="3. Or stay in the terminal">
         <Code label="Analyze">{`${PRODUCT.command} analyze /path/to/your/repo`}</Code>
         <p>
           It parses TypeScript, JavaScript, Python and Go (and the script of Vue, Svelte and Astro components), builds the knowledge graph and prints the ranked opportunities. Results are
@@ -45,7 +59,7 @@ export default function GettingStartedPage() {
         </p>
       </Section>
 
-      <Section title="3. Read and decide">
+      <Section title="4. Read and decide">
         <Code label="Review">{`${PRODUCT.command} next                                # what to do now, why, and its code
 ${PRODUCT.command} opportunities                       # ranked list
 ${PRODUCT.command} opportunities <id>                   # the code of each case, confidence, effort, validation plan
@@ -73,7 +87,7 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
         </Section>
       </Section>
 
-      <Section title="4. Check every pull request">
+      <Section title="5. Check every pull request">
         <Code label="On your machine, before a push">{`${PRODUCT.command} change`}</Code>
         <p>
           It says what your change introduces, fixes and suppresses against the branch it leaves, and whether it passes the gate. In a pipeline the same
@@ -82,10 +96,10 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
         </p>
       </Section>
 
-      <Section title="5. Run the server and dashboard (optional)">
+      <Section title="6. Run it for a team (optional)">
         <p>
-          For a team: decisions shared across people, outcomes over time, the rule catalog, scheduled reports, webhooks, SSO and an
-          audit trail.
+          The same server and dashboard, on a machine the whole team reaches: decisions shared across people, projects that stay current by
+          themselves, scheduled reports, webhooks, SSO and an audit trail.
         </p>
         <Code label="Docker Compose">{SELF_HOST}</Code>
         <p>
@@ -150,7 +164,7 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
         </p>
       </Section>
 
-      <Section id="mcp" title="6. Give your coding agent the analysis (MCP)">
+      <Section id="mcp" title="7. Give your coding agent the analysis (MCP)">
         <p>To your server, with the address of your dashboard. The agent opens it, and you say what it may do:</p>
         <Code label="Claude Code">{`claude mcp add --transport http ${PRODUCT.id} https://${PRODUCT.id}.example.com/mcp`}</Code>
         <p>To the directories of your machine, with no server, or with the one you signed in to with <code>{PRODUCT.command} login</code>:</p>

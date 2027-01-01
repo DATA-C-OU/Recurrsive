@@ -2,10 +2,7 @@
  * Tests for OpportunityManager.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { describe, it, expect } from 'vitest';
 import type { Opportunity } from '#core';
 import { OpportunityManager } from '../manager.js';
 
@@ -389,69 +386,6 @@ describe('OpportunityManager', () => {
   // -----------------------------------------------------------------------
   // save / load round-trip
   // -----------------------------------------------------------------------
-
-  describe('save / load round-trip', () => {
-    let tmpDir: string;
-
-    beforeEach(async () => {
-      tmpDir = await mkdtemp(join(tmpdir(), 'opp-manager-test-'));
-    });
-
-    afterEach(async () => {
-      await rm(tmpDir, { recursive: true, force: true });
-    });
-
-    it('saves and loads opportunities preserving data', async () => {
-      const opp = makeOpp();
-      const mgr = new OpportunityManager([opp]);
-
-      const filePath = join(tmpDir, 'opportunities.json');
-      await mgr.save(filePath);
-
-      // Verify file was written
-      const raw = await readFile(filePath, 'utf-8');
-      const parsed = JSON.parse(raw);
-      expect(Array.isArray(parsed)).toBe(true);
-      expect(parsed).toHaveLength(1);
-
-      // Load into a new manager
-      const mgr2 = new OpportunityManager();
-      const result = await mgr2.load(filePath);
-
-      expect(result.imported).toBe(1);
-      expect(result.skipped).toBe(0);
-      expect(mgr2.count).toBe(1);
-      expect(mgr2.get(opp.id)?.title).toBe(opp.title);
-    });
-
-    it('load replaces existing store contents', async () => {
-      const opp1 = makeOpp({ id: crypto.randomUUID(), title: 'First' });
-      const opp2 = makeOpp({ id: crypto.randomUUID(), title: 'Second' });
-
-      const mgr1 = new OpportunityManager([opp1]);
-      const filePath = join(tmpDir, 'data.json');
-      await mgr1.save(filePath);
-
-      const mgr2 = new OpportunityManager([opp2]);
-      expect(mgr2.count).toBe(1);
-
-      await mgr2.load(filePath);
-      expect(mgr2.count).toBe(1);
-      expect(mgr2.get(opp1.id)).toBeDefined();
-      expect(mgr2.get(opp2.id)).toBeUndefined();
-    });
-
-    it('save creates directories if they do not exist', async () => {
-      const opp = makeOpp();
-      const mgr = new OpportunityManager([opp]);
-
-      const filePath = join(tmpDir, 'nested', 'deep', 'data.json');
-      await mgr.save(filePath);
-
-      const raw = await readFile(filePath, 'utf-8');
-      expect(JSON.parse(raw)).toHaveLength(1);
-    });
-  });
 
   // -----------------------------------------------------------------------
   // import

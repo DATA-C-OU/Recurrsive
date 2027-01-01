@@ -24,6 +24,7 @@ import { searchAll } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { navFor, projectNavFor } from '@/lib/navigation';
+import { usePersonal } from '@/lib/personal';
 import { useProjects } from '@/lib/projects-context';
 
 /** A row that can be taken. */
@@ -93,6 +94,7 @@ const plain = (icon: ReactNode, text: string, end?: ReactNode) => (
 
 /** What can be taken before anything is asked of the server: what can be done here, then where to go, the nearest first, then what can be done anywhere. */
 function useKnown(answers: boolean): ReadonlyArray<{ name: string; options: Known[] }> {
+  const personal = usePersonal();
   const router = useRouter();
   const { user } = useAuth();
   const { projects, current } = useProjects();
@@ -118,10 +120,10 @@ function useKnown(answers: boolean): ReadonlyArray<{ name: string; options: Know
         name: current ? 'Other projects' : 'Projects',
         options: others.map((p): Known => ({ key: p.id, label: p.name, words: [p.slug, p.repository], take: go(`/projects/${encodeURIComponent(p.slug)}`), row: plain(<FolderGit2 className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />, p.name) })),
       },
-      ...navFor(user?.role, answers).map(pages),
+      ...navFor(user?.role, { answers, personal }).map(pages),
       ...groups.filter((g) => g.scope === 'anywhere').map(act),
     ];
-  }, [groups, projects, current, user?.role, router, answers]);
+  }, [groups, projects, current, user?.role, router, answers, personal]);
 }
 
 /**

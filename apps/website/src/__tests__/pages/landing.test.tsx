@@ -1,8 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { cleanup, render, within } from '@testing-library/react';
 import { afterEach } from 'vitest';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { ANALYZER_DEFINITIONS } from '#analyzers';
 import api from '@/data/api.json';
 import commands from '@/data/commands.json';
@@ -69,9 +67,8 @@ describe('Landing page', () => {
   it('opens each way in with a line of its own that is there', () => {
     const { container } = render(<HomePage />);
     const lines = [...container.querySelectorAll('.hub-ways code')].map((c) => c.textContent);
-    const [command, place, tool, operation] = lines;
-    expect(commands.commands.map((c) => `${PRODUCT.id} ${c.name}`)).toContain(command);
-    expect(existsSync(join(__dirname, '../../../../dashboard/src/app', place!, 'page.tsx'))).toBe(true);
+    const [command, opens, tool, operation] = lines;
+    expect(commands.commands.map((c) => `${PRODUCT.id} ${c.name}`)).toEqual(expect.arrayContaining([command, opens]));
     expect(mcp.tools.map((t) => t.name)).toContain(tool);
     expect(api.areas.flatMap((a) => a.operations.map((o) => `${o.method} ${o.path}`))).toContain(operation);
   });

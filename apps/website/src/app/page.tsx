@@ -32,7 +32,7 @@ const GLANCE = [
 /** Every way in, by a line of its own; each has the same analysis behind it. */
 const WAYS = [
   { line: `${PRODUCT.command} analyze`, title: 'Command line and CI', says: `Seconds on your machine (${SECONDS[0]} to ${SECONDS.at(-1)} on the projects above). In a pipeline it judges what a pull request does, and says each finding beside its line.` },
-  { line: '/projects', title: 'Dashboard', says: 'What to do now for each project, decisions the whole team shares, by keyboard and several at once, and what became of every fix.' },
+  { line: `${PRODUCT.command} open`, title: 'Dashboard', says: 'What to do now for each project, its map, and what became of every fix. On your own computer one command opens it, with no account; on your server, the whole team decides in it.' },
   { line: 'what_next', title: 'Your coding agent', says: 'Over MCP an assistant reads the same list, records decisions and checks each edit before it is done.' },
   { line: 'GET /api/v1/opportunities', title: 'API', says: 'Everything the dashboard does, described by OpenAPI, with roles, SAML sign-in, API keys and an audit trail.' },
 ];
@@ -202,14 +202,14 @@ export default function HomePage() {
         title="Run it on your code"
         isQuiet
         art="yours"
-        says={<>One line installs it, for you alone and with everything it needs. Your code stays on your machine: <Link href="/docs/your-data" style={{ textDecoration: 'underline' }}>every request it can make, and what turns each on</Link>.</>}
+        says={<>One line installs it, for you alone and with everything it needs; one command opens the whole dashboard on your computer, with no account. Your code stays there: <Link href="/docs/your-data" style={{ textDecoration: 'underline' }}>every request it can make, and what turns each on</Link>.</>}
       >
         <div className="both">
           <Code label="Linux and macOS">{INSTALL}</Code>
           <Code label="Windows, in PowerShell">{INSTALL_ON_WINDOWS}</Code>
         </div>
         <div style={{ marginTop: 'var(--rc-space-5)' }}>
-          <Code label="Then, in a repository of yours">{`${PRODUCT.command} analyze`}</Code>
+          <Code label="Then, in a repository of yours">{`${PRODUCT.command} open`}</Code>
         </div>
         <div className="actions" style={{ marginTop: 'var(--rc-space-6)' }}>
           <Link href="/docs/getting-started" className="btn btn-primary">Get started <ArrowRight size={18} aria-hidden="true" /></Link>

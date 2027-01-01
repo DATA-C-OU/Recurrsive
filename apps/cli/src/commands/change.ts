@@ -24,12 +24,11 @@ import { join, resolve } from 'node:path';
 import type { Command } from 'commander';
 import { CHECK_YOURSELF, namesOf, SeveritySchema, type Severity } from '#core';
 import { changeMarkdown } from '#presentation';
-import { analyzeChange, changeLine, headDescription, leadsNowhereLine, notJudgedLine, sidesKeptIn, toCheckYourself, userFactCacheFile, withFailOn, type ChangeReport, type FindingChange } from '#engine';
+import { analyzeChange, changeLine, type ChangeReport, type FindingChange, headDescription, leadsNowhereLine, notJudgedLine, selectAnalyzers, sidesKeptIn, toCheckYourself, userFactCacheFile, withFailOn } from '#engine';
 import { gateOf, loadConfig } from '../config/loader.js';
 import { outputDirOf } from '../local/analysis-output.js';
 import { baseIn, pipelineHere, placeInRepository } from '../local/pipeline.js';
 import { projectDirProblem } from '../local/project-dir.js';
-import { selectAnalyzers } from './analyze.js';
 import { printCaseBody } from '../output/cases.js';
 import { banner, bold, dim, error, green, header, info, red, warning, withCode, yellow } from '../output/terminal.js';
 

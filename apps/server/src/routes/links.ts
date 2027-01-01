@@ -3,16 +3,18 @@
  *
  * The one way in for people (`middleware/links.ts`): an admin invites an
  * address, or makes a link to a new password for an account; whoever holds
- * the link opens it and chooses.
+ * the link opens it and chooses. The link that signs in with nothing to
+ * choose is made by no route (`let-in` in `bin.ts`), and used by the same one.
  */
 
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { createLogger } from '#core';
 import { authMiddleware, issueSessionToken, type AuthUser } from '../middleware/auth.js';
-import { hasExpired, inviteToJoin, linkAddress, LinkError, linkToNewPassword, listInvitations, openLink, useLink, withdrawInvitation, type JoinLink } from '../middleware/links.js';
+import { hasExpired, inviteToJoin, linkAddress, LinkError, linkToNewPassword, listInvitations, openLink, PasswordNeededError, useLink, withdrawInvitation, type JoinLink, type Link } from '../middleware/links.js';
 import { clearFailures } from '../middleware/login-throttle.js';
 import { requireRole, type Role } from '../middleware/rbac.js';
 import { AccountConflictError, findUserById, listUsers } from '../middleware/users.js';
+import type { Session } from '../middleware/sessions.js';
 import * as S from '../schemas.js';
 
 const logger = createLogger({ context: { component: 'server:routes:links' } });
@@ -35,8 +37,16 @@ function refused(reply: FastifyReply, err: unknown) {
       ? reply.status(410).send({ error: 'Gone', message: err.message, code: 'LINK_EXPIRED' as const })
       : reply.status(404).send({ error: 'Not Found', message: err.message, code: 'LINK_UNKNOWN' as const });
   }
+  if (err instanceof PasswordNeededError) return reply.status(400).send({ error: 'Bad Request', message: err.message });
   throw err;
 }
+
+/** How a session began, by the link that began it, and what the log says of it. */
+const BY: Readonly<Record<Link['kind'], { method: Session['method']; says: string }>> = {
+  join: { method: 'invite', says: 'joined by an invitation' },
+  password: { method: 'link', says: 'has a new password, by a link' },
+  'sign-in': { method: 'terminal', says: 'opened the dashboard from a terminal' },
+};
 
 const token = { type: 'string', minLength: 1, maxLength: 256, description: 'What follows the # in the link' } as const;
 const madeOf = (request: unknown): string => (request as { user: AuthUser }).user.id;
@@ -96,13 +106,13 @@ export async function registerLinkRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  /** Use a link: the account it makes, or the one it gives a new password, is signed in. */
-  app.post<{ Body: { token: string; password: string; username?: string; displayName?: string } }>('/api/v1/links/use', {
+  /** Use a link: the account it makes, the one it gives a new password, or the one it is to, is signed in. */
+  app.post<{ Body: { token: string; password?: string; username?: string; displayName?: string } }>('/api/v1/links/use', {
     schema: {
       body: {
-        type: 'object', required: ['token', 'password'], additionalProperties: false,
+        type: 'object', required: ['token'], additionalProperties: false,
         properties: {
-          token, password: S.newPassword,
+          token, password: { ...S.newPassword, description: 'Needed by an invitation and by a link to a new password' },
           username: { ...S.username, description: 'Needed by an invitation, which makes an account; not read otherwise' },
           displayName: { ...S.displayName, description: 'With an invitation: the name shown, the username when not given' },
         },
@@ -114,10 +124,10 @@ export async function registerLinkRoutes(app: FastifyInstance): Promise<void> {
       if ((await openLink(held)).link.kind === 'join' && username === undefined) {
         return await reply.status(400).send({ error: 'Bad Request', message: 'An invitation makes an account: choose its "username" too.' });
       }
-      const { user, joined } = await useLink(held, { password, username, displayName });
+      const { user, by } = await useLink(held, { password, username, displayName });
       clearFailures(user.id); // the password that was guessed at, or forgotten, is no longer there
-      const { token: session } = await issueSessionToken({ id: user.id, role: user.role, username: user.username }, request, joined ? 'invite' : 'link');
-      logger.info(`Account '${user.id}' ${joined ? 'joined by an invitation' : 'has a new password, by a link'}`);
+      const { token: session } = await issueSessionToken({ id: user.id, role: user.role, username: user.username }, request, BY[by].method);
+      logger.info(`Account '${user.id}' ${BY[by].says}`);
       return await reply.status(201).send({ data: { token: session, user } });
     } catch (err) {
       return refused(reply, err);

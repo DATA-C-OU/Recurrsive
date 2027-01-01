@@ -53,9 +53,11 @@ tests):
 
 ## From a server
 
-`node scripts/packages.mjs bundle <folder>` writes the command line whole, as
-one archive: itself and every package it needs at the lockfile's versions, of
-each only what Node.js runs and its license, and the builds of its native
+`node scripts/packages.mjs bundle <folder>` writes all of it for one computer, as
+one archive: the command line, the server and the dashboard that its `open`
+starts there (`apps/installed` is the two as dependencies; the dashboard is
+its standalone build) and every package they need at the lockfile's versions, of
+each only what Node.js runs and its license, and the builds of the native
 modules for Linux, macOS and Windows, x64 and ARM. The server's image makes it
 (docker/Dockerfile) and the server gives it to the installers of
 `apps/server/install`, which a person runs with one line. It says the commit it

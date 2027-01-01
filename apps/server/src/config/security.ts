@@ -6,6 +6,9 @@
  * here has a "proceed anyway" override. There are no built-in accounts.
  */
 
+import { PRODUCT } from '#core';
+import { isPersonal, PERSONAL } from './personal.js';
+
 /** Values that have shipped in this repository's examples or code. */
 const KNOWN_DEFAULTS = new Set([
   'change-me-in-production',
@@ -62,10 +65,17 @@ export function isProduction(env: NodeJS.ProcessEnv = process.env): boolean {
   return env['NODE_ENV'] === 'production';
 }
 
-/** Every configuration problem that must block a production start. */
+/** Why a server that is one person's (personal.ts) must not start, or null: it analyzes any folder they can read, so nobody but their own computer may reach it. */
+function personalProblem(env: NodeJS.ProcessEnv): string | null {
+  if (!isPersonal(env) || /^(?:127(?:\.\d+){3}|localhost|::1)$/.test(env['HOST'] ?? '')) return null;
+  return `${PERSONAL} is for one person on their own computer: HOST must be 127.0.0.1 (a server others reach allows folders one by one, with ${PRODUCT.setting('ALLOWED_PATHS')})`;
+}
+
+/** Every configuration problem that must block a start: one of a personal server anywhere, the others in production. */
 export function securityConfigProblems(env: NodeJS.ProcessEnv = process.env): string[] {
-  if (!isProduction(env)) return [];
-  const problems: string[] = [];
+  const own = personalProblem(env);
+  const problems: string[] = own ? [own] : [];
+  if (!isProduction(env)) return problems;
 
   const jwt = weakSecretReason(env['JWT_SECRET']);
   if (jwt) problems.push(`JWT_SECRET ${jwt}`);

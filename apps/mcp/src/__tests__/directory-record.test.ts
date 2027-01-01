@@ -9,12 +9,12 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import type { GateVerdict } from '#core';
-import { analyzeProject, evaluateGate, type ProjectInbox } from '#engine';
+import { analyzeProject, evaluateGate, keepRun, type ProjectInbox } from '#engine';
 import { OpportunityManager, ruleOf } from '#opportunities';
 import { createServer } from '../server.js';
 import { state } from '../state.js';
@@ -89,9 +89,7 @@ describe('with the record `analyze` keeps in the directory', () => {
     const kept = new OpportunityManager(run.opportunities);
     const rejected = run.opportunities.find((o) => evaluateGate({ opportunities: [o], coverage: run.coverage, inForce: run.gate }).failing.length > 0)!;
     kept.updateStatus(rejected.id, 'rejected', 'accepted for this project');
-    await mkdir(join(dir, PRODUCT.folder), { recursive: true });
-    await kept.save(join(dir, PRODUCT.folder, 'opportunities.json'));
-    await writeFile(join(dir, PRODUCT.folder, 'analysis.json'), JSON.stringify({ engine_version: run.engineVersion, suppressions: { applied: [] } }));
+    await keepRun(join(dir, PRODUCT.folder), { id: 'the-run', run, opportunities: kept.list(), outcomes: [], graph: { entities: run.entities.length, relationships: run.relationships.length } });
 
     const text = await callTool('analyze_here', { path: dir });
     expect(text).toContain(`**Since the analysis recorded in the project's directory (\`${PRODUCT.command} analyze\`):** no change`);

@@ -12,18 +12,10 @@
  */
 
 import { PRODUCT, plural } from '#core';
+import { readAnalysisSummary, readFindings, readRunHistory, type RunRecord, runRecordOf } from '#engine';
 import type { Command } from 'commander';
 import { loadConfig } from '../config/loader.js';
-import {
-  outputDirOf,
-  readRunHistory,
-  readAnalysisSummary,
-  readFindings,
-  loadOpportunityManager,
-  buildRunRecord,
-  SEVERITY_ORDER,
-  type RunRecord,
-} from '../local/analysis-output.js';
+import { outputDirOf, SEVERITY_ORDER } from '../local/analysis-output.js';
 import { header, info, error, bold, cyan, dim, green, red, table } from '../output/terminal.js';
 import { wholeNumber } from '../options.js';
 
@@ -50,9 +42,8 @@ export function registerTimelineCommand(program: Command): void {
       if (runs.length === 0) {
         const summary = await readAnalysisSummary(outputDir);
         const findings = await readFindings(outputDir);
-        const manager = await loadOpportunityManager(outputDir);
         if (summary && findings) {
-          runs = [buildRunRecord(summary, findings, manager?.list() ?? [])];
+          runs = [runRecordOf(summary, findings)];
           fromHistory = false;
         }
       }

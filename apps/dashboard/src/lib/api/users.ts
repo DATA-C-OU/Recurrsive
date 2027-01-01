@@ -98,9 +98,9 @@ export function createPasswordLink(id: string): Promise<MadeLink> {
   return apiFetch(`/api/v1/users/${seg(id)}/password-link`, { method: 'POST' });
 }
 
-/** What a link is for: to join, or for an account to have a new password. */
+/** What a link is for: to join, for an account to have a new password, or to sign in on a person's own computer. */
 export interface OpenedLink {
-  kind: 'join' | 'password';
+  kind: 'join' | 'password' | 'sign-in';
   email: string;
   role: Role;
   /** The account's; null when the link makes one. */
@@ -114,7 +114,7 @@ export function openLink(token: string): Promise<OpenedLink> {
 }
 
 /** `POST /api/v1/links/use`, through `/api/auth/link`, which keeps the session in a cookie. */
-export function acceptLink(chosen: { token: string; password: string; username?: string; displayName?: string }): Promise<{ user: User }> {
+export function acceptLink(chosen: { token: string; password?: string; username?: string; displayName?: string }): Promise<{ user: User }> {
   return apiFetch('/api/auth/link', { method: 'POST', body: chosen });
 }
 

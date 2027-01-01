@@ -1,15 +1,13 @@
 /**
  * @module opportunities/manager
  *
- * Opportunity lifecycle manager: create, update, filter and persist
- * opportunities. A report of them is `generateReport` in `presentation`.
+ * Opportunity lifecycle manager: create, update and filter opportunities. They
+ * are kept with a project's results (`engine`'s project-folder). A report of them is `generateReport` in `presentation`.
  *
  * @packageDocumentation
  */
 
 import { generateId } from '#core';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { dirname } from 'node:path';
 import type {
   Opportunity,
   OpportunityCategory,
@@ -297,39 +295,6 @@ export class OpportunityManager {
     }
 
     return { imported, skipped, errors };
-  }
-
-  /**
-   * Save all opportunities to a JSON file on disk.
-   *
-   * @param path - Absolute or relative file path
-   * @throws {Error} If the write fails
-   */
-  async save(path: string): Promise<void> {
-    const all = Array.from(this.store.values());
-    const json = JSON.stringify(all, null, 2);
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, json, 'utf-8');
-  }
-
-  /**
-   * Load opportunities from a JSON file on disk, replacing the current
-   * store contents.
-   *
-   * @param path - Absolute or relative file path
-   * @returns Import results (imported / skipped / errors)
-   * @throws {Error} If the file cannot be read or parsed
-   */
-  async load(path: string): Promise<{ imported: number; skipped: number; errors: string[] }> {
-    const raw = await readFile(path, 'utf-8');
-    const parsed: unknown = JSON.parse(raw);
-
-    if (!Array.isArray(parsed)) {
-      throw new Error(`Expected JSON array in ${path}, got ${typeof parsed}`);
-    }
-
-    this.store.clear();
-    return this.import(parsed);
   }
 
   /**

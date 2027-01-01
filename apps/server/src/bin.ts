@@ -8,7 +8,9 @@
  * Starts the Fastify server on the configured port (default: 3000).
  * The port can be overridden via the `PORT` environment variable.
  * `password-link <username or email>` prints a link to a new password
- * instead, and starts nothing.
+ * instead, and starts nothing. So does `let-in`, where the server is one
+ * person's on their own computer: what signs their browser in, a line each
+ * (`let-in 2` prints two).
  *
  * @packageDocumentation
  */
@@ -26,6 +28,19 @@ async function printPasswordLink(who: string | undefined): Promise<void> {
   (made ? process.stdout : process.stderr).write(`${says}\n`);
   process.exitCode = made ? 0 : 1;
 }
+
+/** Print what lets the person of this computer in, a line for each who enters, and nothing of a log around it. */
+async function printWayIn(howMany: string | undefined): Promise<void> {
+  process.env['LOG_LEVEL'] = 'error';
+  const { letIn } = await import('./let-in.js');
+  const { tokens, refused } = await letIn(Number(howMany ?? 1));
+  if (refused) process.stderr.write(`${refused}\n`);
+  for (const token of tokens) process.stdout.write(`${token}\n`);
+  process.exitCode = refused ? 1 : 0;
+}
+
+/** What is run instead of the server, by the word it is asked with. */
+const INSTEAD: Readonly<Record<string, (argument: string | undefined) => Promise<void>>> = { 'password-link': printPasswordLink, 'let-in': printWayIn };
 
 async function serve(): Promise<void> {
   const { createServer } = await import('./index.js');
@@ -93,7 +108,8 @@ async function serve(): Promise<void> {
   }
 }
 
-(process.argv[2] === 'password-link' ? printPasswordLink(process.argv[3]) : serve()).catch((err: unknown) => {
+const [asked = '', argument] = process.argv.slice(2);
+(Object.hasOwn(INSTEAD, asked) ? INSTEAD[asked]!(argument) : serve()).catch((err: unknown) => {
   const message = err instanceof Error ? err.message : String(err);
   process.stderr.write(`[${PRODUCT.id}-server] Fatal error: ${message}\n`);
   process.exit(1);

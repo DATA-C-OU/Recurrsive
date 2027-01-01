@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PRODUCT, codeAt, placesWithCode, whyNoCode, type CodeExcerpt } from '#core';
 import { casesOf } from '#opportunities';
-import { analyzeProject, readStoredCode, writeStoredCode, type AnalysisRun } from '../index.js';
+import { analyzeProject, keepRun, readStoredCode, type AnalysisRun } from '../index.js';
 
 let root = '';
 let run: AnalysisRun;
@@ -82,8 +82,7 @@ describe('the code an analysis keeps', () => {
     const again = await analyzeProject(root, { gitHistory: false });
     expect(again.code).toEqual(run.code);
     const out = join(root, PRODUCT.folder);
-    await mkdir(out, { recursive: true });
-    await writeStoredCode(out, run.code);
+    await keepRun(out, { id: 'a-run', run, opportunities: run.opportunities, outcomes: [], graph: { entities: 0, relationships: 0 } });
     expect(await readStoredCode(out)).toEqual(run.code);
     await writeFile(join(out, 'code.json'), '{"files": 3}');
     expect(await readStoredCode(out)).toBeNull();

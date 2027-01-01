@@ -54,6 +54,8 @@ describe('how long a test may take', () => {
 describe('what the lint lets pass', () => {
   const linted = ['apps', 'packages'].flatMap((top) => readdirSync(join(ROOT, top)).map((dir) => join(top, dir)))
     .filter((dir) => existsSync(join(ROOT, dir, 'package.json')))
+    // One that is its manifest alone (what is installed together) has nothing to lint
+    .filter((dir) => readdirSync(join(ROOT, dir)).some((name) => name !== 'package.json' && name !== 'node_modules' && !name.startsWith('.')))
     .map((dir) => [dir, String((JSON.parse(readFileSync(join(ROOT, dir, 'package.json'), 'utf8')) as { scripts?: Record<string, string> }).scripts?.['lint'] ?? '')] as const);
 
   it('is nothing: every package lints, and none lets a warning through', () => {

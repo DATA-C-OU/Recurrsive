@@ -12,14 +12,23 @@ import { useLiveApi } from "@/hooks/useApi";
 import { useAssistant } from "@/hooks/useAssistant";
 import { useKept } from "@/hooks/useKept";
 import { getOpportunities } from "@/lib/api";
-import { isActive, navFor, projectNavFor } from "@/lib/navigation";
+import { isActive, navFor, projectNavFor, type NavSection } from "@/lib/navigation";
 import { standsAlone } from "@/lib/public-pages";
 import { plural } from "@/lib/format";
+import { usePersonal } from "@/lib/personal";
 import { PRODUCT } from '@/lib/product';
 
 /** One row of the sidebar: as high as a finger on a phone, as a line of a dense tool beside a mouse. */
 const ITEM = "flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 text-sm text-muted transition-colors hover:bg-fill hover:text-ink lg:min-h-8";
 
+
+/** The pages beside what a person looks at: the project's, while they are in one, else the workspace's. */
+function useSections(projectRef: string | null, name: string | undefined): NavSection[] {
+  const { user } = useAuth();
+  const assistant = useAssistant();
+  const personal = usePersonal();
+  return projectRef ? projectNavFor(projectRef, name) : navFor(user?.role, { answers: assistant?.answers ?? false, personal });
+}
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
@@ -30,13 +39,13 @@ export default function Sidebar() {
   const collapsed = width === "narrow";
   const [mobileOpen, setMobileOpen] = useState(false);
   const alone = standsAlone(pathname);
-  const assistant = useAssistant();
 
   // Inside a project: its pages (while it loads too), and once it is known to have been analyzed the count of
   // its open opportunities (closed ones need no work): before its first analysis there is none to count, and
   // "0" would read as nothing to do. An address naming no project shows the workspace.
   const { currentRef, current } = useProjects();
   const projectRef = current === null ? null : (current?.slug ?? currentRef);
+  const sections = useSections(projectRef, current?.name);
   const countRef = current?.lastAnalysis ? current.slug : null;
   const opportunityTotal = useLiveApi(
     () => getOpportunities({ status: 'open', limit: 1, project: countRef ?? '' }),
@@ -56,7 +65,6 @@ export default function Sidebar() {
 
   if (alone || !user) return null;
 
-  const sections = projectRef ? projectNavFor(projectRef, current?.name) : navFor(user.role, assistant?.answers);
   const total = countRef ? opportunityTotal.data?.total : undefined;
   const opportunitiesHref = projectRef ? `/projects/${encodeURIComponent(projectRef)}/opportunities` : null;
 

@@ -19,6 +19,7 @@ archive='@archive@'
 sha256='@sha256@'
 release='@release@'
 needs='@needs@'
+program='@bin@'
 node_release='@node@'
 
 home="${XDG_DATA_HOME:-$HOME/.local/share}/$command"
@@ -155,7 +156,7 @@ node='$node'
 if [ ! -x "\$node" ]; then
   node="\$(command -v node)" || { echo "The Node.js $command was installed with is gone. Install it again:  curl -fsSL $address/install.sh | sh" >&2; exit 127; }
 fi
-exec "\$node" '$this/dist/bin.js' "\$@"
+exec "\$node" '$this/$program' "\$@"
 LAUNCHER
   chmod 755 "$work/$command"
   mv -f "$work/$command" "$bin/$command"
@@ -169,7 +170,8 @@ LAUNCHER
   found="$(command -v "$command" || true)"
   if [ -n "$found" ] && [ "$found" != "$bin/$command" ]; then say "Note: $found comes before it on your PATH."; fi
   say ""
-  say "Next, in a repository of yours:  $command analyze"
+  say "Next, in a repository of yours:  $command open"
+  say "Or without a browser:            $command analyze"
 }
 
 # Nothing runs before the whole of it has arrived

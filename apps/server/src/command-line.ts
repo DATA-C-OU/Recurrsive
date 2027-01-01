@@ -14,8 +14,8 @@ import { PRODUCT } from '#core';
 /** Where the installers are, and the archive in a folder beside them: in the image, and in a checkout once it was made there. */
 export const INSTALL_DIR = fileURLToPath(new URL('../install/', import.meta.url));
 
-/** The note beside an archive: what it holds, how large it is, and the oldest Node.js it runs on. */
-export interface Archive { file: string; bytes: number; sha256: string; version: string; commit: string | null; needs: string }
+/** The note beside an archive: what it holds, how large it is, the oldest Node.js it runs on, and the command's program in it. */
+export interface Archive { file: string; bytes: number; sha256: string; version: string; commit: string | null; needs: string; bin: string }
 
 /** The archive this server gives; null where none was made, as for a server started from its source. */
 export function archiveIn(dir: string): Archive | null {
@@ -51,7 +51,7 @@ export function installer(which: Installer, address: string, archive: Archive | 
   if (!PLAIN_ADDRESS.test(address)) return NOTHING_TO_GIVE[which]('This server was asked at an address it cannot put in a program.');
   const told: Readonly<Record<string, string>> = {
     name: PRODUCT.name, command: PRODUCT.command, folder: PRODUCT.folder, address,
-    archive: archive.file, sha256: archive.sha256, needs: archive.needs,
+    archive: archive.file, sha256: archive.sha256, needs: archive.needs, bin: archive.bin,
     release: archive.commit ? `${archive.version} (${archive.commit.slice(0, 7)})` : archive.version,
     // The Node.js it was built and runs with here
     node: process.versions.node,

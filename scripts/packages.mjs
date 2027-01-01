@@ -7,7 +7,7 @@
  *   node scripts/packages.mjs check                 the rule, on the manifests, the tarballs and an installed copy
  *   node scripts/packages.mjs version <x.y.z>       the one version, written everywhere it is stated
  *   node scripts/packages.mjs publish [--dry-run]   each tarball the registry does not have yet, dependencies first
- *   node scripts/packages.mjs bundle <folder>       the command line whole, in one archive a server hands out (below)
+ *   node scripts/packages.mjs bundle <folder>       all of it for one computer, in one archive a server hands out (below)
  *
  * A package of the workspace is published unless its manifest says `private`.
  * Nothing else decides it: there is no list to keep beside the manifests.
@@ -29,9 +29,10 @@
  *      No package's install script is run, which npm, pnpm and bun do for none
  *      they were not told to: what needs one to work does not install.
  *
- * `bundle` is for a person who has no registry to ask: the command line with
- * every package it needs, at the lockfile's versions, in one archive for every
- * system its native modules are built for. A server keeps it beside its
+ * `bundle` is for a person who has no registry to ask: the command line, and
+ * the server and the dashboard it opens on their computer, with every package
+ * they need at the lockfile's versions, in one archive for every system the
+ * native modules are built for (apps/installed). A server keeps it beside its
  * installers (apps/server/install) and gives it to whoever runs one.
  *
  * `publish` skips a version the registry already has, so a run that stopped
@@ -40,13 +41,15 @@
  * from its own configuration (docs/RELEASING.md).
  */
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { ROOT, CLI, answersAsBuilt, binOf, must, readJson, run, withNode, workspace } from './lib/answers.mjs';
 import { PRODUCT } from './lib/product.mjs';
 
+/** The package that has no code of its own: what a person's computer gets, as its dependencies. */
+const INSTALLED = `${PRODUCT.scope}/installed`;
 const VERSION_SOURCE = 'packages/core/src/constants/index.ts';
 const VERSION_LINE = /export const VERSION = '([^']+)';/;
 const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
@@ -241,6 +244,9 @@ async function publish(dryRun) {
 
 /** What Node runs, and the notices that go with it: types, maps, sources and documents of the packages stay behind. */
 const RUNS = /\.(?:[cm]?js|json|node|wasm)$|^(?:licen[cs]e|notice|copying|thirdpartynotice)/i;
+/** Of the product's own packages, which ship what they read beside what runs (the server's installers): all but types and maps. */
+const OWN = new RegExp(`[\\\\/]node_modules[\\\\/]${PRODUCT.scope}[\\\\/]`);
+const isNeeded = (dir, name) => (OWN.test(`${dir}/`) ? !/\.(?:map|d\.ts|md)$/.test(name) : RUNS.test(name));
 
 /** Leaves of a folder what Node runs, and says where the packages in it that have a native module are. */
 function onlyWhatRuns(dir, natives = []) {
@@ -250,7 +256,7 @@ function onlyWhatRuns(dir, natives = []) {
       builtHere(dir);
       natives.push(dir);
     } else if (entry.isDirectory() && !(entry.name === 'build' && existsSync(join(dir, 'prebuilds')))) onlyWhatRuns(path, natives);
-    else if (!entry.isFile() || !RUNS.test(entry.name)) rmSync(path, { recursive: true, force: true });
+    else if (!entry.isFile() || !isNeeded(dir, entry.name)) rmSync(path, { recursive: true, force: true });
   }
   if (readdirSync(dir).length === 0) rmSync(dir, { recursive: true });
   return natives;
@@ -316,7 +322,41 @@ function commitHere() {
   return /^[0-9a-f]{40}$/.test(said.trim()) ? said.trim() : null;
 }
 
-/** The command line whole, in one archive named by what it holds, and a note beside it for the server that gives it. */
+/**
+ * The dashboard as its build leaves it to stand alone, where the command line looks for it: beside its own package, as in
+ * a checkout. The packages it runs on are laid out flat: pnpm's links cannot be unpacked on Windows by whoever is not its
+ * administrator. What scales pictures for a hosted site stays behind: it is a program for one system, and the dashboard's
+ * pictures are drawn to their size.
+ */
+function addPages(whole) {
+  const alone = join(ROOT, 'apps', 'dashboard', '.next', 'standalone');
+  if (!existsSync(join(alone, 'apps', 'dashboard', '.next', 'static'))) throw new Error('The dashboard is not built: pnpm build');
+  const into = join(whole, 'node_modules', PRODUCT.scope, 'dashboard', '.next', 'standalone');
+  const notHere = (from) => !/[\\/]node_modules$|\.map$/.test(from);
+  cpSync(join(alone, 'apps', 'dashboard'), join(into, 'apps', 'dashboard'), { recursive: true, filter: notHere });
+  const at = new Map();
+  const store = join(alone, 'node_modules', '.pnpm');
+  const packagesIn = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    // Another package's copy is linked to, and its own is a folder
+    if (!entry.isDirectory()) return [];
+    return entry.name.startsWith('@') ? packagesIn(path) : [path];
+  });
+  for (const held of readdirSync(store).filter((name) => name !== 'node_modules')) {
+    for (const dir of packagesIn(join(store, held, 'node_modules'))) {
+      const name = relative(join(store, held, 'node_modules'), dir).replaceAll('\\', '/');
+      if (name === 'sharp' || name.startsWith('@img/')) continue;
+      if (at.has(name)) throw new Error(`The dashboard runs on two versions of ${name}: ${at.get(name)} and ${held}`);
+      at.set(name, held);
+      cpSync(dir, join(into, 'node_modules', name), { recursive: true, filter: (from) => !from.endsWith('.map') });
+    }
+  }
+}
+
+/** Every link in a folder: an archive of them cannot be unpacked on Windows by whoever is not its administrator. */
+const linksIn = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isSymbolicLink()).map((entry) => join(entry.parentPath, entry.name));
+
+/** All of it, in one archive named by what it holds, and a note beside it for the server that gives it. */
 async function bundle(into) {
   if (!into) {
     console.error('Usage: node scripts/packages.mjs bundle <folder>');
@@ -325,14 +365,21 @@ async function bundle(into) {
   await withWork((work) => {
     const cli = workspace().find((pkg) => pkg.name === CLI);
     const whole = join(work, 'whole');
-    must('pnpm', ['--config.node-linker=hoisted', `--filter=${CLI}`, 'deploy', '--prod', whole], { cwd: ROOT });
+    must('pnpm', ['--config.node-linker=hoisted', `--filter=${INSTALLED}`, 'deploy', '--prod', whole], { cwd: ROOT });
     const withNatives = onlyWhatRuns(whole);
     report(withNatives.flatMap(buildProblems));
     const natives = withNatives.map((dir) => readJson(join(dir, 'package.json')).name);
     const commit = commitHere();
-    const { devDependencies: _, scripts: __, ...manifest } = readJson(join(whole, 'package.json'));
     // What npm calls the commit a package was packed from; the command line says it with its version
-    writeFileSync(join(whole, 'package.json'), `${JSON.stringify({ ...manifest, ...(commit ? { gitHead: commit } : {}) }, null, 2)}\n`);
+    const own = join('node_modules', CLI);
+    const { devDependencies: _, scripts: __, ...manifest } = readJson(join(whole, own, 'package.json'));
+    // Another file in its place: what pnpm puts here of the workspace is the workspace's own, by another name
+    rmSync(join(whole, own, 'package.json'));
+    writeFileSync(join(whole, own, 'package.json'), `${JSON.stringify({ ...manifest, ...(commit ? { gitHead: commit } : {}) }, null, 2)}\n`);
+    // A person's server hands nobody an installer
+    rmSync(join(whole, 'node_modules', PRODUCT.scope, 'server', 'install', 'archive'), { recursive: true, force: true });
+    addPages(whole);
+    report(linksIn(whole).map((link) => `${relative(whole, link)} is a link`));
     writeFileSync(join(whole, 'check.cjs'), checks(natives));
     copyFileSync(join(ROOT, 'LICENSE'), join(whole, 'LICENSE'));
     must('node', [join(whole, 'check.cjs')]);
@@ -346,7 +393,8 @@ async function bundle(into) {
     mkdirSync(into, { recursive: true });
     writeFileSync(join(into, file), packed);
     const needs = /\d+\.\d+\.\d+/.exec(cli.manifest.engines.node)[0];
-    writeFileSync(join(into, 'archive.json'), `${JSON.stringify({ file, bytes: packed.length, sha256, version, commit, needs }, null, 2)}\n`);
+    const bin = join(own, binOf(cli)).replaceAll('\\', '/');
+    writeFileSync(join(into, 'archive.json'), `${JSON.stringify({ file, bytes: packed.length, sha256, version, commit, needs, bin }, null, 2)}\n`);
     console.log(`  ✓ ${join(into, file)}: ${(packed.length / 1e6).toFixed(1)} MB, native modules ${natives.join(', ')}`);
   });
 }

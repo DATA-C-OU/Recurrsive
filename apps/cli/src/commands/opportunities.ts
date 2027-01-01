@@ -10,16 +10,15 @@
  * @packageDocumentation
  */
 
-import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Command } from 'commander';
 import type { OpportunityCategory, OpportunityStatus, Opportunity } from '#core';
 import { PRODUCT, CHECK_YOURSELF, evidenceLines, hoursSaid, namesOf, OPPORTUNITY_KINDS, placeName, plural, counted } from '#core';
-import { readStoredCode } from '#engine';
+import { keepOpportunities, loadOpportunityManager, readAnalysisSummary, readFindings, readStoredCode } from '#engine';
 import { debateLine, debateRoundLines, EXPLANATION_ATTRIBUTION, fixPrompt, problemStatements, readingLine } from '#presentation';
-import { casesOf, OpportunityManager, priorityFormula, rankingOf, ruleOf, type OpportunityCases, type Ranking } from '#opportunities';
+import { casesOf, priorityFormula, rankingOf, ruleOf, type OpportunityCases, type OpportunityManager, type Ranking } from '#opportunities';
 import { loadConfig } from '../config/loader.js';
-import { OTHER_ENGINE_NOTE, madeByAnotherEngine, readAnalysisSummary, readFindings } from '../local/analysis-output.js';
+import { OTHER_ENGINE_NOTE, madeByAnotherEngine } from '../local/analysis-output.js';
 import {
   header,
   success,
@@ -44,48 +43,6 @@ import { wholeNumber } from '../options.js';
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/**
- * Load the OpportunityManager from the saved opportunities file.
- *
- * @param projectRoot - The project root directory.
- * @param outputDir - The <folder> output directory name.
- * @returns Loaded OpportunityManager or null if no data.
- */
-async function loadOpportunities(
-  projectRoot: string,
-  outputDir: string,
-): Promise<OpportunityManager | null> {
-  const filePath = join(projectRoot, outputDir, 'opportunities.json');
-
-  if (!existsSync(filePath)) {
-    return null;
-  }
-
-  const manager = new OpportunityManager();
-  try {
-    await manager.load(filePath);
-    return manager;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Save the OpportunityManager back to disk.
- *
- * @param manager - The manager to save.
- * @param projectRoot - The project root directory.
- * @param outputDir - The <folder> output directory name.
- */
-async function saveOpportunities(
-  manager: OpportunityManager,
-  projectRoot: string,
-  outputDir: string,
-): Promise<void> {
-  const filePath = join(projectRoot, outputDir, 'opportunities.json');
-  await manager.save(filePath);
-}
 
 /** What it is, at a glance: how grave, of what kind, where it stands and ranks, what it takes; and why it matters. */
 function printSummary(opp: Opportunity, ranking?: Ranking): void {
@@ -314,7 +271,7 @@ async function decide(manager: OpportunityManager, decision: Decision, opts: Opp
     }
   }
   if (done.length === 0) return;
-  await saveOpportunities(manager, projectRoot, outputDir);
+  await keepOpportunities(join(projectRoot, outputDir), manager.list());
   if (decision !== 'undo') info(`By mistake? ${dim(`${PRODUCT.command} opportunities --undo ${done.join(' ')}`)}`);
 }
 
@@ -417,7 +374,7 @@ export function registerOpportunitiesCommand(program: Command): void {
     .option('--json', 'Output the list as JSON (with --filter, --status and --top)')
     .action(async (id: string | undefined, opts: OpportunitiesOptions) => {
       const { config, projectRoot } = await loadConfig();
-      const manager = await loadOpportunities(projectRoot, config.output.directory);
+      const manager = await loadOpportunityManager(join(projectRoot, config.output.directory));
       // No analysis output is a failure (as for `health` and `gate`); an analysis that found none is not
       if (!manager) {
         error(`No opportunities.json in ${join(projectRoot, config.output.directory)}. Run \`${PRODUCT.command} analyze\` first.`);

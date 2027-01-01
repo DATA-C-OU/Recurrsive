@@ -9,6 +9,10 @@
  *   node scripts/installed.mjs check <folder>     on each system, from that folder and with nothing built: installed
  *                                                 as a person does it, what it answers is what the builds did
  *
+ * What it opens is opened too: the server and the dashboard start on this
+ * system from what was installed, the address that is printed lets in whoever
+ * follows it, and the project it was opened in is there, analyzed.
+ *
  * `check` needs Node.js, git, and what the line itself needs. It installs in
  * a home of its own and takes it away again (on Windows, from the person's
  * PATH too).
@@ -26,6 +30,8 @@ import { PRODUCT } from './lib/product.mjs';
 const PORT = 4870;
 const ADDRESS = `http://127.0.0.1:${PORT}`;
 const ON_WINDOWS = process.platform === 'win32';
+/** Two seconds on a computer that does nothing else; a pipeline's does. */
+const OPENS_WITHIN_MS = 120_000;
 
 async function prepare(folder) {
   rmSync(folder, { recursive: true, force: true });
@@ -91,6 +97,45 @@ function personIn(work, name, path) {
   return { line, typed, start };
 }
 
+/** All that a program started is ended with it: on Windows it is another's child, and would stay. */
+function end(child) {
+  if (ON_WINDOWS) spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f']);
+  else child.kill('SIGINT');
+}
+
+/** Opens a project as a person does, and goes where their browser would. What is wrong with it, or nothing. */
+async function opened(start, project) {
+  const { command, args, options } = start('open', '--no-browser', '--here')(project);
+  const child = spawn(command, args, { ...options, stdio: ['ignore', 'pipe', 'pipe'] });
+  const gone = new Promise((resolve) => { child.once('exit', resolve); });
+  let says = '';
+  for (const stream of [child.stdout, child.stderr]) stream.on('data', (data) => { says += data; });
+  const began = Date.now();
+  try {
+    let link;
+    while (!(link = /http:\/\/localhost:\d+\/link\?\S+/.exec(says)?.[0])) {
+      if (child.exitCode !== null || Date.now() - began > OPENS_WITHIN_MS) return { problem: `does not open:\n${says}` };
+      await new Promise((later) => { setTimeout(later, 50); });
+    }
+    const took = ((Date.now() - began) / 1000).toFixed(1);
+    const { origin, hash, searchParams } = new URL(link);
+    const here = origin.replace('localhost', '127.0.0.1');
+    const headers = { 'content-type': 'application/json', origin: here, 'sec-fetch-site': 'same-origin' };
+    const entered = await fetch(`${here}/api/auth/link`, { method: 'POST', headers, body: JSON.stringify({ token: hash.slice(1) }) });
+    if (!entered.ok) return { problem: `its address lets nobody in: ${entered.status} ${await entered.text()}` };
+    const cookie = entered.headers.getSetCookie().map((set) => set.split(';')[0]).join('; ');
+    const page = await fetch(`${here}${searchParams.get('to')}`, { headers: { cookie } });
+    const [listed] = (await (await fetch(`${here}/api/v1/projects`, { headers: { cookie } })).json()).data;
+    if (!page.ok || !listed?.lastAnalysis) return { problem: `opens without the project: ${page.status} ${JSON.stringify(listed)}` };
+    const stylesheet = /href="(\/_next\/static\/[^"]+\.css[^"]*)"/.exec(await page.text())?.[1];
+    if (!stylesheet || !(await fetch(`${here}${stylesheet}`)).ok) return { problem: `its page has no style: ${stylesheet}` };
+    return { took };
+  } finally {
+    end(child);
+    await gone;
+  }
+}
+
 async function check(folder) {
   const expected = readJson(join(folder, 'answers.json'));
   const work = mkdtempSync(join(tmpdir(), 'installed-'));
@@ -122,9 +167,11 @@ async function check(folder) {
       if (graph !== expected.graph) say(`reads another graph:\n${graph}\n  and not\n${expected.graph}`);
       const tools = await toolsOf(person.start('mcp'), work);
       if (JSON.stringify(tools) !== JSON.stringify(expected.tools)) say(`gives an agent ${tools.length} tools, not ${expected.tools.length}`);
+      const open = await opened(person.start, join(work, path ? 'project-without' : 'project-with', 'fixture'));
+      if (open.problem) say(open.problem);
       const removed = person.line(true);
       if (!removed.ok || existsSync(person.typed)) say(`is not taken away:\n${removed.says}`);
-      console.log(`  ✓ ${name}: ${release} installed in ${took} s; ${report.findings.total} findings, ${tools.length} tools, taken away again`);
+      console.log(`  ✓ ${name}: ${release} installed in ${took} s; ${report.findings.total} findings, ${tools.length} tools, open in ${open.took} s, taken away again`);
     }
   } finally {
     server.kill();

@@ -26,7 +26,7 @@ describe('the menus', () => {
   });
 
   it('name no two entries of a level alike, and end with the settings', () => {
-    for (const sections of [navFor('admin', true), projectNavFor('app')]) {
+    for (const sections of [navFor('admin', { answers: true }), projectNavFor('app')]) {
       const labels = sections.flatMap((s) => s.items.map((i) => i.label));
       expect(new Set(labels).size).toBe(labels.length);
       expect(labels.at(-1)).toMatch(/settings$/i);
@@ -34,7 +34,7 @@ describe('the menus', () => {
   });
 
   it('name no two groups alike, the project\'s and the workspace\'s together: the palette lists both', () => {
-    const groups = [...projectNavFor('app'), ...navFor('admin', true)].map((s) => s.label);
+    const groups = [...projectNavFor('app'), ...navFor('admin', { answers: true })].map((s) => s.label);
     expect(new Set(groups).size).toBe(groups.length);
   });
 

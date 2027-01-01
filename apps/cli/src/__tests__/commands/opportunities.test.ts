@@ -19,13 +19,14 @@ import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vite
 // Mock external dependencies
 // ---------------------------------------------------------------------------
 
-vi.mock('node:fs', () => ({
-  existsSync: vi.fn(),
-}));
-
-vi.mock('node:fs/promises', () => ({
-  writeFile: vi.fn().mockResolvedValue(undefined),
-  mkdir: vi.fn().mockResolvedValue(undefined),
+// The project's folder: whether an analysis is in it, and what is kept there
+vi.mock('#engine', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('#engine')>()),
+  loadOpportunityManager: vi.fn(),
+  keepOpportunities: vi.fn().mockResolvedValue(undefined),
+  readAnalysisSummary: vi.fn().mockResolvedValue(null),
+  readFindings: vi.fn().mockResolvedValue(null),
+  readStoredCode: vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock('../../config/loader.js', () => ({
@@ -36,7 +37,6 @@ vi.mock('../../config/loader.js', () => ({
 const mockOpportunities: any[] = [];
 
 const mockManagerInstance = {
-  load: vi.fn().mockResolvedValue(undefined),
   list: vi.fn().mockImplementation((filters?: any) => {
     let result = [...mockOpportunities];
     if (filters?.category) {
@@ -56,14 +56,8 @@ const mockManagerInstance = {
     if (!opp) throw new Error(`Opportunity not found: ${id}`);
     return opp;
   }),
-  save: vi.fn().mockResolvedValue(undefined),
   export: vi.fn().mockReturnValue('exported content'),
 };
-
-vi.mock('#opportunities', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('#opportunities')>()),
-  OpportunityManager: vi.fn(function () { return mockManagerInstance; }),
-}));
 
 vi.mock('../../output/terminal.js', () => ({
   header: vi.fn(),
@@ -87,7 +81,7 @@ vi.mock('../../output/terminal.js', () => ({
 // Imports (AFTER mocks)
 // ---------------------------------------------------------------------------
 
-import { existsSync } from 'node:fs';
+import { keepOpportunities, loadOpportunityManager } from '#engine';
 import { writeFile } from 'node:fs/promises';
 import { loadConfig } from '../../config/loader.js';
 import { registerOpportunitiesCommand } from '../../commands/opportunities.js';
@@ -190,7 +184,7 @@ describe('registerOpportunitiesCommand', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     (loadConfig as Mock).mockResolvedValue(defaultConfigResult);
-    (existsSync as Mock).mockReturnValue(true);
+    (loadOpportunityManager as Mock).mockResolvedValue(mockManagerInstance);
     // Reset mock state
     mockOpportunities.length = 0;
     mockManagerInstance.count = 0;
@@ -327,8 +321,7 @@ describe('registerOpportunitiesCommand', () => {
 
   describe('handles no opportunities', () => {
     it('fails, naming the command to run, when there is no analysis output', async () => {
-      // existsSync returns false → loadOpportunities returns null
-      (existsSync as Mock).mockReturnValue(false);
+      (loadOpportunityManager as Mock).mockResolvedValue(null);
 
       const { runAction } = createFakeProgram();
       await runAction();
@@ -415,7 +408,7 @@ describe('registerOpportunitiesCommand', () => {
         'accepted',
         expect.any(String),
       );
-      expect(mockManagerInstance.save).toHaveBeenCalled();
+      expect(keepOpportunities).toHaveBeenCalled();
       expect(success).toHaveBeenCalledWith(
         expect.stringContaining('Accepted'),
       );

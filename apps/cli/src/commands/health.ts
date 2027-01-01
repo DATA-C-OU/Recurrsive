@@ -19,21 +19,14 @@ import { PRODUCT, addUnder, effortSaid, OPPORTUNITY_KINDS, plural, counted } fro
 import type { Command } from 'commander';
 import type { Finding, Opportunity, Severity } from '#core';
 import { isClosed, priority, rankOpportunities } from '#opportunities';
-import { COVERAGE_NOT_RECORDED, coverageReport, describeCoverage, describeHealthSize, healthIndex, HEALTH_INDEX_EXPLANATION, sizeFactor, storedCoverage } from '#engine';
+import {
+  type AnalysisSummaryFile, COVERAGE_NOT_RECORDED, coverageReport, describeCoverage, describeHealthSize, HEALTH_INDEX_EXPLANATION, healthIndex,
+  loadOpportunityManager, readAnalysisSummary, readFindings, sizeFactor, storedCoverage,
+} from '#engine';
 import { notAskedLines } from '../output/not-asked.js';
 import type { AnalysisCoverage, HealthIndex } from '#engine';
 import { loadConfig } from '../config/loader.js';
-import {
-  OTHER_ENGINE_NOTE,
-  madeByAnotherEngine,
-  outputDirOf,
-  readAnalysisSummary,
-  type AnalysisSummaryFile,
-  readFindings,
-  loadOpportunityManager,
-  countBySeverity,
-  SEVERITY_ORDER,
-} from '../local/analysis-output.js';
+import { OTHER_ENGINE_NOTE, madeByAnotherEngine, outputDirOf, countBySeverity, SEVERITY_ORDER } from '../local/analysis-output.js';
 import {
   warning,
   header,

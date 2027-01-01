@@ -61,7 +61,7 @@ export const QUESTIONS: ReadonlyArray<{ id: QuestionId; asks: string; glance?: s
   },
   {
     id: 'runs', asks: 'Can it run on our own machines, for free?', glance: 'On your own machines', short: 'All of it, open source',
-    says: 'Yes, all of it: the command line, the CI action, the server, the dashboard and the MCP server are open source under Apache-2.0. Your code stays there unless you connect a language model.',
+    says: 'Yes, all of it: the command line, the CI action, the server, the dashboard and the MCP server are open source under Apache-2.0. On one person’s computer a single command opens the whole dashboard, with no account, no Docker and no database; a team hosts the same. Your code stays there unless you connect a language model.',
     see: { path: '/docs/your-data', title: 'Every request it can make' },
   },
   {

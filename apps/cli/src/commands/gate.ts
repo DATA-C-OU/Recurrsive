@@ -15,9 +15,9 @@
 
 import type { Command } from 'commander';
 import { PRODUCT, SeveritySchema, plural, type GateHit, type GateVerdict, type Severity } from '#core';
-import { describeGateRules, describeGateVerdict, evaluateGate, storedCoverage, withFailOn } from '#engine';
+import { describeGateRules, describeGateVerdict, evaluateGate, loadOpportunityManager, readAnalysisSummary, storedCoverage, withFailOn } from '#engine';
 import { gateOf, loadConfig } from '../config/loader.js';
-import { OTHER_ENGINE_NOTE, loadOpportunityManager, madeByAnotherEngine, outputDirOf, readAnalysisSummary } from '../local/analysis-output.js';
+import { OTHER_ENGINE_NOTE, madeByAnotherEngine, outputDirOf } from '../local/analysis-output.js';
 import { GATE_HELD_SAYS } from '#presentation';
 import { gateFailureLines, gateHitLine } from '../local/gate-output.js';
 import { banner, dim, error, green, header, info, success, warning, yellow } from '../output/terminal.js';

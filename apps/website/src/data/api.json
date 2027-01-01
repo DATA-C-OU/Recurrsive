@@ -3621,52 +3621,7 @@
        "fields": [
         {
          "name": "data",
-         "takes": "object",
-         "required": true
-        },
-        {
-         "name": "data.applied",
-         "takes": "list of SuppressedLocation",
-         "required": true
-        },
-        {
-         "name": "data.unused",
-         "takes": "list of objects",
-         "required": true
-        },
-        {
-         "name": "data.unused[].rules",
-         "takes": "list of text",
-         "required": true
-        },
-        {
-         "name": "data.unused[].reason",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data.unused[].at",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data.invalid",
-         "takes": "list of objects",
-         "required": true
-        },
-        {
-         "name": "data.invalid[].at",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data.invalid[].text",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data.invalid[].problem",
-         "takes": "text",
+         "takes": "SuppressionsSaid",
          "required": true
         }
        ],
@@ -7406,6 +7361,12 @@
        "codes": []
       },
       {
+       "status": 400,
+       "media": [],
+       "fields": [],
+       "codes": []
+      },
+      {
        "status": 404,
        "media": [],
        "fields": [],
@@ -7575,6 +7536,12 @@
        "codes": []
       },
       {
+       "status": 400,
+       "media": [],
+       "fields": [],
+       "codes": []
+      },
+      {
        "status": 404,
        "media": [],
        "fields": [],
@@ -7644,7 +7611,7 @@
      "method": "POST",
      "path": "/api/v1/links/open",
      "role": "public",
-     "says": "What a link is for: to join (`join`) or to choose a new password (`password`), and for whom. Asking does not use it.",
+     "says": "What a link is for: to join (`join`), to choose a new password (`password`) or to sign in on a person’s own computer (`sign-in`), and for whom. Asking does not use it.",
      "query": [],
      "body": [
       {
@@ -7668,7 +7635,7 @@
         },
         {
          "name": "data.kind",
-         "takes": "join or password",
+         "takes": "join, password or sign-in",
          "required": true
         },
         {
@@ -7692,6 +7659,12 @@
          "required": true
         }
        ],
+       "codes": []
+      },
+      {
+       "status": 400,
+       "media": [],
+       "fields": [],
        "codes": []
       },
       {
@@ -7725,7 +7698,7 @@
      "method": "POST",
      "path": "/api/v1/links/use",
      "role": "public",
-     "says": "Use a link: choose a password, and a username when joining. The account is made, or its sessions end, and it is signed in.",
+     "says": "Use a link: choose a password, and a username when joining; one to sign in needs neither. The account is made, or given the password and its sessions end, and it is signed in.",
      "query": [],
      "body": [
       {
@@ -7737,7 +7710,8 @@
       {
        "name": "password",
        "takes": "text, 12 to 1024 characters",
-       "required": true
+       "required": false,
+       "says": "Needed by an invitation and by a link to a new password"
       },
       {
        "name": "username",
@@ -12000,7 +11974,7 @@
     },
     {
      "name": "method",
-     "takes": "link, password, sso, setup or invite",
+     "takes": "link, password, sso, setup, invite or terminal",
      "required": true
     },
     {
@@ -14978,6 +14952,58 @@
      "name": "line",
      "takes": "number",
      "required": false
+    }
+   ]
+  },
+  {
+   "name": "SuppressionsSaid",
+   "says": "What suppressions written in the repository took out, those that matched nothing, and those that cannot apply.",
+   "of": [],
+   "fields": [
+    {
+     "name": "applied",
+     "takes": "list of SuppressedLocation",
+     "required": true
+    },
+    {
+     "name": "unused",
+     "takes": "list of objects",
+     "required": true
+    },
+    {
+     "name": "unused[].rules",
+     "takes": "list of text",
+     "required": true
+    },
+    {
+     "name": "unused[].reason",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "unused[].at",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "invalid",
+     "takes": "list of objects",
+     "required": true
+    },
+    {
+     "name": "invalid[].at",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "invalid[].text",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "invalid[].problem",
+     "takes": "text",
+     "required": true
     }
    ]
   },

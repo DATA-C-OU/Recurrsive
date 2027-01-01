@@ -6,13 +6,16 @@
  * which the browser keeps to itself; it goes to the server in the body of a
  * request (`/api/auth/link`), which signs the person in with the HttpOnly
  * session cookie.
+ *
+ * The link the command line's `open` opens on a person's own computer asks
+ * nothing of them: they are in, at the page it names (`?to=`).
  */
 
 'use client';
 
-import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { useApi } from '@/hooks/useApi';
 import { acceptLink, openLink, type OpenedLink } from '@/lib/api';
@@ -20,10 +23,13 @@ import { ApiError, errorMessage } from '@/lib/api/client';
 import { AuthCard, AuthField, authButtonClass } from '@/components/auth-card';
 import { Callout } from '@/components/callout';
 import { DataView, LoadingState } from '@/components/data-state';
+import { FromTheTerminal } from '@/components/from-the-terminal';
 import { formatDateTime } from '@/lib/format';
+import { safeRedirectPath } from '@/lib/redirect';
 import { sent, type Held } from '@/lib/sent';
 import { aRole } from '@/lib/navigation';
 import { PASSWORD_MAX, PASSWORD_MIN, USERNAME_HTML_PATTERN, USERNAME_MAX, USERNAME_MIN, validatePassword, validateUsername } from '@/lib/validation';
+import { usePersonal } from '@/lib/personal';
 import { PRODUCT } from '@/lib/product';
 
 function onHash(changed: () => void): () => void {
@@ -105,16 +111,35 @@ function ChooseForm({ token, link, onIn }: { token: string; link: OpenedLink; /*
   );
 }
 
+/** On a person's own computer: the link lets them in as it is opened. */
+function LetIn({ token, onIn }: { token: string; onIn: () => Promise<void> }) {
+  const [error, setError] = useState<string | null>(null);
+  /** It works once: a page that is drawn twice uses it once. */
+  const used = useRef(false);
+  useEffect(() => {
+    if (used.current) return;
+    used.current = true;
+    acceptLink({ token }).then(onIn).catch((err: unknown) => setError(errorMessage(err)));
+  }, [token, onIn]);
+  return error ? <Callout tone="warning" role="alert" title="This address cannot be used">{error}</Callout> : <LoadingState label="Opening…" />;
+}
+
 export default function LinkPage() {
   const token = useHash();
   const router = useRouter();
+  const to = safeRedirectPath(useSearchParams().get('to'));
   const { user, refresh } = useAuth();
+  const personal = usePersonal();
   const link = useApi(() => openLink(token ?? ''), [token], { enabled: Boolean(token) });
   /** This page has just signed the person in. */
   const [isIn, setIsIn] = useState(false);
+  const onIn = async () => { setIsIn(true); await refresh(); router.replace(to); };
+  // What was used once lets nobody else in, and there is no admin to ask: the terminal is
+  if (personal && (token === '' || link.error instanceof ApiError)) return <FromTheTerminal />;
+  const title = { join: `Join ${PRODUCT.name}`, password: 'Choose a new password', 'sign-in': PRODUCT.name };
 
   return (
-    <AuthCard title={link.data?.kind === 'password' ? 'Choose a new password' : `Join ${PRODUCT.name}`} subtitle="What to fix first, with the evidence.">
+    <AuthCard title={link.data ? title[link.data.kind] : PRODUCT.name} subtitle="What to fix first, with the evidence.">
       {token === undefined ? <LoadingState label="Reading the link…" /> : token === '' ? (
         <Callout tone="warning" role="alert" title="This link is not whole">Open all of the link you were given, with what follows the # at its end.</Callout>
       ) : link.error instanceof ApiError && link.error.code ? (
@@ -122,12 +147,12 @@ export default function LinkPage() {
         <Callout tone="warning" role="alert" title="This link cannot be used">{link.error.message}</Callout>
       ) : (
         <DataView state={link} loadingLabel="Reading the link…" errorTitle="The link could not be read">
-          {(opened) => user && !isIn && user.username !== opened.username ? (
+          {(opened) => opened.kind === 'sign-in' ? <LetIn token={token} onIn={onIn} /> : user && !isIn && user.username !== opened.username ? (
             <SignedInAs username={user.username}>
               {opened.kind === 'join' ? `This link makes a new account, for ${opened.email}.` : `This link is for ${opened.username ?? opened.email} to choose a new password.`}
             </SignedInAs>
           ) : (
-            <ChooseForm token={token} link={opened} onIn={async () => { setIsIn(true); await refresh(); router.replace('/'); }} />
+            <ChooseForm token={token} link={opened} onIn={onIn} />
           )}
         </DataView>
       )}

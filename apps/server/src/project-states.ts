@@ -25,6 +25,8 @@ import { rename, rm } from 'node:fs/promises';
 import { assertFetchable, cloneRepository, removeClone, repositoryHeads, RepositoryTooLargeError } from './checkout.js';
 import { projectFactCachePath, projectGraphPath, ServerState, type AnalysisCache } from './state.js';
 import { deleteProductionSource } from './production.js';
+import { isPersonal } from './config/personal.js';
+import { changedSince, folderOf, letGo, settleFolder } from './personal.js';
 import { LOOKS } from './project-looks.js';
 import { analysedPathOf, analysedPathOfProject, ensureProjectRecord, findProject, gitUrlProblem, isGitUrl, isValidBranch, projectOfRepository, type ProjectRecord } from './project-records.js';
 import { checkLocalPath } from './security/paths.js';
@@ -273,10 +275,24 @@ export class ProjectStates {
   async stateOf(record: ProjectRecord): Promise<ServerState> {
     const analysedPath = analysedPathOfProject(record);
     const open = this.touch(analysedPath);
-    if (open) return open;
-    const recorded = (await store.has('analysis_cache', analysedPath)) || (await store.has('analysis_history', analysedPath));
+    if (open) {
+      await open.takeIn();
+      return open;
+    }
+    await settleFolder(analysedPath, record.repository);
+    const recorded = (await store.has('analysis_cache', analysedPath)) || (await store.has('analysis_history', analysedPath)) || (await changedSince(analysedPath)) !== null;
     if (!recorded) return new ServerState();
     return this.openState(analysedPath, record.name, record.repository);
+  }
+
+  /** On a person's own computer: what was done in a terminal since is read, of every project in a folder, before they are listed. */
+  async lookInFolders(): Promise<void> {
+    if (!isPersonal()) return;
+    await Promise.all((await store.all<ProjectRecord>('projects')).map(async (record) => {
+      const analysedPath = analysedPathOfProject(record);
+      await settleFolder(analysedPath, record.repository);
+      if (await changedSince(analysedPath)) await this.stateOf(record);
+    }));
   }
 
   /**
@@ -575,11 +591,16 @@ export class ProjectStates {
       await open.dispose();
     }
     for (const table of KEPT_BY_PATH) await store.delete(table, analysedPath);
-    const graph = projectGraphPath(analysedPath);
-    if (graph !== ':memory:') for (const suffix of ['', '-wal', '-shm']) await rm(graph + suffix, { force: true });
-    // The facts its files gave go with it
-    const facts = projectFactCachePath(analysedPath);
-    if (facts) await rm(facts, { force: true });
+    await settleFolder(analysedPath, record.repository);
+    letGo(analysedPath);
+    // What is in a person's own folder is theirs, and read by what else analyzes it there: it stays
+    if (!folderOf(analysedPath)) {
+      const graph = projectGraphPath(analysedPath);
+      if (graph !== ':memory:') for (const suffix of ['', '-wal', '-shm']) await rm(graph + suffix, { force: true });
+      // The facts its files gave go with it
+      const facts = projectFactCachePath(analysedPath);
+      if (facts) await rm(facts, { force: true });
+    }
     await store.delete(LOOKS, record.id);
     await deleteProductionSource(record.id);
     await forgetIssuesOf(record.id);
@@ -642,8 +663,10 @@ export class ProjectStates {
       const kept = await store.get<unknown>(table, from);
       if (kept !== null) await store.set(table, to, kept);
     }
+    await Promise.all([settleFolder(from, record.repository), settleFolder(to, repository)]);
+    // A person's own folder took its graph along when it was moved
     const [graphFrom, graphTo] = [projectGraphPath(from), projectGraphPath(to)];
-    if (graphFrom !== ':memory:') {
+    if (graphFrom !== ':memory:' && !folderOf(from)) {
       for (const suffix of ['', '-wal', '-shm']) await rename(graphFrom + suffix, graphTo + suffix).catch(() => undefined); // none yet: the next analysis writes it
     }
     // Its files' facts follow it (they are kept by path and content, both unchanged by the move)

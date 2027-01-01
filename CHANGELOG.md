@@ -12,6 +12,14 @@ they remain in the git history.
 
 ### The product
 
+- `recurrsive open` opens the whole dashboard on one person's computer, at the
+  project they are in: no account, no Docker, no database. It starts the server and
+  the dashboard for as long as it runs, on this computer alone. The terminal, a
+  coding agent and the pages share one record, the project's `.recurrsive/`: a
+  decision or an analysis made in one is shown by the others, in an open page
+  within a second. Signed in to a server that has the project, it opens it there.
+- The installer's archive has all of it: 27 MB, where the command line alone was 17.
+- `history.jsonl` says of each run its id, its health and what it verified.
 - A pull request is judged where it is reviewed. `recurrsive change` in GitHub
   Actions, GitLab CI/CD, Azure Pipelines or Bitbucket Pipelines finds what to
   compare with by itself, fetching it when the checkout has one commit, and says

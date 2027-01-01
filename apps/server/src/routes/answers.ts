@@ -1578,67 +1578,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
     "type": "object",
     "properties": {
      "data": {
-      "type": "object",
-      "properties": {
-       "applied": {
-        "type": "array",
-        "items": {
-         "$ref": "#/components/schemas/SuppressedLocation"
-        }
-       },
-       "unused": {
-        "type": "array",
-        "items": {
-         "type": "object",
-         "properties": {
-          "rules": {
-           "type": "array",
-           "items": {
-            "type": "string"
-           }
-          },
-          "reason": {
-           "type": "string"
-          },
-          "at": {
-           "type": "string"
-          }
-         },
-         "required": [
-          "rules",
-          "reason",
-          "at"
-         ]
-        }
-       },
-       "invalid": {
-        "type": "array",
-        "items": {
-         "type": "object",
-         "properties": {
-          "at": {
-           "type": "string"
-          },
-          "text": {
-           "type": "string"
-          },
-          "problem": {
-           "type": "string"
-          }
-         },
-         "required": [
-          "at",
-          "text",
-          "problem"
-         ]
-        }
-       }
-      },
-      "required": [
-       "applied",
-       "unused",
-       "invalid"
-      ]
+      "$ref": "#/components/schemas/SuppressionsSaid"
      }
     },
     "required": [
@@ -5322,6 +5262,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
     ]
    }
   },
+  "400": {},
   "404": {
    "codes": [
     "LINK_UNKNOWN"
@@ -5353,7 +5294,8 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
         "type": "string",
         "enum": [
          "join",
-         "password"
+         "password",
+         "sign-in"
         ]
        },
        "email": {
@@ -5395,6 +5337,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
     ]
    }
   },
+  "400": {},
   "404": {
    "codes": [
     "LINK_UNKNOWN"
@@ -6127,6 +6070,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
     ]
    }
   },
+  "400": {},
   "404": {
    "codes": [
     "LINK_UNKNOWN"
@@ -10424,7 +10368,8 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "password",
      "sso",
      "setup",
-     "invite"
+     "invite",
+     "terminal"
     ]
    },
    "provider": {
@@ -13759,6 +13704,70 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "file",
    "reason",
    "by"
+  ]
+ },
+ "SuppressionsSaid": {
+  "description": "What suppressions written in the repository took out, those that matched nothing, and those that cannot apply.",
+  "type": "object",
+  "properties": {
+   "applied": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/SuppressedLocation"
+    }
+   },
+   "unused": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "rules": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "reason": {
+       "type": "string"
+      },
+      "at": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "rules",
+      "reason",
+      "at"
+     ]
+    }
+   },
+   "invalid": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "at": {
+       "type": "string"
+      },
+      "text": {
+       "type": "string"
+      },
+      "problem": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "at",
+      "text",
+      "problem"
+     ]
+    }
+   }
+  },
+  "required": [
+   "applied",
+   "unused",
+   "invalid"
   ]
  },
  "SystemMap": {

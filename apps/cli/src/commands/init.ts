@@ -17,9 +17,8 @@ import { join, resolve } from 'node:path';
 import type { Command } from 'commander';
 import { PRODUCT, languageName, parsedLanguageNames, plural, ProjectConfigSchema, type Language, type ProjectConfig, inTextOrder } from '#core';
 import { codeRead, unknownKinds, unreadByLanguage, type CodeRead } from '#analyzers';
-import { inventory, isCheckedCode } from '#engine';
+import { inventory, isCheckedCode, keepResultsOutOfGit } from '#engine';
 import { projectNameAt } from '../config/loader.js';
-import { keepResultsOutOfGit } from '../local/analysis-output.js';
 import { projectDirProblem } from '../local/project-dir.js';
 import {
   banner,

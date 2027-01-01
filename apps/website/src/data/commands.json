@@ -89,6 +89,28 @@
    "subcommands": []
   },
   {
+   "name": "open",
+   "usage": "open [options] [path]",
+   "group": "Start here",
+   "scope": "local",
+   "description": "Open the project in the dashboard: on your server when it has it, else here, with the whole of it started on this computer for you alone (no account, nothing to host)",
+   "options": [
+    [
+     "--here",
+     "On this computer, whatever your server has"
+    ],
+    [
+     "--port <number>",
+     "The port to open it at on this computer (default: 4800)"
+    ],
+    [
+     "--no-browser",
+     "Print the address, and open no browser"
+    ]
+   ],
+   "subcommands": []
+  },
+  {
    "name": "opportunities|opps",
    "usage": "opportunities [options] [id]",
    "group": "Decide and fix",

@@ -40,6 +40,8 @@ export interface NavItem {
   readonly beforeAnalysis?: true;
   /** There only where questions are answered. */
   readonly asks?: true;
+  /** There only where several people share the server: who they are, how they get in, what each did. */
+  readonly shared?: true;
 }
 
 export interface NavSection {
@@ -79,9 +81,9 @@ export const WORKSPACE_NAV: readonly NavSection[] = [
     key: 'administration',
     label: 'Administration',
     items: [
-      { href: '/people', label: 'People', icon: Users, minRole: 'admin', keywords: ['users', 'invite', 'invitations', 'accounts', 'roles', 'sessions', 'api keys', 'password'] },
-      { href: '/sso', label: 'Single sign-on', icon: KeyRound, minRole: 'admin', keywords: ['sso', 'saml'] },
-      { href: '/audit', label: 'Audit trail', icon: History, minRole: 'admin', keywords: ['log'] },
+      { href: '/people', label: 'People', icon: Users, minRole: 'admin', shared: true, keywords: ['users', 'invite', 'invitations', 'accounts', 'roles', 'sessions', 'api keys', 'password'] },
+      { href: '/sso', label: 'Single sign-on', icon: KeyRound, minRole: 'admin', shared: true, keywords: ['sso', 'saml'] },
+      { href: '/audit', label: 'Audit trail', icon: History, minRole: 'admin', shared: true, keywords: ['log'] },
       { href: '/settings', label: 'Settings', icon: Settings, keywords: ['analysis', 'repository access', 'push', 'deployment', 'backups'] },
     ],
   },
@@ -154,9 +156,9 @@ export function hasRole(role: Role | undefined, minRole: Role | undefined): bool
   return RANK[role] >= RANK[minRole];
 }
 
-/** The workspace's pages a role can open; asking is one of them where questions are answered. */
-export function navFor(role: Role | undefined, answers = false): NavSection[] {
-  return WORKSPACE_NAV.map((s) => ({ ...s, items: s.items.filter((i) => hasRole(role, i.minRole) && (answers || !i.asks)) })).filter(
+/** The workspace's pages a role can open: asking is one of them where questions are answered, and who else is there where the server is not one person's own. */
+export function navFor(role: Role | undefined, { answers = false, personal = false }: { answers?: boolean; personal?: boolean } = {}): NavSection[] {
+  return WORKSPACE_NAV.map((s) => ({ ...s, items: s.items.filter((i) => hasRole(role, i.minRole) && (answers || !i.asks) && !(personal && i.shared)) })).filter(
     (s) => s.items.length > 0,
   );
 }

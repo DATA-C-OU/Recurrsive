@@ -14,11 +14,11 @@
 
 import type { Command } from 'commander';
 import { PRODUCT, OpportunityCategorySchema, SeveritySchema, counted, placeNames, plural, ruleOfFinding, type Finding } from '#core';
-import { findingsWhere, HEALTH_DIMENSIONS, placesIn, type FindingsFilter } from '#engine';
+import { type FindingsFilter, findingsWhere, HEALTH_DIMENSIONS, loadOpportunityManager, placesIn, readAnalysisSummary, readFindings } from '#engine';
 import { ruleOf } from '#opportunities';
 import { loadConfig } from '../config/loader.js';
 import { wholeNumber } from '../options.js';
-import { OTHER_ENGINE_NOTE, loadOpportunityManager, madeByAnotherEngine, outputDirOf, readAnalysisSummary, readFindings } from '../local/analysis-output.js';
+import { OTHER_ENGINE_NOTE, madeByAnotherEngine, outputDirOf } from '../local/analysis-output.js';
 import { bold, cyan, dim, error, header, info, severityBadge, warning } from '../output/terminal.js';
 
 /** Findings listed when no --limit says otherwise. */

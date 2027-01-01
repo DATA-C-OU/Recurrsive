@@ -12,10 +12,10 @@
 import type { Command } from 'commander';
 import type { Opportunity } from '#core';
 import { PRODUCT, hoursSaid, placeShown, plural, counted } from '#core';
-import { projectInbox, readStoredCode, storedCoverage, type ProjectInbox } from '#engine';
+import { loadOpportunityManager, type ProjectInbox, projectInbox, readAnalysisSummary, readFindings, readStoredCode, storedCoverage } from '#engine';
 import { casesOf, isClosed, type InboxItem, type OpportunityCases } from '#opportunities';
 import { gateOf, loadConfig } from '../config/loader.js';
-import { OTHER_ENGINE_NOTE, loadOpportunityManager, madeByAnotherEngine, outputDirOf, readAnalysisSummary, readFindings } from '../local/analysis-output.js';
+import { OTHER_ENGINE_NOTE, madeByAnotherEngine, outputDirOf } from '../local/analysis-output.js';
 import { printCode, printSteps } from '../output/cases.js';
 import { bold, cyan, dim, error, header, info, severityBadge, success, warning, withCode, yellow } from '../output/terminal.js';
 

@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import yaml from 'js-yaml';
 import { PRODUCT, ProjectConfigSchema } from '#core';
-import { selectAnalyzers } from '../commands/analyze.js';
+import { selectAnalyzers } from '#engine';
 
 const DIR = resolve(__dirname, '../../../../examples');
 const READ = new Set(['version', 'project', 'analyzers', 'output']);

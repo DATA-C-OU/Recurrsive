@@ -28,26 +28,26 @@
  */
 
 import { projectDirProblem, writable } from '../local/project-dir.js';
-import { writeFile, mkdir, readFile } from 'node:fs/promises';
+import { writeFile, mkdir } from 'node:fs/promises';
 import { dirname, resolve, join } from 'node:path';
 import type { Command } from 'commander';
 import type { Finding, ProjectBrief, Severity } from '#core';
-import { PRODUCT, durationSaid, effortSaid, SeveritySchema, plural, counted } from '#core';
+import { PRODUCT, durationSaid, generateId, effortSaid, SeveritySchema, plural, counted } from '#core';
 import {
-  analyzeProject, describeCoverage, describeGateRules, describeGateVerdict, describeUnreadable, evaluateGate, healthIndex, healthOfWeight, productionEstimators,
-  ranInFull, readProductionMetrics, readStoredAnalysis, reconcileScopeOf, scoreFindings, sizeFactor, SEVERITY_WEIGHT, userFactCacheFile, withFailOn,
-  writeStoredCode,
+  analyzeProject, describeCoverage, describeGateRules, describeGateVerdict, describeUnreadable, evaluateGate, healthIndex, healthOfWeight, keepRun,
+  productionEstimators, readAnalysisSummary, readFindings, readProductionMetrics, readStoredAnalysis, reconcileScopeOf, scoreFindings, selectAnalyzers,
+  SEVERITY_WEIGHT, sizeFactor, userFactCacheFile, withFailOn,
 } from '#engine';
 import { notAskedLines } from '../output/not-asked.js';
 import { llmFromEnvironment, reasonOverAnalysis } from '#reasoning';
-import type { ProductionSignals } from '#engine';
-import { CLOSED_STATUSES, OpportunityManager, describeOutcomes, judgeRun, outcomeLines, priority, ruleFeedback, settleRun, type Judgment } from '#opportunities';
+import type { ProductionNote, ProductionSignals } from '#engine';
+import { CLOSED_STATUSES, describeOutcomes, judgeRun, outcomeLines, priority, ruleFeedback, settleRun, type Judgment } from '#opportunities';
 import type { Opportunity } from '#core';
 import { BRIEF_ATTRIBUTION, generateReport, reasoningLines, REPORT_FILE_TYPES, REPORT_FORMATS } from '#presentation';
 import { gateOf, loadConfig } from '../config/loader.js';
 import { gateFailureLines } from '../local/gate-output.js';
 import { ANALYZER_DEFINITIONS } from '#analyzers';
-import { appendRunHistory, buildRunRecord, createProjectGraph, keepResultsOutOfGit, type AnalysisSummaryFile } from '../local/analysis-output.js';
+import { createProjectGraph } from '../local/analysis-output.js';
 import {
   banner, Spinner, success, error, warning, info, header, bold, cyan, dim, green, red, yellow, table, severityColor, severityBadge,
 } from '../output/terminal.js';
@@ -142,7 +142,7 @@ async function requestOf(pathArg: string, opts: AnalyzeFlags): Promise<Request> 
   const format = REPORT_FORMATS.find((f) => f === requested);
   if (!format) refuse(`Unknown format "${requested}"${opts.format ? '' : ' (output.format in the config)'}. Use ${REPORT_FORMATS.join(', ')}.`);
   const selection = selectAnalyzers(opts.analyzers, config.analyzers.enabled, config.analyzers.disabled);
-  for (const unknown of selection.unknown) warning(`No analyzer is called "${unknown}"; known: ${ANALYZER_IDS.join(', ')}.`);
+  for (const unknown of selection.unknown) warning(`No analyzer is called "${unknown}"; known: ${ANALYZER_DEFINITIONS.map((a) => a.id).join(', ')}.`);
   if (selection.ids?.length === 0) refuse('No analyzer is left to run: check analyzers.enabled and analyzers.disabled in the config, or --analyzers.');
   if (opts.failOn && !SEVERITIES.includes(opts.failOn as Severity)) refuse(`--fail-on must be one of ${SEVERITIES.join(', ')}`);
   const llm = opts.explain ? llmFromEnvironment() : null;
@@ -268,59 +268,28 @@ async function saveGraph(outputDir: string, run: Run, verbose: boolean): Promise
   }
 }
 
-/** What `analysis.json` keeps of a run. */
-function summaryOf({ run, open, reasoned, production }: Result, explained: boolean): AnalysisSummaryFile {
-  const { facts, findings } = run;
-  return {
-    engine_version: run.engineVersion,
-    ran_in_full: ranInFull(run),
-    project: facts.name,
-    commit: facts.commit,
-    analyzed_at: run.startedAt,
-    duration_ms: run.durationMs,
-    stats: facts.stats,
-    languages: facts.languages,
-    frameworks: facts.frameworks,
-    ai_providers: facts.aiProviders,
-    graph: { entities: run.entities.length, relationships: run.relationships.length },
-    analyzers: run.analyzers,
-    coverage: run.coverage,
-    counts: { findings: findings.length, opportunities: open.length },
-    ...(explained ? { explanations: reasoned.record } : {}),
-    ...(reasoned.brief ? { brief: reasoned.brief } : {}),
-    suppressions: {
-      applied: run.suppressions.applied,
-      unused: run.suppressions.unused.map((u) => ({ rules: u.rules, reason: u.reason, at: `${u.loc.file}:${u.loc.line}` })),
-      invalid: run.suppressions.invalid.map((i) => ({ at: `${i.loc.file}:${i.loc.line}`, text: i.text, problem: i.problem })),
-    },
-    ...(production ? {
-      production: {
-        ok: production.ok, read_at: production.read_at, source: production.source,
-        ...(production.error ? { error: production.error } : {}),
-        series_count: production.series_count,
-        alerts_firing: production.alerts.filter((a) => a.firing).map((a) => a.name),
-        ...(production.ai_spend ? { ai_spend_usd_24h: production.ai_spend.usd } : {}),
-      },
-    } : {}),
-  };
-}
+/** What was read of the deployment's metrics, as it is kept. */
+const productionNoted = (production: ProductionSignals): ProductionNote => ({
+  ok: production.ok, read_at: production.read_at, source: production.source,
+  ...(production.error ? { error: production.error } : {}),
+  series_count: production.series_count,
+  alerts_firing: production.alerts.filter((a) => a.firing).map((a) => a.name),
+  ...(production.ai_spend ? { ai_spend_usd_24h: production.ai_spend.usd } : {}),
+});
 
-/** The results on disk: the graph, the findings, the opportunities with their decisions, the summary, the run's line of history, and the one report. */
-async function persist(request: Request, opts: AnalyzeFlags, result: Result): Promise<void> {
+/** The results on disk: the graph, what the project's folder keeps of a run, and the one report. */
+async function persist(request: Request, opts: AnalyzeFlags, { run, reasoned, outcomes, production }: Result): Promise<void> {
   const { outputDir, format } = request;
-  const { run, reasoned, open } = result;
   const { facts, findings } = run;
-  await mkdir(join(outputDir, 'reports'), { recursive: true });
-  await keepResultsOutOfGit(outputDir);
+  await mkdir(outputDir, { recursive: true });
   if (opts.graph) await saveGraph(outputDir, run, Boolean(opts.verbose));
-
-  await writeFile(join(outputDir, 'findings.json'), JSON.stringify(findings, null, 2), 'utf-8');
-  await new OpportunityManager(reasoned.opportunities).save(join(outputDir, 'opportunities.json'));
-  await writeStoredCode(outputDir, run.code);
-  const summary = summaryOf(result, Boolean(opts.explain));
-  await writeFile(join(outputDir, 'analysis.json'), JSON.stringify(summary, null, 2), 'utf-8');
-  // One line per run, read by `timeline`.
-  await appendRunHistory(outputDir, buildRunRecord(summary, findings, open));
+  await keepRun(outputDir, {
+    id: generateId(), run, opportunities: reasoned.opportunities, outcomes,
+    graph: { entities: run.entities.length, relationships: run.relationships.length },
+    ...(opts.explain ? { explanations: reasoned.record } : {}),
+    ...(reasoned.brief ? { brief: reasoned.brief } : {}),
+    ...(production ? { production: productionNoted(production) } : {}),
+  });
 
   // The one report of this analysis, as `report` and the server render it
   const reportPath = opts.output ? resolve(opts.output) : join(outputDir, 'reports', `analysis-report.${REPORT_FILE_TYPES[format].extension}`);
@@ -474,43 +443,9 @@ function printBrief(brief: ProjectBrief, opportunities: readonly Opportunity[]):
 
 /** The previous run: its opportunities (with their decisions and the model's readings), its findings, its brief and its suppressed locations per rule, when there is one. */
 async function readPrevious(outputDir: string): Promise<{ opportunities: Opportunity[]; findings: Finding[] | null; brief: ProjectBrief | null; suppressedByRule: Record<string, number>; engineVersion: string | undefined; ranInFull: string[] | undefined }> {
-  const read = async (file: string): Promise<unknown> => {
-    try {
-      return JSON.parse(await readFile(join(outputDir, file), 'utf-8'));
-    } catch {
-      return null; // first run, or a file this version cannot read: start afresh
-    }
-  };
-  // What the next analysis compares with is read where the local MCP tools read it too: one record of a directory
   const stored = await readStoredAnalysis(outputDir);
-  const summary = (await read('analysis.json')) as AnalysisSummaryFile | null;
-  const findings = await read('findings.json');
   return {
-    opportunities: stored?.opportunities ?? [], findings: Array.isArray(findings) ? (findings as Finding[]) : null, brief: summary?.brief ?? null,
+    opportunities: stored?.opportunities ?? [], findings: await readFindings(outputDir), brief: (await readAnalysisSummary(outputDir))?.brief ?? null,
     suppressedByRule: stored?.suppressedByRule ?? {}, engineVersion: stored?.engineVersion, ranInFull: stored?.ranInFull,
   };
-}
-
-const ANALYZER_IDS = ANALYZER_DEFINITIONS.map((a) => a.id);
-
-/** Escape a literal for a regular expression. */
-const escapeRegExp = (text: string): string => text.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
-
-/** `ai`, `*` or `a*`: an analyzer ID or a glob over them. */
-function matches(pattern: string, id: string): boolean {
-  if (!pattern.includes('*')) return pattern === id;
-  return new RegExp(`^${pattern.split('*').map(escapeRegExp).join('.*')}$`).test(id);
-}
-
-/**
- * The analyzers to run: `--analyzers` when given, else the config's
- * `analyzers.enabled` minus `analyzers.disabled`. `ids` is undefined when
- * every analyzer runs. Names that match no analyzer are returned to be reported.
- */
-export function selectAnalyzers(flag: string | undefined, enabled: string[], disabled: string[]): { ids: string[] | undefined; unknown: string[] } {
-  const wanted = flag ? flag.split(',').map((x) => x.trim()).filter(Boolean) : enabled;
-  const off = flag ? [] : disabled;
-  const unknown = [...wanted, ...off].filter((p) => !ANALYZER_IDS.some((id) => matches(p, id)));
-  const ids = ANALYZER_IDS.filter((id) => wanted.some((p) => matches(p, id)) && !off.some((p) => matches(p, id)));
-  return { ids: ids.length === ANALYZER_IDS.length ? undefined : ids, unknown };
 }
