@@ -119,6 +119,9 @@ export function pageAt(path: PagePath): ListedPage {
   return WRITTEN.find((p) => p.path === path) ?? LIST[0];
 }
 
+/** The places the bar at the top of every page leads to, one press each: nothing is behind a menu that opens on hover. By what the bar says of them, and no more. */
+export const PLACES = (['/product', '/example', '/compare', '/docs', '/changelog'] as const).map((path) => ({ path, title: pageAt(path).title }));
+
 /** The page of a rule, by its address or by the rule's id. */
 export const rulePageOf = (pathOrId: string): RulePage | undefined => RULE_PAGES.find((p) => p.path === pathOrId || p.rule.id === pathOrId);
 

@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { Footer } from '@/components/Footer';
 import { Navbar } from '@/components/Navbar';
-import { DOCS, PAGES, WRITTEN, pageMetadata, rulePageOf, type RulePage } from '@/lib/pages';
+import { DOCS, PAGES, PLACES, WRITTEN, pageMetadata, rulePageOf, type RulePage } from '@/lib/pages';
 import { twin } from '@/lib/twins';
 
 const named = new Map<string, string>(PAGES.map((p) => [p.path, p.title]));
@@ -65,7 +65,7 @@ describe('the names of the pages', () => {
   });
 
   it('are what the bar and the footer call them', () => {
-    render(<><Navbar /><Footer /></>);
+    render(<><Navbar places={PLACES} /><Footer /></>);
     for (const part of [screen.getByRole('banner'), screen.getByRole('contentinfo')]) {
       const links = leading(part);
       expect(links.length).toBeGreaterThan(4);

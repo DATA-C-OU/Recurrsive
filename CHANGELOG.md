@@ -19,11 +19,17 @@ they remain in the git history.
   written of it. Both now rest on the words and the files. Where the code
   moved, every line an explanation or a debate names is named where it stands
   now, and one that cannot be placed for certain is not kept.
+- An explanation that says "answers with a 403" is no longer thrown away for
+  a figure it made up: an HTTP status is told by what stands around it
+  (`a 403`, `(403)`, `401/403`), and a quantity that could be one ("403
+  users") is still held to the evidence.
 - Checking what is kept no longer takes a quarter of an analysis. Files are
   searched as they are written, with a small index, and redacted only when
   their lines are shown; images and programs are not read whole. Redacting
   credentials is three times faster everywhere, with the same result, and a
   server answers its requests between two debates.
+- The website no longer sends every visitor the API reference, the rules and
+  an analysis inside its script: 493 KB of script a page where it was 1,210.
 - A gate that a codebase which was there before anybody looked can pass, and
   that holds it there. Every opportunity keeps how many of its places were
   there when it was first found (`baseline`). What the code adds to it fails
