@@ -613,6 +613,10 @@ input (evidence, locations, code at its first locations, the rules' numbers)
 says the same keeps its explanation without asking the model again. Code that
 only moved in its file says the same: the lines the explanation names are then
 given where they stand now (`places` are those the model was given, in order).
+One that changed otherwise (a place more, another number) goes, and the
+readings of the places whose own code says the same stay, under `readings` of
+the opportunity: the next explanation is written with them, and the model is
+asked to read the other places alone.
 `include_reasoning: true` spends on the model, so while the setting
 `enable_reasoning` is off only an admin may send it (others get
 `403 { code: 'REASONING_OFF' }`); `false` is always accepted. The model is

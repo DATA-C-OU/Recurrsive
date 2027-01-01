@@ -490,7 +490,7 @@ function WhatIsWrong({ opportunity: o, under, onChanged }: { opportunity: Opport
         title={count > 1 ? `What is wrong, and where (${formatCount(count)})` : 'What is wrong, and where'}
         action={<span className="flex flex-wrap items-baseline gap-x-4 gap-y-1">{someClosed(cases) && <button type="button" aria-pressed={all} onClick={() => setAll((v) => !v)} className="text-sm text-link">{all ? 'Open the first alone' : 'Open every place'}</button>}{findings}</span>}
       >
-        <Cases cases={cases} count={count} note={o.code_note ?? null} readings={o.explanation?.findings ?? []} all={all}
+        <Cases cases={cases} count={count} note={o.code_note ?? null} readings={o.explanation?.findings ?? o.readings ?? []} all={all}
           beneath={fixes && onChanged && ((c, first) => <WrittenFix opportunity={o.id} finding={c.finding_id} fixes={fixes} onAsked={async () => onChanged(await getOpportunity(o.id))} first={first} />)} />
       </Part>
     );

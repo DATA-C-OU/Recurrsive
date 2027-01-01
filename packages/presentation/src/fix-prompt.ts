@@ -13,7 +13,7 @@
  * @packageDocumentation
  */
 
-import { PRODUCT, namesOf, placeCount, placeName, placeShown, plural, wayShown, type Opportunity } from '#core';
+import { PRODUCT, namesOf, placeCount, placeName, placeShown, plural, readingsOf, wayShown, type Opportunity } from '#core';
 import { isClosed, ruleOf, stepIsFor, type OpportunityCase, type OpportunityCases } from '#opportunities';
 import { problemStatements, verdictWords } from './reports/index.js';
 
@@ -62,7 +62,7 @@ function caseLine({ statement, locations }: OpportunityCase, most: number, readi
 export function fixPrompt(opportunity: Opportunity, { steps, cases, case_count: count }: OpportunityCases, commit?: string | null): string | null {
   if (isClosed(opportunity)) return null;
   const o = opportunity;
-  const readings = new Map((o.explanation?.findings ?? []).filter((f) => f.verdict !== 'confirmed').map((f) => [f.location, `a language model read it as ${verdictWords(f.verdict).toLowerCase()}`]));
+  const readings = new Map(readingsOf(o).filter((f) => f.verdict !== 'confirmed').map((f) => [f.location, `a language model read it as ${verdictWords(f.verdict).toLowerCase()}`]));
   const lines = cases.length > 0 ? cases.map((c) => caseLine(c, Math.max(3, Math.floor(PLACES_NAMED / cases.length)), readings)) : problemStatements(o.problem).map((s) => `- ${s}`);
   const total = cases.length > 0 ? count : lines.length;
   const plan = o.explanation?.steps ?? [];

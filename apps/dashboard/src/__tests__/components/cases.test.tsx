@@ -186,6 +186,15 @@ describe('the cases of an opportunity', () => {
     expect(within(screen.getByTestId('explanation-findings')).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['src/9.ts:8Unclear Not here any more.']);
   });
 
+  it('keeps a reading beside its code when the explanation it was part of is gone', () => {
+    render(<OpportunityDetail opportunity={{
+      ...makeOpportunity({ readings: [{ location: 'src/1.ts:8', verdict: 'likely_false_positive', reason: 'The wrapper sets one.' }] }),
+      cases: [caseOf(1)], case_count: 1, code_note: null,
+    }} />);
+    expect(within(screen.getByTestId('cases')).getByTestId('reading')).toHaveTextContent('The wrapper sets one.');
+    expect(screen.queryByTestId('explanation-findings')).toBeNull();
+  });
+
   it('says why there is no code, with the commits a rule counted beside the place', () => {
     render(<OpportunityDetail opportunity={{
       ...makeOpportunity(), case_count: 1, code_note: 'No code is kept: the repository’s configuration says so (`output.code`).',

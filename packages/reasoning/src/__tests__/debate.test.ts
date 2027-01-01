@@ -18,7 +18,7 @@ import { extractFacts } from '#engine';
 import type { LLMAdapter, LLMMessage, LLMResponse } from '../llm/adapter.js';
 import { codeContext, type CodeContext } from '../context.js';
 import { citationProblem, debatable, debateVerdicts, withoutStaleDebates } from '../debate.js';
-import { explainOpportunities, explanationInput, explanationInputHash, VERDICT_MEANINGS } from '../explain.js';
+import { explainOpportunities, explanationInput, explanationInputHash, VERDICT_MEANINGS, withoutStaleExplanations } from '../explain.js';
 import { Checkout, sourceExcerpt } from '#engine';
 import { filesTheStepReads, reasonOverAnalysis } from '../step.js';
 import { renderEvidence, ShownLines } from '../context.js';
@@ -302,6 +302,19 @@ describe('a debate kept through commits that do not touch what it was shown', ()
     expect(r.opportunities[0]!.explanation!.findings[0]!.reason).toBe(`The loaders package declares it (${peerNow}).`);
     // Moved again, it is found again
     expect((await withoutStaleDebates(r.opportunities, context)).opportunities).toEqual(before);
+  });
+
+  it('stands when the explanation its reading was part of goes, and is not held again', async () => {
+    const [now] = await held();
+    // Once explained by the code of now, each reading says what it rests on; then another place is found
+    const stood = (await withoutStaleDebates(withoutStaleExplanations([now!], excerpt).opportunities, context)).opportunities[0]!;
+    const more = { ...stood, title: 'Finding m, twice', locations: [...stood.locations, { file: 'package.json', start_line: lineOf('left-pad') }] };
+    const explained = withoutStaleExplanations([more], excerpt);
+    expect(explained.opportunities[0]!.explanation).toBeUndefined();
+    const r = await withoutStaleDebates(explained.opportunities, context, explained.shown);
+    expect(r.dropped).toBe(0);
+    expect(r.opportunities[0]!.readings).toEqual(stood.explanation!.findings);
+    expect(r.opportunities[0]!.readings![0]!.debate!.outcome).toBe('changed');
   });
 
   it('falls when a file says something of it that it was not shown', async () => {

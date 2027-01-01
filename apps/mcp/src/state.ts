@@ -238,8 +238,8 @@ export class ServerState {
     const analysisResult = { findings: run.findings };
     const { compared, since, suppressedByRule } = await this.compareWithBefore(run);
     // What the model wrote for the previous run carries over while what it describes is unchanged (reasonOverAnalysis drops the rest)
-    const previous = new Map((this.analysisCache?.opportunities ?? []).flatMap((o) => (o.explanation ? [[o.id, o.explanation] as const] : [])));
-    const carried = compared.map((o) => (previous.has(o.id) && !o.explanation ? { ...o, explanation: previous.get(o.id)! } : o));
+    const previous = new Map((this.analysisCache?.opportunities ?? []).map((o) => [o.id, { ...(o.explanation ? { explanation: o.explanation } : {}), ...(o.readings ? { readings: o.readings } : {}) }]));
+    const carried = compared.map((o) => (o.explanation ? o : { ...o, ...previous.get(o.id) }));
     const index = healthIndex(run.findings, run.coverage);
     const llm = includeReasoning ? llmFromEnvironment() : null;
     if (includeReasoning && !llm) {

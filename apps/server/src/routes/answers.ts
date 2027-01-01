@@ -9016,6 +9016,10 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    },
    "debate": {
     "$ref": "#/components/schemas/FindingDebate"
+   },
+   "rests_on": {
+    "type": "string",
+    "description": "SHA-256 of what the reading rests on: the rule and what it says is at stake, and the code at this place, without the numbers of its lines. The reading stands while they are the same, whatever becomes of the others."
    }
   },
   "required": [
@@ -10653,6 +10657,13 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    },
    "explanation": {
     "$ref": "#/components/schemas/OpportunityExplanation"
+   },
+   "readings": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/FindingReading"
+    },
+    "description": "The readings of places whose code says the same since, kept when the explanation they were part of no longer holds (a place more, another number): the next explanation is written with them, and reads the others. None beside an explanation, which has its own."
    },
    "implemented_at": {
     "type": "string",

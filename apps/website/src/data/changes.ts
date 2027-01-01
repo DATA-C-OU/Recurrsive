@@ -20,6 +20,7 @@ export const CHANGES: ReadonlyArray<{ on: string; changes: readonly Change[] }> 
   {
     on: '2027-01-01',
     changes: [
+      { what: 'A verdict belongs to its place', says: 'When the same problem turns up in one more file, its explanation is written again, and what the model said of the places you already looked at stays as it was. It reads only what is new.' },
       { what: 'What the model explained stays explained', says: 'An explanation, and the debate behind a verdict, are kept as long as the code they describe says the same. Adding a file, or editing above a line, used to throw them away and ask the model again. Now they stay, and the lines they name move with your code. Checking them takes seconds where it took up to a quarter of an analysis.', see: '/docs/architecture' },
     ],
   },

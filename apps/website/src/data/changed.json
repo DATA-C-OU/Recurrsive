@@ -2,7 +2,7 @@
  "since": "2026-12-31",
  "pages": {
   "/": {"hash":"62dd6e15a662cf14","on":"2026-12-31"},
-  "/changelog": {"hash":"f7fe6b4af4da6484","on":"2027-01-01"},
+  "/changelog": {"hash":"0df150736acf7004","on":"2027-01-01"},
   "/compare": {"hash":"33f444507e78bfd2","on":"2026-12-31"},
   "/compare/coderabbit": {"hash":"112083cc7837a742","on":"2026-12-31"},
   "/compare/codescene": {"hash":"e0998a590155e978","on":"2026-12-31"},
@@ -13,7 +13,7 @@
   "/contact": {"hash":"f6880a0f319b2eeb","on":"2026-12-31"},
   "/docs": {"hash":"4f45b69d156e7f18","on":"2026-12-31"},
   "/docs/api-reference": {"hash":"19e7d874b038b230","on":"2026-12-31"},
-  "/docs/api-shapes": {"hash":"918cacd77830e511","on":"2027-01-01"},
+  "/docs/api-shapes": {"hash":"b476bbee3bfc5b8b","on":"2027-01-01"},
   "/docs/architecture": {"hash":"f2315ef2ecda91b0","on":"2027-01-01"},
   "/docs/cli-reference": {"hash":"022ab0af19ce6816","on":"2026-12-31"},
   "/docs/deployment": {"hash":"1b38e97adcfe5c58","on":"2026-12-31"},

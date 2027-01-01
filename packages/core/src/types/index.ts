@@ -71,6 +71,7 @@ export {
   type DebateOutcome,
   type FindingDebate,
   type FindingReading,
+  readingsOf,
   type ProjectBrief,
   type EffortEstimate,
   type RiskAssessment,

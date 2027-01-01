@@ -29,7 +29,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Citation, DebateOutcome, DebateRound, FindingDebate, FindingReading, FindingVerdict, Lookup, Opportunity } from '#core';
-import { FindingVerdictSchema, appendAll, nowISO, renderExcerpt, turn } from '#core';
+import { FindingVerdictSchema, appendAll, nowISO, readingsOf, renderExcerpt, turn } from '#core';
 import type { LLMAdapter } from './llm/adapter.js';
 import { ask, readAnswer, RejectedAnswer, said, upTo } from './ask.js';
 import { excerptsOf, explanationStands, inputWithExcerpts, ungroundedFigures, VERDICT_MEANINGS, type ShownCode } from './explain.js';
@@ -243,10 +243,10 @@ function initialShown(context: CodeContext, code: readonly ShownCode[]): ShownLi
   return shown;
 }
 
-/** The fingerprint of a debate: what it debated and what it rests on, every piece of evidence in order ({@link groundOf}). */
-function debateHash(explanationHash: string, reading: { location: string; verdict: FindingVerdict; reason: string }, parts: readonly string[]): string {
+/** The fingerprint of a debate: the reading it debated, by what that rests on, and what the debate does, every piece of evidence in order ({@link groundOf}). */
+function debateHash(readingRestsOn: string, reading: { location: string; verdict: FindingVerdict; reason: string }, parts: readonly string[]): string {
   return createHash('sha256')
-    .update([PROMPT_VERSION, CHALLENGE_SYSTEM, DEFENCE_SYSTEM, explanationHash, reading.location, reading.verdict, reading.reason, ...parts].join('\n\u0000\n'))
+    .update([PROMPT_VERSION, CHALLENGE_SYSTEM, DEFENCE_SYSTEM, readingRestsOn, reading.location, reading.verdict, reading.reason, ...parts].join('\n\u0000\n'))
     .digest('hex');
 }
 
@@ -270,8 +270,9 @@ const debated = (location: string, first: { verdict: FindingVerdict; reason: str
  */
 function standingReading(o: Opportunity, reading: FindingReading, context: CodeContext, code: readonly ShownCode[], since?: MovedLines): FindingReading | null {
   const debate = reading.debate;
-  const explanation = o.explanation;
-  if (!debate || !explanation) return null;
+  const written = o.explanation?.input_hash;
+  const ground = reading.rests_on ?? written;
+  if (!debate || ground === undefined) return null;
   const at = parseLocation(reading.location, code);
   if (!at) return null;
   const shown = initialShown(context, code);
@@ -289,10 +290,12 @@ function standingReading(o: Opportunity, reading: FindingReading, context: CodeC
     labels.push(found.map((e) => e.label));
     for (const [k, e] of found.entries()) if (e.line !== undefined) moved.add(e.file, e.line - lineUnder(round.evidence[k] ?? '', e), e.line, e.excerpt.lines.map((l) => l.n));
   }
-  const input_hash = debateHash(explanation.input_hash, debated(reading.location, debate.first), parts);
-  // Held before 2027-01-02, a debate was fingerprinted on every word it was shown, the count of files searched too: it is given the one it has now
-  const before = () => debateHash(explanation.input_hash, { location: reading.location, ...debate.first }, whole);
-  if (input_hash !== debate.input_hash && before() !== debate.input_hash) return null;
+  const input_hash = debateHash(ground, debated(reading.location, debate.first), parts);
+  // Held before 2027-01-02, a debate was fingerprinted on its whole explanation, and before that on every word it was shown, the count of files
+  // searched too: it is given the one it has now
+  const before = (): boolean => written !== undefined
+    && [debateHash(written, debated(reading.location, debate.first), parts), debateHash(written, { location: reading.location, ...debate.first }, whole)].includes(debate.input_hash);
+  if (input_hash !== debate.input_hash && !before()) return null;
   return debateMoved(reading, { ...debate, input_hash }, moved, labels);
 }
 
@@ -319,21 +322,21 @@ export async function withoutStaleDebates(opportunities: Opportunity[], context:
   let dropped = 0;
   const out: Opportunity[] = [];
   for (const o of opportunities) {
-    const explanation = o.explanation;
-    if (!explanation || !explanation.findings.some((f) => f.debate)) {
+    const { explanation } = o;
+    if (!readingsOf(o).some((f) => f.debate)) {
       out.push(o);
       continue;
     }
     const code = shownCode(o, context);
     const findings: FindingReading[] = [];
-    for (const f of explanation.findings) {
+    for (const f of readingsOf(o)) {
       if (f.debate) await turn(); // each looks through the repository: a server answers its requests between two
       const since = explainedOn.get(o.id);
       const kept = f.debate ? standingReading(o, f, context, code, since) : f;
       if (!kept) dropped++;
       findings.push(kept ?? firstReading(f, since));
     }
-    out.push({ ...o, explanation: { ...explanation, findings } });
+    out.push(explanation ? { ...o, explanation: { ...explanation, findings } } : { ...o, readings: findings });
   }
   return { opportunities: out, dropped };
 }
@@ -561,7 +564,7 @@ function applyDefences(lives: readonly Live[], challenges: ReadonlyMap<string, C
 }
 
 /** How a debate ended, by rule, as the reading it leaves. */
-function ending(l: Live, explanationHash: string, model: string): FindingReading & { debate: FindingDebate } {
+function ending(l: Live, readingRestsOn: string, model: string): FindingReading & { debate: FindingDebate } {
   const state = l.state === 'open' ? 'upheld' : l.state === 'contested' ? 'disputed' : l.state;
   const outcome: DebateOutcome = state === 'failed' ? 'unresolved' : state === 'idle' ? 'upheld' : state;
   const challenger = [...l.rounds].reverse().find((r) => r.challenge && !r.challenge.stands)?.challenge?.verdict ?? 'unclear';
@@ -581,7 +584,7 @@ function ending(l: Live, explanationHash: string, model: string): FindingReading
       ...(l.error ? { error: l.error } : {}),
       model,
       generated_at: nowISO(),
-      input_hash: debateHash(explanationHash, debated(l.at.at, l.first), l.parts),
+      input_hash: debateHash(readingRestsOn, debated(l.at.at, l.first), l.parts),
     },
   };
 }
@@ -697,7 +700,7 @@ export async function debateVerdicts(opportunities: Opportunity[], adapter: LLMA
         nothing++;
         continue;
       }
-      const reading = ending(l, explanation.input_hash, answeredBy ?? options.model ?? 'unknown');
+      const reading = ending(l, findings[l.index]!.rests_on ?? explanation.input_hash, answeredBy ?? options.model ?? 'unknown');
       findings[l.index] = { ...findings[l.index]!, verdict: reading.verdict, reason: reading.reason, debate: reading.debate };
       outcomes[reading.debate.outcome]++;
       debated++;
