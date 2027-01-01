@@ -83,15 +83,17 @@ export async function gitAuthEnv(url: string): Promise<Record<string, string>> {
   } catch {
     throw new Error(`The stored token for ${host} cannot be read (SECRETS_ENCRYPTION_KEY changed since it was saved). An admin must save it again under Settings → Repository access.`);
   }
-  const basic = Buffer.from(`${credential.username}:${token}`).toString('base64');
   await store.set(TABLE, host, { ...credential, lastUsedAt: new Date().toISOString() });
-  return {
-    ...base,
-    GIT_CONFIG_COUNT: '1',
-    GIT_CONFIG_KEY_0: `http.https://${host}/.extraHeader`,
-    GIT_CONFIG_VALUE_0: `Authorization: Basic ${basic}`,
-  };
+  return signedFor(host, { username: credential.username, token });
 }
+
+/** The environment of a git process that signs in to one host, and asks nobody: the token is in no argument and no address. */
+export const signedFor = (host: string, { username, token }: { username: string; token: string }): Record<string, string> => ({
+  GIT_TERMINAL_PROMPT: '0',
+  GIT_CONFIG_COUNT: '1',
+  GIT_CONFIG_KEY_0: `http.https://${host}/.extraHeader`,
+  GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(`${username}:${token}`).toString('base64')}`,
+});
 
 /** Turn git's authentication failures into an instruction a person can act on. */
 export function explainCloneFailure(url: string, message: string): string {

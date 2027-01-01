@@ -68,8 +68,8 @@ describe('a fix of a case', () => {
   });
 
   describe('opened as a pull request', () => {
-    const here = { repository: 'org/app', refused: null, code: null };
-    const off = { repository: 'org/app', refused: 'Pull requests are not turned on for app: an admin does it under Integrations, GitHub.', code: 'PULL_REQUESTS_OFF' as const };
+    const here = { repository: 'org/app', calls: 'pull request' as const, refused: null, code: null };
+    const off = { repository: 'org/app', calls: 'pull request' as const, refused: 'Pull requests are not turned on for app: an admin does it under Integrations, GitHub.', code: 'PULL_REQUESTS_OFF' as const };
 
     it('is a press of whoever may decide, says where it goes, and comes before the patch', async () => {
       fetchMock.mockResolvedValue(jsonResponse({ data: {} }, 201));
@@ -86,7 +86,7 @@ describe('a fix of a case', () => {
     });
 
     it('is linked once it is, and says what tells whether it landed', () => {
-      show([{ ...written(), pull_request: { number: 12, url: 'https://github.com/org/app/pull/12', branch: `${PRODUCT.id}/x`, into: 'main', opened_by: 'ana', opened_at: '2026-12-29T01:00:00.000Z' } }], { pull_requests: here });
+      show([{ ...written(), pull_request: { label: '#12', url: 'https://github.com/org/app/pull/12', branch: `${PRODUCT.id}/x`, into: 'main', opened_by: 'ana', opened_at: '2026-12-29T01:00:00.000Z' } }], { pull_requests: here });
       expect(screen.getByRole('link', { name: 'Pull request #12' })).toHaveAttribute('href', 'https://github.com/org/app/pull/12');
       expect(screen.getByTestId('fix-opened')).toHaveTextContent(/on org\/app, into main, by ana .+ Once it is merged, the next analysis says whether the fix landed\./);
       expect(screen.queryByRole('button', { name: 'Open a pull request' })).toBeNull();
@@ -102,7 +102,7 @@ describe('a fix of a case', () => {
     it('waits for an admin, who is led to where it is turned on; nothing is said of it where the repository is elsewhere', () => {
       auth.role = 'admin';
       const asAdmin = show([written()], { pull_requests: off });
-      expect(within(screen.getByTestId('pull-requests-off')).getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', '/github');
+      expect(within(screen.getByTestId('pull-requests-off')).getByRole('link', { name: 'Issues and pull requests' })).toHaveAttribute('href', '/connections');
       asAdmin.unmount();
       auth.role = 'analyst';
       const asAnalyst = show([written()], { pull_requests: off });

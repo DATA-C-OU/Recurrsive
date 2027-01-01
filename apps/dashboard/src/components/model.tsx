@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Check, Trash2, WandSparkles } from 'lucide-react';
 import { buttonClass } from '@/components/button-class';
+import { Choices } from '@/components/choices';
 import { ConfirmButton } from '@/components/confirm-button';
 import { DataView } from '@/components/data-state';
 import { Feedback, type Result } from '@/components/feedback';
@@ -117,17 +118,7 @@ function ChooseForm({ providers, before, onChosen }: { providers: readonly Model
   return (
     <div className="space-y-4">
       <form onSubmit={(e) => sent(e, ask)} className="space-y-4" aria-label="Connect a language model" noValidate>
-        <fieldset>
-          <legend className="mb-2 text-xs text-muted">From</legend>
-          <div className="flex flex-wrap gap-2">
-            {providers.map((p) => (
-              <label key={p.id} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-edge px-3 text-sm text-ink has-checked:border-accent has-checked:bg-fill @3xl/page:min-h-9">
-                <input type="radio" name="provider" value={p.id} checked={p.id === id} onChange={() => change(setId)(p.id)} className="accent-accent" />
-                {p.name}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <Choices legend="From" name="provider" value={id} options={providers} onChange={change(setId)} />
         {provider?.needs_address && (
           <label className="block max-w-xl text-xs text-muted">
             <span className="mb-1 block">Address of its API, which speaks OpenAI&apos;s protocol</span>

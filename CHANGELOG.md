@@ -12,6 +12,18 @@ they remain in the git history.
 
 ### The product
 
+- Opportunities are worked as issues in GitHub, GitLab, Jira or Linear, and proven
+  fixes are opened as pull requests on GitHub and merge requests on GitLab
+  (Integrations, "Issues and pull requests"). A project's issues go to its
+  repository's tracker or to one beside it, and can go elsewhere later. A token is
+  asked whose it is before it is saved. On GitLab, what is about security is opened
+  as a confidential issue on a public project; elsewhere it is withheld as before.
+  The branch of a fix is pushed by git, to every host the same way.
+- A call on an object is no longer taken for a class's static method of the same name,
+  which said of a route that it held the server's thread when it did not.
+- `/api/v1/connections` takes the place of `/api/v1/connections/github`; an
+  opportunity's `issue` and a fix's `pull_request` say their `label` (`#12`,
+  `SHOP-12`) where they had a `number`.
 - A language model is chosen in the dashboard (Settings, "Language model") or with
   `recurrsive model`, and not only by the environment, which still comes first.
   Anthropic, OpenAI, Google, OpenRouter, any other that speaks OpenAI's protocol,

@@ -118,6 +118,8 @@ export interface SymbolFact {
   /** Cognitive complexity (Campbell, SonarSource 2017): breaks in the flow weighted by nesting; 0 for classes and types. */
   complexity: number;
   parameterCount: number;
+  /** A method called on its class and on no object of it (`static open()`; TypeScript and JavaScript). */
+  isStatic?: true;
   /**
    * What a function's code is, without comments and layout: a fingerprint of
    * its parameters and body, and of what the names in it stand for in its

@@ -16,7 +16,7 @@
  * workspace packages it depends on (code cannot call into a package it does
  * not depend on), when there are at most {@link MAX_NAMESAKES} of them and
  * the name is not one every program calls on its values (`push`, `then`,
- * `send`). A member called on a class (`this.name`, `Class.name` of a class
+ * `send`). A static method is never among them: it is called on its class. A member called on a class (`this.name`, `Class.name` of a class
  * of the repository) that the class does not declare is inherited, so it is
  * followed by its name to methods only, never to a function. What cannot be
  * followed is left out: the graph says what is reached, never that something
@@ -443,11 +443,11 @@ export class CallGraph {
    * A member called on something whose origin is not known: the product's
    * functions of that name that `file` can call, when few and not a name
    * every program uses; only methods when what it is called on is known to be
-   * a class.
+   * a class, and a static one only then: no object has it.
    */
   private byItsName(file: string, name: string, only?: 'method'): GraphNode[] {
     if (COMMON[this.typed.get(file) ?? 'js'].has(name)) return [];
-    const all = (this.byName.get(name) ?? []).filter((s) => this.canCall(file, s.loc.file));
+    const all = (this.byName.get(name) ?? []).filter((s) => this.canCall(file, s.loc.file) && (only !== undefined || !s.isStatic));
     const methods = all.filter((s) => s.kind === 'method');
     const chosen = methods.length > 0 || only === 'method' ? methods : all;
     if (chosen.length === 0 || chosen.length > MAX_NAMESAKES) return [];

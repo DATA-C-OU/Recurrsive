@@ -485,17 +485,24 @@ What holds state, and what a restore needs:
   admin turns it off under Settings ("Staying current"), for one project under
   its settings. A repository that does not answer is said on its pages and in
   the log.
-- GitHub: an admin stores a token per GitHub host (Integrations → GitHub) and
-  turns on, for each project, what Recurrsive does in its repository. The
-  token needs only what is turned on: Issues (read and write) to work
-  opportunities as issues, Contents and Pull requests (read and write) to open
-  proven fixes. Limit it to those repositories: a token that may write contents
-  is worth protecting as one. It is a different token from the read-only clone
-  token, and what it does appears as its owner's. It is encrypted with
-  `SECRETS_ENCRYPTION_KEY` like the clone tokens, sent only to that host's API
-  through the outbound guard (public addresses only, no redirects), and never
-  returned or logged. An issue links to its opportunity in the dashboard
-  (`DASHBOARD_URL`, or the one origin `CORS_ORIGIN` lists).
+- Where the team works: an admin connects GitHub, GitLab, Jira or Linear
+  (Integrations → Issues and pull requests), one token for each host, and turns on
+  for each project what Recurrsive does there: its opportunities worked as
+  issues, and its proven fixes opened as pull or merge requests. The system is
+  asked whose the token is before it is saved. It needs only what is turned on,
+  which the page says for each system: on GitHub the permission Issues (read
+  and write) for issues, Contents and Pull requests (read and write) for pull
+  requests, on those repositories alone; on GitLab the scope `api`, and
+  `write_repository` for merge requests; on Jira an account that may create,
+  comment on and move issues; on Linear a key that may create issues and
+  comments. A token that may write contents is worth protecting as one. It is a
+  different token from the read-only clone token, and what it does appears as
+  its owner's: an account made for this is clearest. It is encrypted with
+  `SECRETS_ENCRYPTION_KEY` like the clone tokens, sent only to that host
+  through the outbound guard (public addresses only, or a host you allow with
+  `OUTBOUND_ALLOWED_HOSTS`; no redirects), and never returned or logged. An
+  issue links to its opportunity in the dashboard (`DASHBOARD_URL`, or the one
+  origin `CORS_ORIGIN` lists).
 - The server hands out the command line that matches it, with the server and the
   dashboard it opens on a person's own computer (`open`), to anyone who can reach
   it, without signing in: `curl -fsSL <dashboard>/install.sh | sh`, or

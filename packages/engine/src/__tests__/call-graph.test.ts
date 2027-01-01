@@ -213,6 +213,26 @@ describe('the call graph follows calls across a project', () => {
     ]);
   });
 
+  it('never takes an object\'s method for a static one of the same name, which is called on its class', async () => {
+    const files = (call: string) => ({
+      'package.json': JSON.stringify({ name: 'shop', private: true, dependencies: { fastify: '^5' } }),
+      'src/cache.ts': [
+        "import { openSync } from 'node:fs'",
+        "export class Cache { static open(path: string) { return openSync(path, 'r') }; static read = (path: string) => openSync(path, 'r') }",
+      ].join('\n'),
+      'src/server.ts': [
+        "import Fastify from 'fastify'",
+        "import { Cache } from './cache.js'",
+        'declare const tracker: { open(title: string): Promise<string>; read(id: string): Promise<string> }',
+        'const app = Fastify()',
+        `app.post('/issues', async () => ${call})`,
+      ].join('\n'),
+    });
+    expect(await blockingWork(files("tracker.open('x')"))).toEqual([]);
+    expect(await blockingWork(files("tracker.read('x')"))).toEqual([]);
+    expect(await blockingWork(files("Cache.open('x')"))).toEqual([expect.stringContaining('POST /issues → Cache.open() → openSync()')]);
+  });
+
   it('follows a method by its name alone only into packages the caller depends on', async () => {
     const files = {
       'package.json': JSON.stringify({ name: 'root', private: true, workspaces: ['apps/*', 'packages/*'] }),

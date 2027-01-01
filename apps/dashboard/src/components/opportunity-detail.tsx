@@ -256,9 +256,9 @@ function DecisionBar({ opportunity, onChanged }: { opportunity: Opportunity; onC
         <p className="mt-2 text-xs text-muted" data-testid="issue-link">
           Tracked as{' '}
           <a href={opportunity.issue.url} target="_blank" rel="noopener noreferrer" className="text-link">
-            issue #{opportunity.issue.number}
+            {opportunity.issue.label}
           </a>{' '}
-          ({opportunity.issue.state}) in the repository&apos;s tracker. {PRODUCT.name} keeps it to the decision and to what the next analysis verifies.
+          ({opportunity.issue.state}) in {opportunity.issue.system}. {PRODUCT.name} keeps it to the decision and to what the next analysis verifies.
         </p>
       )}
       {canDecide && (offered.length > 0 || before) && (

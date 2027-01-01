@@ -25,7 +25,7 @@ const ANATOMY = [
 
 const LOOP = [
   { title: 'Decide', says: 'Accept, reject with a reason, or archive: one or several at once, by keyboard, and undone until the next analysis. A decision carries over from one analysis to the next.' },
-  { title: 'Change', says: `Hand it to your coding agent with everything it needs, work it as an issue in the repository on GitHub, which accepting opens, or have a fix written, proven by the rules and opened there as a pull request when you press. Nothing about security is opened on a public repository. Before the change lands, ${PRODUCT.command} change says what it introduces, fixes and suppresses.` },
+  { title: 'Change', says: `Hand it to your coding agent with everything it needs, work it as an issue in GitHub, GitLab, Jira or Linear, which accepting opens, or have a fix written, proven by the rules and opened as a pull request on GitHub or GitLab when you press. Nothing about security is opened where anyone can read it. Before the change lands, ${PRODUCT.command} change says what it introduces, fixes and suppresses.` },
   { title: 'Re-analyze', says: 'By itself once the code has moved, on demand, on a schedule, or in CI. The same code always gives the same opportunities, with the same ids.' },
   { title: 'Verify', says: 'Verified when the rule stops reporting it after its code changed or after you took it on, and its issue is closed with that evidence. What comes back is reopened. What disappears with no change to its code is “no longer detected”, never a fix.' },
 ];
@@ -33,7 +33,7 @@ const LOOP = [
 const SURFACES = [
   ['Command line', 'What to do now and why, every opportunity with its code, reports in Markdown, HTML, JSON and SARIF, health, history and search. The gate gives a build its exit code.'],
   ['Your pipeline', 'GitHub Actions, GitLab CI/CD, Azure Pipelines, Bitbucket: what a pull request introduces, each finding beside its line where the host shows it. Older findings do not block it.'],
-  ['Dashboard', 'Each project on its own pages, starting with what to do now; find anything or do anything from one place (Ctrl K). With a language model of yours, ask in your own words beside any page: it links to what it read, and changes nothing until you press. For the workspace: projects, schedules, rules, GitHub issues and pull requests, messages in Slack, Microsoft Teams, Google Chat or Discord, people, single sign-on and the audit trail.'],
+  ['Dashboard', 'Each project on its own pages, starting with what to do now; find anything or do anything from one place (Ctrl K). With a language model of yours, ask in your own words beside any page: it links to what it read, and changes nothing until you press. For the workspace: projects, schedules, rules, issues in GitHub, GitLab, Jira or Linear, pull requests, messages in Slack, Microsoft Teams, Google Chat or Discord, people, single sign-on and the audit trail.'],
   ['Coding agents, over MCP', 'The analysis, the graph and the decisions for an assistant, a check after each edit, and a prompt that takes an agent through a fix until its check passes.'],
   ['API', 'REST and WebSocket. The OpenAPI description is generated from the routes the server registers, with the role each needs.'],
 ];

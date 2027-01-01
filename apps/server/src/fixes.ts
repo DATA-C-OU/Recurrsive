@@ -21,9 +21,10 @@ import { isClosed, ruleOf, type OpportunityCase, type OpportunityCases } from '#
 import { TokenBudgetSpentError, whyNoFix, whyNoFixOf, withTokenBudget, writeFix, type FixStage, type LLMAdapter, type Looked, type WrittenFix } from '#reasoning';
 import { inBackground } from './background.js';
 import { filesAt, removeClone } from './checkout.js';
-import { disclosedPrivately, gitHubRepositoryOf, lookAt } from './connections/github.js';
-import { linkOf } from './connections/issues.js';
-import { isAllowed, nameOf, openPullRequest, type PullRequest } from './connections/pull-requests.js';
+import { askAbout, WHERE } from './connections/accounts.js';
+import { disclosedPrivately, linkOf } from './connections/issues.js';
+import { isAllowed, openPullRequest, reviewedAt, type PullRequest } from './connections/pull-requests.js';
+import type { Reviews } from './connections/system.js';
 import { emit } from './events/bus.js';
 import { pullRequestOf } from './fix-pull-request.js';
 import type { RulesAsked } from './fix-worker.js';
@@ -100,14 +101,15 @@ export interface OpportunityFixes {
   refused_of: Record<string, string>;
   /** Those asked for: the last of each finding, the most severe case's first. */
   asked: FixAsked[];
-  /** Whether a proven one can be opened as a pull request; null where the project's repository is not on GitHub. */
+  /** Whether a proven one can be opened for review; null where the project's repository is on no system that can be connected. */
   pull_requests: PullRequestsHere | null;
 }
 
-/** Whether a proven fix of an opportunity can be opened as a pull request, and where. */
+/** Whether a proven fix of an opportunity can be opened for review, where, and what that system calls it. */
 export interface PullRequestsHere {
   /** `owner/name`. */
   repository: string;
+  calls: Reviews['calls'];
   /** Why not; null when it can. */
   refused: string | null;
   /** `PULL_REQUESTS_OFF` where an admin has not allowed it, `CLOSED` for a closed opportunity. */
@@ -154,14 +156,15 @@ function refusalOf(project: ProjectRecord | null, commit: string | null | undefi
   return null;
 }
 
-/** Whether a proven fix of it can be opened as a pull request, as far as that is known without asking GitHub. */
+/** Whether a proven fix of it can be opened as a pull request, as far as that is known without asking its system. */
 async function pullRequestsHere(project: ProjectRecord | null, opportunity: Pick<Opportunity, 'status'>): Promise<PullRequestsHere | null> {
-  const repository = project ? gitHubRepositoryOf(project.repository) : null;
-  if (!project || !repository) return null;
-  const not = !(await isAllowed(project.id)) ? { refused: `Pull requests are not turned on for ${project.name}: an admin does it under Integrations, GitHub.`, code: 'PULL_REQUESTS_OFF' as const }
-    : isClosed(opportunity) ? { refused: 'It is closed: reopen it to open a pull request.', code: 'CLOSED' as const }
+  const its = project && await reviewedAt(project);
+  if (!project || !its) return null;
+  const { place, reviews: { calls } } = its;
+  const not = !(await isAllowed(project.id)) ? { refused: `${calls[0]!.toUpperCase()}${calls.slice(1)}s are not turned on for ${project.name}: an admin does it under ${WHERE}.`, code: 'PULL_REQUESTS_OFF' as const }
+    : isClosed(opportunity) ? { refused: `It is closed: reopen it to open a ${calls}.`, code: 'CLOSED' as const }
       : { refused: null, code: null };
-  return { repository: nameOf(repository), ...not };
+  return { repository: place.name, calls, ...not };
 }
 
 /** What is said of fixes on an opportunity's page. */
@@ -287,7 +290,7 @@ const opening = new Map<string, Promise<KeptFix>>();
  * One that was opened already is the answer. It takes the opportunity on:
  * one nobody had decided on is accepted.
  *
- * @throws {HttpError} 404 UNKNOWN_FIX; 409 NOT_PROVEN, REDACTED, PULL_REQUESTS_OFF, CLOSED, NOT_ON_GITHUB or PUBLIC_REPOSITORY; and what GitHub refuses.
+ * @throws {HttpError} 404 UNKNOWN_FIX; 409 NOT_PROVEN, REDACTED, PULL_REQUESTS_OFF, CLOSED, NOT_CONNECTABLE or PUBLIC_REPOSITORY; and what the system refuses.
  */
 export async function openFix({ project, state, opportunity, its, finding, person }: FixRequest & { finding: string }): Promise<{ asked: FixAsked; isNew: boolean }> {
   const theCase = its.cases.find((c) => c.finding_id === finding);
@@ -299,22 +302,23 @@ export async function openFix({ project, state, opportunity, its, finding, perso
   if (!fix?.proven) throw new HttpError(409, 'Only a fix the rules proved is opened as a pull request.', 'NOT_PROVEN');
   if (!fix.applies) throw new HttpError(409, `A credential stands in the lines it changes, and what is kept of them is redacted: make this change by hand, or with \`${PRODUCT.command} fix\` in your clone.`, 'REDACTED');
   const here = await pullRequestsHere(project, opportunity);
-  const repository = gitHubRepositoryOf(project.repository);
-  if (!here || !repository) throw new HttpError(409, `${project.name} is not a repository on a GitHub host.`, 'NOT_ON_GITHUB');
+  const reviewed = await reviewedAt(project);
+  if (!here || !reviewed) throw new HttpError(409, `${project.name} is no repository on a system connected here.`, 'NOT_CONNECTABLE');
+  const { place, reviews } = reviewed;
   if (here.refused !== null) throw new HttpError(409, here.refused, here.code ?? undefined);
 
   const key = keyOf(project.id, finding);
   const underWay = opening.get(key);
   const work = underWay ?? (async (): Promise<KeptFix> => {
-    if (disclosedPrivately(opportunity.category) && (await lookAt(repository, 'pull requests')).public) {
-      throw new HttpError(409, `${nameOf(repository)} is public, and a pull request would show everyone this weakness before the fix is out. Take the patch into a private fork of a security advisory instead.`, 'PUBLIC_REPOSITORY');
+    if (disclosedPrivately(opportunity.category) && (await reviews.look(await askAbout(place, 'reviews'), place)).public) {
+      throw new HttpError(409, `${place.name} is public, and a ${reviews.calls} would show everyone this weakness before the fix is out. Take the patch into a private fork of a security advisory instead.`, 'PUBLIC_REPOSITORY');
     }
     const title = state.getAnalysisCache()?.findings?.find((f) => f.id === finding)?.title ?? opportunity.title;
-    const text = pullRequestOf({ project, repository, opportunity, title, case: theCase, fix, issue: await linkOf(project.id, opportunity.id) });
+    const text = pullRequestOf({ project, place, opportunity, title, case: theCase, fix, issue: await linkOf(project.id, opportunity.id) });
     const dir = path.join(cloneRoot(), `pull-request-${generateId()}`);
     try {
       const root = await filesAt(project.repository, fix.commit, dir);
-      const pullRequest = await openPullRequest(repository, { root, commit: fix.commit, patch: fix.diff, into: project.branch ?? null, ...text }, person.username ?? null);
+      const pullRequest = await openPullRequest(project, reviewed, { root, commit: fix.commit, patch: fix.diff, into: project.branch ?? null, ...text }, person.username ?? null);
       const opened: KeptFix = { ...kept, pullRequest };
       await store.set<KeptFix>(FIXES, key, opened);
       return opened;

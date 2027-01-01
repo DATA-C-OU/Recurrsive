@@ -86,7 +86,7 @@ export const QUESTIONS: ReadonlyArray<{ id: QuestionId; asks: string; glance?: s
   },
   {
     id: 'opens', asks: 'Does it open the pull request?',
-    says: 'Yes, on GitHub, once an admin turns that on for the project: a person presses, and a proven fix is opened on a branch of its own. Nothing is merged. Anywhere else, a fix is a patch you apply with one command.',
+    says: 'Yes, on GitHub and GitLab, once an admin turns that on for the project: a person presses, and a proven fix is opened on a branch of its own. Nothing is merged. Anywhere else, a fix is a patch you apply with one command.',
     see: { path: '/docs/getting-started', title: 'Getting started' },
   },
   {

@@ -534,6 +534,9 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     return { ...(checked.length > 0 ? { checksHanded: checked } : {}), ...takesBodyOf(fn, fw), ...handsOn(fn), ...(own ? { ownText: own } : {}), ...(fn.body && guards(fn) ? { guardsUrl: true as const } : {}), ...(isCallback(fn) && resultIsKept(fn) ? { keepsResult: true as const } : {}) };
   };
 
+  /** Whether a method is its class's own, `static`: declared so, or held by a field that is. */
+  const isOfClass = (node: ts.Node): boolean => [node, node.parent].some((one) => ts.isClassElement(one) && (ts.getCombinedModifierFlags(one) & ts.ModifierFlags.Static) !== 0);
+
   const pushSymbol = (node: ts.Node, kind: SymbolFact['kind'], name: string, qualified: string, params: number, complexity = kind === 'function' || kind === 'method' ? complexityOf(node) : 0): void => {
     const l = loc(node);
     out.symbols.push({
@@ -547,6 +550,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
       lineCount: (l.endLine ?? l.line) - l.line + 1,
       complexity,
       parameterCount: params,
+      ...(kind === 'method' && isOfClass(node) ? { isStatic: true as const } : {}),
       ...(kind === 'function' || kind === 'method' ? writtenTs(node, name, module, sf) : {}),
       ...handedTo(node, kind),
     });

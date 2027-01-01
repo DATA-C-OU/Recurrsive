@@ -11,7 +11,7 @@ import { promisify } from 'node:util';
 import { PRODUCT, createLogger, HISTORY_DEFAULTS, plural, counted } from '#core';
 import { FETCH_VERSIONS, git, gitLine, versionsToFetch } from '#engine';
 import { limit } from './config/limits.js';
-import { explainCloneFailure, gitAuthEnv } from './git-credentials.js';
+import { explainCloneFailure, gitAuthEnv, signedFor } from './git-credentials.js';
 import { analysedPathOf, gitUrlProblem, isGitUrl } from './project-records.js';
 import { assertPublicUrl } from './security/outbound.js';
 import { cloneRoot, isWithin } from './security/paths.js';
@@ -280,6 +280,52 @@ export async function filesAt(repository: string, commit: string, into: string):
   await refuseTooLarge(into, repository);
   return into;
 }
+
+/** Who git signs in as to write to a repository: never the read-only token it is cloned with. */
+export interface SignsIn {
+  username: string;
+  token: string;
+}
+
+/** Branches tried, at most, when the first is taken. */
+const NAMES = 9;
+
+/** A push, under the protections of a clone: what the remote says of a refusal is the error. */
+async function push(root: string, repository: string, args: readonly string[], as: SignsIn): Promise<void> {
+  await assertReachableGitUrl(repository);
+  try {
+    await execFileAsync('git', ['-C', root, ...gitTransport(), 'push', '--quiet', '--no-verify', ...args], {
+      timeout: 120_000, maxBuffer: 10 * 1024 * 1024, env: { ...process.env, ...signedFor(new URL(repository).host.toLowerCase(), as) },
+    });
+  } catch (err) {
+    const said = String((err as { stderr?: unknown }).stderr ?? (err instanceof Error ? err.message : err));
+    const lines = said.split('\n').map((l) => l.replace(/^(?:remote|error|fatal):\s*/, '').trim()).filter((l) => l !== '' && !/^(?:To |hint:)/.test(l));
+    throw new Error(lines.slice(0, 4).join('; ').slice(0, 500) || 'git push failed');
+  }
+}
+
+/**
+ * Pushes a commit as a branch that was not there: called so, or so with a
+ * number where that is taken. No branch that was there is written to.
+ * @returns what the branch is called
+ */
+export async function pushNewBranch(root: string, repository: string, { commit, called }: { commit: string; called: string }, as: SignsIn): Promise<string> {
+  for (let nth = 1; ; nth++) {
+    const branch = nth === 1 ? called : `${called}-${nth}`;
+    const ref = `refs/heads/${branch}`;
+    try {
+      // The lease is on nothing: a branch of that name refuses it
+      await push(root, repository, [`--force-with-lease=${ref}:`, '--', repository, `${commit}:${ref}`], as);
+      return branch;
+    } catch (err) {
+      if (nth === NAMES || !(err instanceof Error && /stale info|already exists/i.test(err.message))) throw err;
+    }
+  }
+}
+
+/** Removes a branch that was pushed, as long as it is where it was left. */
+export const removeBranch = (root: string, repository: string, { commit, branch }: { commit: string; branch: string }, as: SignsIn): Promise<void> =>
+  push(root, repository, [`--force-with-lease=refs/heads/${branch}:${commit}`, '--', repository, `:refs/heads/${branch}`], as);
 
 /**
  * Fetches the older versions of files that the analysis reads from the

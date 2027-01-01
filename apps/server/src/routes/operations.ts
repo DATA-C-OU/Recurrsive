@@ -188,7 +188,7 @@ export const AREAS: readonly Area[] = [
     },
   },
   {
-    id: 'connections', name: 'Repositories, pushes and GitHub', says: 'What the server may reach on your git host. A token is stored encrypted and never returned.',
+    id: 'connections', name: 'Repositories, pushes, issues and pull requests', says: 'What the server may reach on your git host, and where your team works its issues. A token is stored encrypted and never returned.',
     operations: {
       'GET /api/v1/git-credentials': 'The hosts the server holds a token for, never the tokens.',
       'PUT /api/v1/git-credentials/:host': 'Store a read-only token for cloning private repositories of a host.',
@@ -202,10 +202,11 @@ export const AREAS: readonly Area[] = [
       'DELETE /api/v1/push-hook': 'Turn it off, and delete the record of its deliveries.',
       'GET /api/v1/push-hook/deliveries': 'The latest 50 deliveries from GitHub, newest first, and what was done with each.',
       'POST /api/v1/hooks/github': 'Where GitHub sends its pushes. A delivery is accepted by its signature.',
-      'GET /api/v1/connections/github': 'The GitHub hosts with a token, and every project: its repository there, whether its opportunities are worked as issues, and whether a proven fix may be opened as a pull request.',
-      'PUT /api/v1/connections/github/hosts/:host': `Store the token ${PRODUCT.name} works with on a GitHub host.`,
-      'DELETE /api/v1/connections/github/hosts/:host': 'Remove that token.',
-      'PUT /api/v1/connections/github/projects/:project': `Turn on or off what ${PRODUCT.name} does in a project’s GitHub repository: \`issues\`, its opportunities worked as issues (one is opened at once for each already accepted, and a verified fix closes it), and \`pull_requests\`, proven fixes opened by whoever presses for it. Nothing about security or privacy is opened in a public repository.`,
+      'GET /api/v1/connections': 'The systems that can be connected (GitHub, GitLab, Jira, Linear), the accounts there are, never a token, and every project: its repository, where its opportunities are worked as issues, and whether a proven fix may be opened for review.',
+      'PUT /api/v1/connections/accounts/:system/:host': `Save the token ${PRODUCT.name} works with in a system. The system is asked whose it is first: one it does not take is not saved.`,
+      'DELETE /api/v1/connections/accounts/:system/:host': 'Remove that token. What was opened with it stays.',
+      'GET /api/v1/connections/accounts/:system/:host/places': 'Where the issues of a project can go in a tracker beside the repository: the projects of a Jira, the teams of a Linear. None for a system that keeps them in the repository.',
+      'PUT /api/v1/connections/projects/:project': `Turn on or off what ${PRODUCT.name} does for a project where its team works: \`issues\`, its opportunities worked as issues, in the place \`issues_in\` names or its repository’s own (one is opened at once for each already accepted, and a verified fix closes it), and \`pull_requests\`, proven fixes opened by whoever presses for it. Nothing about security or privacy is opened where anyone reads it.`,
     },
   },
   {
