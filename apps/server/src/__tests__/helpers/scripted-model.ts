@@ -33,11 +33,12 @@ function whole(res: ServerResponse, { text = '' }: Exclude<Says, 'nothing yet'>)
   res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ model: 'scripted', choices: [{ index: 0, message: { role: 'assistant', content: text }, finish_reason: 'stop' }], usage: { prompt_tokens: 900, completion_tokens: 100, total_tokens: 1000 } }));
 }
 
-/** Starts it and points the server's variables at it. */
-export async function scriptedModel(): Promise<{ asked: Asked[]; says: (...turns: Array<Says | ((asked: Asked) => Says)>) => void; close: () => Promise<void> }> {
+/** Starts it and points the server's variables at it; or nothing at it, for an admin to choose it at its address. */
+export async function scriptedModel({ isChosenHere = true } = {}): Promise<{ address: string; asked: Asked[]; says: (...turns: Array<Says | ((asked: Asked) => Says)>) => void; close: () => Promise<void> }> {
   const asked: Asked[] = [];
   let turns: Array<Says | ((asked: Asked) => Says)> = [];
   const server = createServer((req, res) => {
+    if (req.url?.endsWith('/models')) return void res.writeHead(200, { 'content-type': 'application/json' }).end('{"data":[{"id":"scripted"}]}');
     let raw = '';
     req.on('data', (c: Buffer) => (raw += c.toString()));
     req.on('end', () => {
@@ -52,8 +53,11 @@ export async function scriptedModel(): Promise<{ asked: Asked[]; says: (...turns
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const before = Object.fromEntries(VARIABLES.map((v) => [v, process.env[v]]));
-  Object.assign(process.env, { [PRODUCT.setting('LLM_PROVIDER')]: 'openai', [PRODUCT.setting('LLM_API_KEY')]: 'test-key', [PRODUCT.setting('LLM_MODEL')]: 'scripted', [PRODUCT.setting('LLM_BASE_URL')]: `http://127.0.0.1:${(server.address() as AddressInfo).port}` });
+  const address = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  for (const v of VARIABLES) delete process.env[v];
+  if (isChosenHere) Object.assign(process.env, { [PRODUCT.setting('LLM_PROVIDER')]: 'openai', [PRODUCT.setting('LLM_API_KEY')]: 'test-key', [PRODUCT.setting('LLM_MODEL')]: 'scripted', [PRODUCT.setting('LLM_BASE_URL')]: address });
   return {
+    address,
     asked,
     says: (...next) => {
       turns = [...next];

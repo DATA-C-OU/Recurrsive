@@ -44,6 +44,8 @@ export interface OpenAIAdapterConfig {
   defaultTimeoutMs?: number;
   /** Maximum retry attempts on transient errors (default: 3). */
   maxRetries?: number;
+  /** How requests go out (default: this process's `fetch`). */
+  fetch?: typeof fetch;
 }
 
 // ---------------------------------------------------------------------------
@@ -74,7 +76,15 @@ interface OpenAIErrorResponse {
     message: string;
     type: string;
     code: string | null;
+    param?: string | null;
   };
+}
+
+/** A setting of ours that the model does not take. */
+class RefusedSetting extends ReasoningError {
+  constructor(readonly setting: string, message: string) {
+    super(message, 'LLM_BAD_REQUEST');
+  }
 }
 
 /** Whether a request was ended from here: stopped, or out of time. */
@@ -109,6 +119,9 @@ export class OpenAIAdapter implements LLMAdapter, Converser {
   private readonly defaultMaxTokens: number;
   private readonly defaultTimeoutMs: number;
   private readonly maxRetries: number;
+  private readonly fetch: typeof fetch;
+  /** What the model said it does not take, and what it takes instead: learned from its first refusal, and not sent again. */
+  private readonly instead = new Map<string, string | null>();
 
   /**
    * @param config - Adapter configuration.
@@ -122,6 +135,7 @@ export class OpenAIAdapter implements LLMAdapter, Converser {
     this.defaultMaxTokens = config.defaultMaxTokens ?? 4096;
     this.defaultTimeoutMs = config.defaultTimeoutMs ?? 60_000;
     this.maxRetries = config.maxRetries ?? 3;
+    this.fetch = config.fetch ?? fetch;
   }
 
   // ── Public API ───────────────────────────────────────────────────────────
@@ -288,8 +302,32 @@ export class OpenAIAdapter implements LLMAdapter, Converser {
     }
   }
 
-  /** Sends a request; an answer that is not a success is an error that says why. */
+  /** The body without what this model said it does not take. */
+  private taken(body: Record<string, unknown>): Record<string, unknown> {
+    return Object.fromEntries(Object.entries(body).flatMap(([name, value]) => {
+      const other = this.instead.get(name);
+      return other === undefined ? [[name, value]] : other === null ? [] : [[other, value]];
+    }));
+  }
+
+  /**
+   * Sends a request; an answer that is not a success is an error that says why. A model that refuses one of our
+   * settings (the newer ones of OpenAI take no temperature, and call the cap of an answer something else) is asked
+   * again without it, at once.
+   */
   private async post(body: Record<string, unknown>, signal: AbortSignal): Promise<Response> {
+    for (;;) {
+      try {
+        return await this.postOnce(this.taken(body), signal);
+      } catch (err) {
+        const refused = err instanceof RefusedSetting && err.setting in body && !this.instead.has(err.setting) ? err : null;
+        if (!refused) throw err;
+        this.instead.set(refused.setting, refused.setting === 'max_tokens' ? 'max_completion_tokens' : null);
+      }
+    }
+  }
+
+  private async postOnce(body: Record<string, unknown>, signal: AbortSignal): Promise<Response> {
     const url = `${this.baseUrl}/chat/completions`;
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -301,7 +339,7 @@ export class OpenAIAdapter implements LLMAdapter, Converser {
 
     let response: Response;
     try {
-      response = await fetch(url, {
+      response = await this.fetch(url, {
         method: 'POST',
         headers,
         body: JSON.stringify(body),
@@ -320,18 +358,21 @@ export class OpenAIAdapter implements LLMAdapter, Converser {
     if (!response.ok) {
       const errorBody = await response.text().catch(() => '');
       let errorMessage = `LLM API returned HTTP ${response.status}`;
+      let setting: string | null = null;
 
       try {
         const parsed = JSON.parse(errorBody) as OpenAIErrorResponse;
         if (parsed.error?.message) {
           errorMessage = `LLM API error: ${parsed.error.message}`;
         }
+        if (response.status === 400 && /^unsupported_(?:parameter|value)$/.test(parsed.error?.code ?? '')) setting = parsed.error?.param ?? null;
       } catch { // fallback to raw
         if (errorBody) {
           errorMessage = `LLM API error (HTTP ${response.status}): ${errorBody.slice(0, 500)}`;
         }
       }
 
+      if (setting) throw new RefusedSetting(setting, errorMessage);
       const code = this.classifyHttpError(response.status);
       const error = new ReasoningError(errorMessage, code);
 

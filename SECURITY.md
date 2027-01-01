@@ -54,7 +54,7 @@ What the code does today:
   memory. Neither changes your code.
 - **What leaves the machine**: only what somebody turns on. Explanations send
   opportunity evidence and short code excerpts to the language model you
-  configure, with every credential Recurrsive recognizes redacted to
+  choose, with every credential Recurrsive recognizes redacted to
   its length and its first characters, four at most; for a finding made from the git
   history, so do the day, id and subject of the commits it counted, never
   their authors, with e-mail addresses in a subject removed. A question asked
@@ -132,7 +132,7 @@ What the code does today:
   repository that talks the model into something else ends as a change the
   rules refuse, or one a person reads before it is theirs.
 - **Secrets at rest** (repository tokens, webhook addresses and secrets, the
-  push secret, metrics tokens) are encrypted with AES-256-GCM under `SECRETS_ENCRYPTION_KEY`;
+  push secret, metrics tokens, the key of a language model) are encrypted with AES-256-GCM under `SECRETS_ENCRYPTION_KEY`;
   links to join or to a new password are kept as hashes; passwords with scrypt.
 - **Outbound calls** (webhooks, metrics, git clones) go to public
   addresses only, follow no redirects and are bounded in size and time.

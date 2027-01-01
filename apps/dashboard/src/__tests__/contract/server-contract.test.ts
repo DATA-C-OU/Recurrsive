@@ -125,7 +125,7 @@ beforeAll(async () => {
   process.env['PUBLIC_URL'] = 'https://api.example.test';
   process.env['DASHBOARD_URL'] = 'https://app.example.test';
 
-  model = await scriptedModel();
+  model = await scriptedModel({ isChosenHere: false });
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
   const admin = await createAccount({ username: 'contract-admin', email: 'contract-admin@example.com', password: PASSWORD, role: 'admin' });
@@ -341,6 +341,13 @@ describe('the dashboard\'s API client against the real server', () => {
     await call('getSsoSignInProviders');
     await call('deleteSsoProvider', 'contract-idp');
 
+    // The model an admin chooses in the settings, which is asked from there on
+    expect((await call('getModel')).in_use).toBeNull();
+    const asked = { provider: 'compatible', base_url: model.address, key: 'test-key' };
+    const { models } = await call('getModelOffers', asked);
+    await call('chooseModel', { ...asked, model: models[0]!.id });
+    await call('getModel');
+
     // Asking in words, with a model that says what it is told to: an answer with a look-up and a card, then one that is stopped
     model.says({ calls: [{ name: 'check_gate', args: { project: project.slug } }, { name: 'start_analysis', args: { project: project.slug } }] }, { text: 'It fails.' });
     await call('getAssistant');
@@ -368,6 +375,7 @@ describe('the dashboard\'s API client against the real server', () => {
     await store.set('fixes', fixKey, { ...kept, pullRequest: { number: 7, url: 'https://github.com/org/app/pull/7', branch: `${PRODUCT.id}/x`, into: 'main', opened_by: 'ana', opened_at: new Date().toISOString() } });
     expect((await call('openPullRequest', sql.id, fault.finding_id)).pull_request).toMatchObject({ number: 7, into: 'main' });
     setProjectScope(null);
+    await call('forgetModel');
 
     await call('takeBackup');
     await call('getBackups');

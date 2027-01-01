@@ -215,7 +215,7 @@ describe('no fix is written', () => {
     delete process.env[PRODUCT.setting('LLM_API_KEY')];
     try {
       expect((await ask()).json()).toMatchObject({ code: 'NO_MODEL' });
-      expect((await page()).fixes.refused).toMatch(/^No model is configured/);
+      expect((await page()).fixes.refused).toMatch(/^No language model is configured/);
     } finally {
       process.env[PRODUCT.setting('LLM_API_KEY')] = key;
     }

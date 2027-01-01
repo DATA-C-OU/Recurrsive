@@ -34,7 +34,7 @@ const code = (text: string): string => text
 /** Ways a file opens a connection: a request, a socket, an SDK's client, git asked for something on another host. */
 const CONNECTS = [
   /(?<![.\w])(?:fetch|safeFetch|undiciFetch)\(/,
-  /=\s*fetch\b/,
+  /(?:=|\?\?)\s*fetch\b/,
   /new Anthropic\(/,
   /['"](?:clone|ls-remote|fetch|push|pull)['"],\s*['"]--/,
   /from ['"](?:node:)?(?:https?|http2|tls|dgram)['"]/,

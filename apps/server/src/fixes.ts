@@ -18,7 +18,7 @@ import { exampleFor } from '#analyzers';
 import { PRODUCT, createLogger, generateId, nowISO, type Opportunity } from '#core';
 import { Checkout, whereTheyMeet, type Proof } from '#engine';
 import { isClosed, ruleOf, type OpportunityCase, type OpportunityCases } from '#opportunities';
-import { llmFromEnvironment, TokenBudgetSpentError, whyNoFix, whyNoFixOf, withTokenBudget, writeFix, type FixStage, type LLMAdapter, type Looked, type WrittenFix } from '#reasoning';
+import { TokenBudgetSpentError, whyNoFix, whyNoFixOf, withTokenBudget, writeFix, type FixStage, type LLMAdapter, type Looked, type WrittenFix } from '#reasoning';
 import { inBackground } from './background.js';
 import { filesAt, removeClone } from './checkout.js';
 import { disclosedPrivately, gitHubRepositoryOf, lookAt } from './connections/github.js';
@@ -34,6 +34,7 @@ import { askingBudget } from './model-budget.js';
 import { analysedPathOfProject, type ProjectRecord } from './project-records.js';
 import { getRuleConfig } from './rule-config.js';
 import { cloneRoot } from './security/paths.js';
+import { serverModel } from './model.js';
 import { projectFactCachePath, type ServerState } from './state.js';
 import { store } from './store.js';
 import { betweenAnalyses } from './turns.js';
@@ -149,7 +150,7 @@ function refusalOf(project: ProjectRecord | null, commit: string | null | undefi
   if (its) return { why: its, code: 'NOT_WRITTEN' };
   if (!project || !commit) return { why: 'The project was analyzed without a commit, and a fix is proven on the files of one.', code: 'NOT_WRITTEN' };
   if (project.modelReads === false) return { why: `No model may read ${project.name}: its settings say so.`, code: 'NOT_FOR_MODELS' };
-  if (!hasModel) return { why: `No model is configured on this server (${PRODUCT.setting('LLM_API_KEY')}).`, code: 'NO_MODEL' };
+  if (!hasModel) return { why: 'No language model is configured here: an admin chooses one under Settings, Language model.', code: 'NO_MODEL' };
   return null;
 }
 
@@ -165,7 +166,7 @@ async function pullRequestsHere(project: ProjectRecord | null, opportunity: Pick
 
 /** What is said of fixes on an opportunity's page. */
 export async function fixesOf(project: ProjectRecord | null, commit: string | null | undefined, opportunity: Opportunity, its: Pick<OpportunityCases, 'steps' | 'cases'>, titleOf: (id: string) => string | undefined): Promise<OpportunityFixes> {
-  const refused = refusalOf(project, commit, llmFromEnvironment() !== null, opportunity, its)?.why ?? null;
+  const refused = refusalOf(project, commit, (await serverModel()) !== null, opportunity, its)?.why ?? null;
   const kept = project ? (await store.entries<KeptFix>(FIXES)).map(([, k]) => k).filter((k) => k.project === project.id) : [];
   const byFinding = new Map(kept.map((k) => [k.finding, k]));
   return {
@@ -204,7 +205,7 @@ function caseOf(cases: readonly OpportunityCase[], finding: string | undefined):
  */
 export async function askForFix({ project, state, opportunity, its, finding, person }: FixRequest): Promise<FixAsked> {
   const { commit } = await state.codeSource();
-  const llm = llmFromEnvironment();
+  const llm = await serverModel();
   const refused = refusalOf(project, commit, llm !== null, opportunity, its);
   if (refused || !project || !commit || !llm) throw new HttpError(409, refused?.why ?? 'No fix can be written here.', refused?.code ?? 'NOT_WRITTEN');
   const theCase = caseOf(its.cases, finding);

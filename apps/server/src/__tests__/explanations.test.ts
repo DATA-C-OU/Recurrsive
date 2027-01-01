@@ -277,7 +277,7 @@ describe('the explanation step of an analysis', () => {
     delete process.env[PRODUCT.setting('LLM_API_KEY')];
     try {
       const none = await analyze(true);
-      expect(none.run).toMatchObject({ status: 'success', explanations: { requested: true, explained: 0, error: `${PRODUCT.setting('LLM_API_KEY')} is not set` } });
+      expect(none.run).toMatchObject({ status: 'success', explanations: { requested: true, explained: 0, error: 'no language model is configured' } });
     } finally {
       process.env[PRODUCT.setting('LLM_API_KEY')] = key;
     }

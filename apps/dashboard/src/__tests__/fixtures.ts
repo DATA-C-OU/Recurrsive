@@ -68,6 +68,13 @@ export function makeOpportunity(overrides: Partial<Opportunity> = {}): Opportuni
 }
 
 /** A fetch Response stand-in. */
+/** `GET /api/v1/model` where no language model is chosen; null for any other URL. */
+export function answerNoModel(url: string): Response | null {
+  return url === '/api/v1/model'
+    ? jsonResponse({ data: { in_use: null, providers: [{ id: 'anthropic', name: 'Anthropic', needs_key: true, needs_address: false, keys_at: null }] } })
+    : null;
+}
+
 export function jsonResponse(body: unknown, status = 200): Response {
   return new Response(body === null ? null : JSON.stringify(body), {
     status,

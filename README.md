@@ -215,7 +215,8 @@ recurrsive analyze . --format sarif --gate   # for CI and code scanning: exit co
 recurrsive gate                             # the verdict for the latest analysis, with the decisions recorded since
 recurrsive change                           # what the working tree's change does against its base: exit code 2 when it does not pass
 recurrsive opportunities                    # review and decide
-RECURRSIVE_LLM_API_KEY=… recurrsive analyze . --explain   # then have a model read them
+recurrsive model                            # choose a language model, if you like: your key, or one that runs here
+recurrsive analyze . --explain              # then have it read them
 recurrsive analyze . --vulnerabilities      # also ask osv.dev about what the lockfiles install
 ```
 
@@ -406,7 +407,7 @@ the working tree.
 A Fastify API (REST and WebSocket) with a Next.js dashboard. It analyses local
 paths or git URLs, keeps decisions and outcomes, and tells a channel in Slack,
 Microsoft Teams, Google Chat or Discord what needs somebody, or a system of
-yours everything that happens. With a language model of yours, people ask in
+yours everything that happens. With a language model of yours, chosen in the settings, people ask in
 their own words: it looks things up with the rights of whoever asks, links to
 what it read, and proposes changes that happen only when they are pressed. On
 GitHub, a project is worked where its team already works: an accepted

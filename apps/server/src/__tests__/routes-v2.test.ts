@@ -84,12 +84,6 @@ vi.mock('#analyzers', async (importOriginal) => ({
   createDefaultAnalyzers: vi.fn().mockReturnValue([]),
 }));
 
-vi.mock('#reasoning', () => ({
-  ReasoningEngine: vi.fn(function () { return {
-    analyze: vi.fn().mockResolvedValue({ hypotheses: [], consensus: null }),
-  }; }),
-}));
-
 vi.mock('#core', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   createLogger: vi.fn().mockReturnValue({

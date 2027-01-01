@@ -5,9 +5,8 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { PRODUCT } from '#core';
+import { userConfigDir } from '#engine';
 
 /** Where a server is when nothing says otherwise. */
 export const DEFAULT_SERVER_URL = 'http://localhost:3000';
@@ -33,9 +32,6 @@ export interface Login { server: string; token: string; refresh?: string; client
 
 /** Normalize a server URL (no trailing slash). */
 export const normalizeServerUrl = (url: string): string => url.trim().replace(/\/+$/, '');
-
-/** Directory holding the user config (`CONFIG_DIR` overrides `~/<folder>`). */
-export const userConfigDir = (): string => process.env[PRODUCT.setting('CONFIG_DIR')] ?? join(homedir(), PRODUCT.folder);
 
 /** Path of the user config file. */
 export const userConfigPath = (): string => join(userConfigDir(), 'config');

@@ -22,7 +22,7 @@
      "name": "include_reasoning",
      "takes": "true or false",
      "required": false,
-     "says": "Whether to add LLM-written explanations to every open opportunity (the findings and ranking do not change; an explanation whose evidence is unchanged since the previous run is reused). Requires the RECURRSIVE_LLM_API_KEY env var. Defaults to false."
+     "says": "Whether to add LLM-written explanations to every open opportunity (the findings and ranking do not change; an explanation whose evidence is unchanged since the previous run is reused). Needs a language model, chosen with `recurrsive model` or named in RECURRSIVE_LLM_API_KEY. Defaults to false."
     },
     {
      "name": "metrics_url",
@@ -247,7 +247,7 @@
   },
   {
    "name": "explain_entity_here",
-   "says": "Use the LLM to explain what an entity does based on its knowledge graph context: its properties and its own relationships, the first 30 of each kind. NOTE: Requires RECURRSIVE_LLM_API_KEY environment variable to be set.",
+   "says": "Use the LLM to explain what an entity does based on its knowledge graph context: its properties and its own relationships, the first 30 of each kind. NOTE: Needs a language model, chosen with `recurrsive model` or named in RECURRSIVE_LLM_API_KEY.",
    "where": "this machine",
    "does": "reads",
    "takes": [

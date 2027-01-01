@@ -23,7 +23,7 @@ const GROUPS: readonly CommandGroup[] = [
   { title: 'Start here', scope: 'local', register: [commands.registerInitCommand, commands.registerAnalyzeCommand, commands.registerNextCommand, commands.registerOpenCommand] },
   { title: 'Decide and fix', scope: 'local', register: [commands.registerOpportunitiesCommand, commands.registerFindingsCommand, commands.registerFixCommand, commands.registerChangeCommand, commands.registerGateCommand] },
   { title: 'Understand the project', scope: 'local', register: [commands.registerHealthCommand, commands.registerTimelineCommand, commands.registerGraphCommand, commands.registerSearchCommand] },
-  { title: 'Reports and settings', scope: 'local', register: [commands.registerReportCommand, commands.registerRulesCommand, commands.registerConfigCommand] },
+  { title: 'Reports and settings', scope: 'local', register: [commands.registerReportCommand, commands.registerRulesCommand, commands.registerConfigCommand, commands.registerModelCommand] },
   { title: 'Work with your coding agent', scope: 'local', register: [commands.registerMcpCommand] },
   { title: 'Work with your server', scope: 'server', register: [commands.registerLoginCommand, commands.registerProjectsCommand, commands.registerAskCommand, commands.registerAnalysesCommand, commands.registerWebhooksCommand, commands.registerAuditCommand] },
 ];

@@ -26,6 +26,7 @@ import { registerReportRoutes } from './reports.js';
 import { registerGateRoutes } from './gate.js';
 import { registerInboxRoutes } from './inbox.js';
 import { registerGitCredentialRoutes } from './git-credentials.js';
+import { registerModelRoutes } from './model.js';
 import { registerConnectionRoutes } from './connections.js';
 import { registerPushHookRoutes } from './push-hook.js';
 import { registerBackupRoutes } from './backups.js';
@@ -89,6 +90,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await registerInboxRoutes(app);
   await registerWebhookRoutes(app);
   await registerGitCredentialRoutes(app);
+  await registerModelRoutes(app);
   await registerConnectionRoutes(app);
   await registerPushHookRoutes(app);
   await registerBackupRoutes(app);

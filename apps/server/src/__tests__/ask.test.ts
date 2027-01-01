@@ -292,10 +292,10 @@ describe('an answer that does not end well', () => {
 
 describe('where nothing is asked of a model', () => {
   it('a workspace without one says so, and one whose admin turned it off', async () => {
-    expect((await get('/api/v1/ask', people.viewer)).json()).toEqual({ data: { answers: true, why: null, model: { provider: 'openai', name: 'scripted' } } });
+    expect((await get('/api/v1/ask', people.viewer)).json()).toEqual({ data: { answers: true, why: null, not: null, model: { provider: 'openai', name: 'scripted' } } });
     const key = process.env[PRODUCT.setting('LLM_API_KEY')];
     delete process.env[PRODUCT.setting('LLM_API_KEY')];
-    expect((await get('/api/v1/ask', people.viewer)).json()).toMatchObject({ data: { answers: false, why: expect.stringContaining('No model is configured'), model: null } });
+    expect((await get('/api/v1/ask', people.viewer)).json()).toMatchObject({ data: { answers: false, why: expect.stringContaining('No language model is configured'), not: 'NO_MODEL', model: null } });
     expect((await post('/api/v1/ask', { question: 'x' })).json()).toMatchObject({ code: 'NO_MODEL' });
     process.env[PRODUCT.setting('LLM_API_KEY')] = key;
 

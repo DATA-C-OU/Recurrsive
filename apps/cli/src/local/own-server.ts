@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { PRODUCT, VERSION } from '#core';
-import { userConfigDir } from '#client';
+import { userConfigDir } from '#engine';
 
 /** Only this computer is answered. */
 const HERE = '127.0.0.1';

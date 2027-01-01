@@ -58,6 +58,8 @@ export type AskConversation = Omit<AskConversationInShort, 'messages'> & { messa
 export interface Assistant {
   answers: boolean;
   why: string | null;
+  /** The same for the page: whether there is a model to choose, or the assistant to turn on. */
+  not: 'NO_MODEL' | 'ASSISTANT_OFF' | null;
   model: { provider: string; name: string } | null;
 }
 

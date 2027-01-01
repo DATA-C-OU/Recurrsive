@@ -15,7 +15,7 @@
  * reads it meanwhile finds it whole.
  */
 
-import { appendFile, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import {
   DEFAULT_OUTPUT_DIRECTORY, KeptCodeSchema, PRODUCT, inTextOrder,
@@ -26,6 +26,7 @@ import type { AnalysisCoverage } from './coverage.js';
 import { scoreFindings } from './health.js';
 import { ranInFull, suppressedCounts, type AnalysisRun } from './pipeline.js';
 import { projectConfigOf } from './project-config.js';
+import { putInPlace } from './put-in-place.js';
 import type { SuppressedLocation } from './suppressions.js';
 
 const FILES = { findings: 'findings.json', opportunities: 'opportunities.json', code: 'code.json', summary: 'analysis.json', history: 'history.jsonl', graph: 'graph.db' } as const;
@@ -205,12 +206,6 @@ export async function stampOf(outputDir: string): Promise<string | null> {
 
 // ── Writing ──────────────────────────────────────────────────────────────────
 
-async function put(path: string, text: string): Promise<void> {
-  const beside = `${path}.${process.pid}`;
-  await writeFile(beside, text, 'utf-8');
-  await rename(beside, path);
-}
-
 /**
  * Keeps what an analysis writes in a project's folder out of its git
  * history, and the configuration in it: results, reports, the graph and the
@@ -239,12 +234,12 @@ export async function keepResultsOutOfGit(outputDir: string): Promise<string | u
 
 /** Keep the opportunities as they are now, with every decision made on them. */
 export function keepOpportunities(outputDir: string, opportunities: readonly Opportunity[]): Promise<void> {
-  return put(join(outputDir, FILES.opportunities), JSON.stringify(opportunities, null, 2));
+  return putInPlace(join(outputDir, FILES.opportunities), JSON.stringify(opportunities, null, 2));
 }
 
 /** Keep this code with the directory's results, in place of what was: of one that may keep none, who said so. */
 export function keepCodeIn(outputDir: string, code: KeptCode): Promise<void> {
-  return put(join(outputDir, FILES.code), JSON.stringify(code));
+  return putInPlace(join(outputDir, FILES.code), JSON.stringify(code));
 }
 
 /** A run as whoever made it has it when it is over. */
@@ -338,10 +333,10 @@ export async function keepRun(outputDir: string, finished: FinishedRun): Promise
   const summary = summaryOf(finished);
   await mkdir(outputDir, { recursive: true });
   await keepResultsOutOfGit(outputDir);
-  await put(join(outputDir, FILES.findings), JSON.stringify(finished.run.findings, null, 2));
+  await putInPlace(join(outputDir, FILES.findings), JSON.stringify(finished.run.findings, null, 2));
   await keepCodeIn(outputDir, finished.run.code);
   await appendFile(join(outputDir, FILES.history), `${JSON.stringify(runRecordOf(summary, finished.run.findings, finished.outcomes))}\n`, 'utf-8');
   await keepOpportunities(outputDir, finished.opportunities);
   // Last: whoever sees another summary finds everything it speaks of
-  await put(join(outputDir, FILES.summary), JSON.stringify(summary, null, 2));
+  await putInPlace(join(outputDir, FILES.summary), JSON.stringify(summary, null, 2));
 }

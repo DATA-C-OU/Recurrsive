@@ -40,6 +40,7 @@ import { hasRole } from '@/lib/navigation';
 import { ShownOnce } from '@/components/callout';
 import { Feedback, type Result } from '@/components/feedback';
 import { More } from '@/components/opens';
+import { ModelSettings } from '@/components/model';
 import { PushDeliveries } from '@/components/push-deliveries';
 import { DASH, formatBytes, formatDateTime, formatMinutes, formatDuration, plural } from '@/lib/format';
 import { providerName } from '@/lib/model-provider';
@@ -272,9 +273,6 @@ function Choice({ title, does, checked, onChange, disabled, children }: { title:
 }
 
 function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfig; canEdit: boolean; onSaved: () => void }) {
-  const personal = usePersonal();
-  const key = PRODUCT.setting('LLM_API_KEY');
-  const noModel = personal ? `No model is configured (set ${key} in the terminal, and open this from it again)` : `No model is configured on the server (${key} is not set)`;
   const saved = choicesOf(config);
   const [chosen, setChosen] = useState(saved);
   const [saving, setSaving] = useState(false);
@@ -345,9 +343,9 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
           onChange={(enable_reasoning) => choose({ enable_reasoning })}
           disabled={!canEdit}
         >
-          {config.reasoning.configured
+          {config.reasoning.provider !== null
             ? `The server asks a model of ${providerName(config.reasoning.provider)}.`
-            : `${noModel}, so no explanations are written even when this is on.`}{' '}
+            : 'No language model is chosen, so no explanations are written even when this is on.'}{' '}
           Each opportunity&apos;s evidence and the code at its first locations are sent to the provider, and for a debated
           verdict the lines its lookups find in the repository; what was written for code that has not changed is reused without
           asking again. The model never changes scores, impact or effort.
@@ -360,9 +358,9 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
           onChange={(assistant) => choose({ assistant })}
           disabled={!canEdit}
         >
-          {config.reasoning.configured
+          {config.reasoning.provider !== null
             ? `Questions are answered by a model of ${providerName(config.reasoning.provider)}, and go there with what is looked up for them:`
-            : `${noModel}, so nothing answers even when this is on. With one, a question goes there with what is looked up for it:`}{' '}
+            : 'No language model is chosen, so nothing answers even when this is on. With one, a question goes there with what is looked up for it:'}{' '}
           findings and the code kept with them, how files are connected, history and decisions, never more than the person who asks may read,
           with credentials redacted. It changes nothing by itself. Questions, and the fixes people ask for, use half of the day&apos;s model budget at most. A project is
           kept from every model in its own settings.
@@ -538,9 +536,10 @@ export default function SettingsPage() {
   const hosted = !usePersonal();
 
   return (
-    <Page title="Settings" subtitle={hosted ? 'How this workspace analyzes, reaches repositories and is deployed. Your own password, sessions and API keys: Your account, in the menu at the top right.' : 'How your projects are analyzed, and how private repositories are reached.'}>
+    <Page title="Settings" subtitle={hosted ? 'How this workspace analyzes, which language model it asks, how it reaches repositories and is deployed. Your own password, sessions and API keys: Your account, in the menu at the top right.' : 'How your projects are analyzed, which language model is asked, and how private repositories are reached.'}>
       <OnThisPage
         items={[
+          ...(isAdmin ? [{ id: 'model', label: 'Language model' }] : []),
           { id: 'analysis', label: 'Analysis' },
           ...(isAdmin
             ? [
@@ -551,6 +550,11 @@ export default function SettingsPage() {
           ...(hosted ? [{ id: 'deployment', label: 'Deployment' }, { id: 'server', label: 'API server' }] : []),
         ]}
       />
+      {isAdmin && (
+        <div id="model" className="scroll-mt-6">
+          <ModelSettings onChanged={config.reload} />
+        </div>
+      )}
       <div id="analysis" className="scroll-mt-6">
         <DataView state={config} loadingLabel="Loading configuration…">
           {(c) => <AnalysisSettings config={c} canEdit={isAdmin} onSaved={config.reload} />}

@@ -10,7 +10,6 @@
 import { Readable } from 'node:stream';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { PRODUCT, createLogger, generateId, nowISO, redactSecretLines, VERSION } from '#core';
-import { defaultLLMModel, llmFromEnvironment } from '#reasoning';
 import { getAnalysisSettings } from '../analysis-settings.js';
 import { answeringFor, ask, type AskEvent, AT_ONCE, isAnswering, press, stopAnswer } from '../ask/answering.js';
 import { personOf } from '../as-person.js';
@@ -18,6 +17,7 @@ import { type Card, type Conversation, conversationFor, conversationsOf, forgetC
 import { namesIn } from '../ask/pages.js';
 import { HttpError } from '../http-error.js';
 import type { AuthUser } from '../middleware/auth.js';
+import { modelInUse, serverModel } from '../model.js';
 import { findProject } from '../project-records.js';
 import * as Q from './query.js';
 
@@ -39,7 +39,7 @@ interface Question {
 
 /** Why nothing can be asked here, or null when it can. */
 async function whyNot(): Promise<{ why: string; code: 'NO_MODEL' | 'ASSISTANT_OFF' } | null> {
-  if (!process.env[PRODUCT.setting('LLM_API_KEY')]) return { why: `No model is configured on this server (${PRODUCT.setting('LLM_API_KEY')}), so nothing answers questions. The search finds projects, opportunities and code by their words.`, code: 'NO_MODEL' };
+  if (!(await modelInUse())) return { why: `No language model is configured here, so nothing answers questions: an admin chooses one under Settings, Language model. The search finds projects, opportunities and code by their words.`, code: 'NO_MODEL' };
   if ((await getAnalysisSettings()).assistant === false) return { why: 'An admin turned the assistant off, under Settings. The search finds projects, opportunities and code by their words.', code: 'ASSISTANT_OFF' };
   return null;
 }
@@ -68,15 +68,17 @@ async function conversationOf(request: FastifyRequest, { question, conversation,
 export async function registerAskRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/v1/ask', async (_request, reply) => {
     const not = await whyNot();
-    const provider = process.env[PRODUCT.setting('LLM_PROVIDER')] ?? 'anthropic';
+    const used = not ? null : await modelInUse();
     return reply.send({
       data: {
         /** Whether a question is answered. */
         answers: not === null,
         /** Why none is. */
         why: not?.why ?? null,
+        /** The same for a program: whether there is a model to choose, or the assistant to turn on. */
+        not: not?.code ?? null,
         /** Who reads what is asked, and what is looked up for it. */
-        model: not ? null : { provider, name: process.env[PRODUCT.setting('LLM_MODEL')] || defaultLLMModel(provider) },
+        model: used && { provider: used.choice.provider, name: used.choice.model },
       },
     });
   });
@@ -97,8 +99,8 @@ export async function registerAskRoutes(app: FastifyInstance): Promise<void> {
     },
   }, async (request, reply) => {
     const not = await whyNot();
-    const llm = llmFromEnvironment();
-    if (not || !llm) throw new HttpError(409, not?.why ?? 'No model is configured on this server.', not?.code ?? 'NO_MODEL');
+    const llm = not ? null : await serverModel();
+    if (not || !llm) throw new HttpError(409, not?.why ?? 'No language model is configured here.', not?.code ?? 'NO_MODEL');
     const person = personOf(app, request, CLIENT);
     if (answeringFor(person.id) >= AT_ONCE) throw new HttpError(429, `${AT_ONCE} answers of yours are being made. Stop one, or wait for it.`, 'ANSWERING');
     // A credential typed into a question is kept nowhere and sent to nobody

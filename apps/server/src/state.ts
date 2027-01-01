@@ -11,7 +11,7 @@
 import * as path from 'node:path';
 import { createGraphClient, type ExtendedGraphClient } from '#graph';
 import { InvalidTransitionError, NothingToUndoError, OpportunityManager, OpportunityNotFoundError } from '#opportunities';
-import { llmFromEnvironment, reasonOverAnalysis, type ReasoningInput } from '#reasoning';
+import { reasonOverAnalysis, type ReasoningInput } from '#reasoning';
 import type { BriefSource } from '#reasoning';
 import {
   describeCoverage, healthIndex, healthOfWeight, keepOpportunities, keepRun, ranInFull, reconcileScopeOf, scoreFindings, SEVERITY_WEIGHT, sizeFactor, storedCoverage, suppressionsSaid, userFactCacheFile,
@@ -28,6 +28,7 @@ import { createHash } from 'node:crypto';
 import { watch, type FSWatcher } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { getAnalysisSettings, type AnalysisSettings } from './analysis-settings.js';
+import { serverModel } from './model.js';
 import { budgetedAdapter } from './model-budget.js';
 import type { PipelineStage } from '#engine';
 import type {
@@ -468,7 +469,7 @@ export class ServerState {
    * the model wrote for code or evidence that changed is dropped on every
    * run; when the run asks for it, every open opportunity is explained, its
    * verdicts are debated against more of the repository, and the analysis is
-   * briefed, reusing what still stands. Requires LLM_API_KEY;
+   * briefed, reusing what still stands. Requires a model (model.ts);
    * without it the analysis still completes and the run records why nothing
    * was written. The model is asked only within the day's budget
    * (`model-budget.ts`): past it, the remaining calls are not made and the
@@ -491,7 +492,7 @@ export class ServerState {
       this.broadcast({ type: 'analysis:progress', timestamp: nowISO(), data: { stage: 'reasoning', detail, phase: 'reasoning', done, total: of } });
     };
     // Every model call of the step goes through today's budget (LLM_DAILY_TOKENS)
-    const configured = requested ? llmFromEnvironment() : null;
+    const configured = requested ? await serverModel() : null;
     const llm = configured ? { adapter: await budgetedAdapter(configured.adapter), model: configured.model } : null;
     if (llm) {
       const open = opportunities.filter((o) => !CLOSED_STATUSES.has(o.status)).length;
@@ -543,7 +544,7 @@ export class ServerState {
         const lookup = { chosen: record?.lookupVulnerabilities ?? undefined, byDefault: defaults.lookup_vulnerabilities === true };
         const laps = new Laps();
         const { run, graph } = await this.runPipeline(laps, analyzers, previousCache?.opportunities ?? [], production.signals, {
-          lookup, keepCode: defaults.keep_code !== false, isRead: reasoning && llmFromEnvironment() !== null, ...(asked.name ? { name: asked.name } : {}),
+          lookup, keepCode: defaults.keep_code !== false, isRead: reasoning && (await serverModel()) !== null, ...(asked.name ? { name: asked.name } : {}),
         });
         await this.storeGraph(run, graph);
         // Judged now, for the model to read what stands; and settled when the reading ends, by what was decided meanwhile

@@ -18,6 +18,7 @@ import { z } from 'zod';
 import type { Entity, Finding } from '#core';
 import { PRODUCT, OpportunityCategorySchema, RelationTypeSchema, SeveritySchema, placeName, plural, counted, ruleOfFinding } from '#core';
 import { findingsWhere, HEALTH_DIMENSIONS, placesIn } from '#engine';
+import { modelHere } from '#reasoning';
 import { circleWords, dependence, type ExtendedGraphClient, mapWords, unnamedWords } from '#graph';
 import { state } from '../state.js';
 import { defineTool, errorResult, onThisMachine, type ErrorResult, textResult, type Toolbox } from '#tools';
@@ -265,7 +266,7 @@ export function registerInspectTools(box: Toolbox): void {
     'Use the LLM to explain what an entity does based on its knowledge ' +
     'graph context: its properties and its own relationships, the first ' +
     `${EXPLAINED_CONNECTIONS} of each kind. ` +
-    `NOTE: Requires ${PRODUCT.setting('LLM_API_KEY')} environment variable to be set.`,
+    `NOTE: Needs a language model, chosen with \`${PRODUCT.command} model\` or named in ${PRODUCT.setting('LLM_API_KEY')}.`,
     {
       entity: z.string().describe(`The entity to explain: ${ENTITY}`),
     },
@@ -276,9 +277,9 @@ export function registerInspectTools(box: Toolbox): void {
         if ('isError' in entity) return entity;
 
         const connections = await graph.connections(entity.id, { limit: EXPLAINED_CONNECTIONS });
-        const apiKey = process.env[PRODUCT.setting('LLM_API_KEY')];
-        const text = apiKey
-          ? await modelExplanation(entity, connections, apiKey).catch((err: unknown) =>
+        const model = await modelHere();
+        const text = model
+          ? await modelExplanation(entity, connections, model).catch((err: unknown) =>
               structuredExplanation(entity, connections, `the model gave none that holds (${err instanceof Error ? err.message : String(err)})`))
           : structuredExplanation(entity, connections);
         return { content: [{ type: 'text' as const, text }] };

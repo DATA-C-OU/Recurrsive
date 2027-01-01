@@ -2204,6 +2204,12 @@
          "says": "Why none is."
         },
         {
+         "name": "data.not",
+         "takes": "NO_MODEL, ASSISTANT_OFF or null",
+         "required": true,
+         "says": "The same for a program: whether there is a model to choose, or the assistant to turn on."
+        },
+        {
          "name": "data.model",
          "takes": "object or null",
          "required": true,
@@ -5600,7 +5606,7 @@
         },
         {
          "name": "data.reasoning.provider",
-         "takes": "text",
+         "takes": "text or null",
          "required": true
         },
         {
@@ -6102,6 +6108,316 @@
        "media": [],
        "fields": [],
        "codes": []
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/api/v1/model",
+     "role": "admin",
+     "says": "The language model this server asks, where that was set, and who one can be had from. Never a key.",
+     "query": [],
+     "body": [],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "data",
+         "takes": "object",
+         "required": true
+        },
+        {
+         "name": "data.in_use",
+         "takes": "object or null",
+         "required": true
+        },
+        {
+         "name": "data.in_use.provider",
+         "takes": "object",
+         "required": true
+        },
+        {
+         "name": "data.in_use.provider.id",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data.in_use.provider.name",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data.in_use.name",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data.in_use.base_url",
+         "takes": "text or null",
+         "required": true
+        },
+        {
+         "name": "data.in_use.has_key",
+         "takes": "true or false",
+         "required": true
+        },
+        {
+         "name": "data.in_use.from",
+         "takes": "environment or saved",
+         "required": true
+        },
+        {
+         "name": "data.in_use.saved_by",
+         "takes": "text or null",
+         "required": true
+        },
+        {
+         "name": "data.in_use.saved_at",
+         "takes": "text or null",
+         "required": true
+        },
+        {
+         "name": "data.providers",
+         "takes": "list of objects",
+         "required": true
+        },
+        {
+         "name": "data.providers[].id",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data.providers[].name",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data.providers[].needs_key",
+         "takes": "true or false",
+         "required": true
+        },
+        {
+         "name": "data.providers[].needs_address",
+         "takes": "true or false",
+         "required": true
+        },
+        {
+         "name": "data.providers[].keys_at",
+         "takes": "text or null",
+         "required": true
+        }
+       ],
+       "codes": []
+      }
+     ]
+    },
+    {
+     "method": "POST",
+     "path": "/api/v1/model/offers",
+     "role": "admin",
+     "says": "The models a key opens. Asking proves the key and spends nothing; nothing is kept.",
+     "query": [],
+     "body": [
+      {
+       "name": "provider",
+       "takes": "anthropic, openai, google, openrouter, ollama or compatible",
+       "required": true,
+       "says": "Who the model is had from"
+      },
+      {
+       "name": "key",
+       "takes": "text, 8 to 1000 characters",
+       "required": false,
+       "says": "Its key. Left out, the one saved for the same provider is meant"
+      },
+      {
+       "name": "base_url",
+       "takes": "text, 8 to 500 characters",
+       "required": false,
+       "says": "Its address, for a provider that has none of its own"
+      }
+     ],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "data",
+         "takes": "object",
+         "required": true
+        },
+        {
+         "name": "data.models",
+         "takes": "list of ListedModel",
+         "required": true
+        },
+        {
+         "name": "data.usual",
+         "takes": "text or null",
+         "required": true
+        }
+       ],
+       "codes": []
+      },
+      {
+       "status": 422,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "MODEL_ADDRESS",
+        "MODEL_ANSWER",
+        "MODEL_KEY"
+       ]
+      }
+     ]
+    },
+    {
+     "method": "PUT",
+     "path": "/api/v1/model",
+     "role": "admin",
+     "says": "Choose the model this server asks. Refused when the provider does not take the key or lists no such model, and where the server’s environment names one.",
+     "query": [],
+     "body": [
+      {
+       "name": "provider",
+       "takes": "anthropic, openai, google, openrouter, ollama or compatible",
+       "required": true,
+       "says": "Who the model is had from"
+      },
+      {
+       "name": "model",
+       "takes": "text, at most 200 characters",
+       "required": true,
+       "says": "Which of the models it lists"
+      },
+      {
+       "name": "key",
+       "takes": "text, 8 to 1000 characters",
+       "required": false,
+       "says": "Its key. Left out, the one saved for the same provider is meant"
+      },
+      {
+       "name": "base_url",
+       "takes": "text, 8 to 500 characters",
+       "required": false,
+       "says": "Its address, for a provider that has none of its own"
+      }
+     ],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "data",
+         "takes": "object",
+         "required": true
+        },
+        {
+         "name": "data.provider",
+         "takes": "object",
+         "required": true
+        },
+        {
+         "name": "data.provider.id",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data.provider.name",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data.name",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "data.base_url",
+         "takes": "text or null",
+         "required": true
+        },
+        {
+         "name": "data.has_key",
+         "takes": "true or false",
+         "required": true
+        },
+        {
+         "name": "data.from",
+         "takes": "environment or saved",
+         "required": true
+        },
+        {
+         "name": "data.saved_by",
+         "takes": "text or null",
+         "required": true
+        },
+        {
+         "name": "data.saved_at",
+         "takes": "text or null",
+         "required": true
+        }
+       ],
+       "codes": []
+      },
+      {
+       "status": 409,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "SET_BY_ENVIRONMENT"
+       ]
+      },
+      {
+       "status": 422,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "MODEL_ADDRESS",
+        "MODEL_ANSWER",
+        "MODEL_KEY",
+        "MODEL_UNKNOWN"
+       ]
+      }
+     ]
+    },
+    {
+     "method": "DELETE",
+     "path": "/api/v1/model",
+     "role": "admin",
+     "says": "Forget the model that was chosen, and its key.",
+     "query": [],
+     "body": [],
+     "answers": [
+      {
+       "status": 204,
+       "media": [],
+       "fields": [],
+       "codes": []
+      },
+      {
+       "status": 404,
+       "media": [],
+       "fields": [],
+       "codes": []
+      },
+      {
+       "status": 409,
+       "media": [],
+       "fields": [],
+       "codes": [
+        "SET_BY_ENVIRONMENT"
+       ]
       }
      ]
     },
@@ -11629,6 +11945,22 @@
     {
      "name": "dependents",
      "takes": "number",
+     "required": true
+    }
+   ]
+  },
+  {
+   "name": "ListedModel",
+   "of": [],
+   "fields": [
+    {
+     "name": "id",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "name",
+     "takes": "text",
      "required": true
     }
    ]

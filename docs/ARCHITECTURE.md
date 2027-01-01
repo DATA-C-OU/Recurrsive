@@ -1176,6 +1176,17 @@ them).
 Optional, and never the source of a number: findings, ranking, scores, effort
 and impact come from the rules. A language model reads them, at two levels.
 
+**Which model.** `llm/providers.ts` has a row for each maker a person can choose
+(its name, its address, where it gives a key, whether it runs on the computer
+itself); `llm/models.ts` asks it which models a key opens, which proves the key
+and costs nothing. A choice has one meaning everywhere: what the environment
+names comes first, else what was saved, by an admin in the server's store (the key
+encrypted, `apps/server/src/model.ts`) or by a person on their own computer
+(`llm/chosen.ts`, a file for them alone, which the terminal, an agent's tools and
+the dashboard of `open` read). A saved address is asked through the same guard
+as a webhook's. A setting a model refuses (`max_tokens`, `temperature`) is
+learned from its answer and not sent again.
+
 **Per opportunity.** `explainOpportunities` asks the model about every open
 opportunity (four at a time; a decided one keeps the explanation it has and is
 not asked about again). There are at most as many opportunities as rules, one

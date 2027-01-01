@@ -521,9 +521,9 @@ describe('helpers', () => {
     });
 
     it('no model configured: says what the run recorded', async () => {
-      serveRun({ requested: true, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 0, error: `${PRODUCT.setting('LLM_API_KEY')} is not set` });
+      serveRun({ requested: true, considered: 0, explained: 0, reused: 0, failed: 0, stale_dropped: 0, error: 'no language model is configured' });
       render(<OpportunityDetail opportunity={makeOpportunity()} />);
-      expect(await screen.findByTestId('explanation-missing')).toHaveTextContent(`Explanations were not written in the latest analysis: ${PRODUCT.setting('LLM_API_KEY')} is not set.`);
+      expect(await screen.findByTestId('explanation-missing')).toHaveTextContent('Explanations were not written in the latest analysis: no language model is configured.');
     });
 
     it('a decided opportunity asks nothing', () => {
