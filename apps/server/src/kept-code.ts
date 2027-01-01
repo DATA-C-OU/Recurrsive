@@ -6,7 +6,9 @@
  */
 
 import type { KeptCode } from '#core';
+import { keepCodeIn } from '#engine';
 import { getAnalysisSettings } from './analysis-settings.js';
+import { folderOf } from './personal.js';
 import { store } from './store.js';
 
 const TABLE = 'analysis_code';
@@ -38,5 +40,9 @@ export async function keptCodeOf(projectPath: string, runId: string | undefined)
 
 /** Delete the code kept with every project's analysis. Each says from then on that this server keeps none. */
 export async function forgetKeptCode(): Promise<void> {
-  for (const [projectPath, stored] of await store.entries<StoredCode>(TABLE)) await store.set<StoredCode>(TABLE, projectPath, without(stored));
+  for (const [projectPath, stored] of await store.entries<StoredCode>(TABLE)) {
+    const folder = folderOf(projectPath);
+    if (folder) await keepCodeIn(folder, without(stored).code);
+    await store.set<StoredCode>(TABLE, projectPath, without(stored));
+  }
 }

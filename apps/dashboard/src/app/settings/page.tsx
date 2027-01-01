@@ -43,6 +43,7 @@ import { More } from '@/components/opens';
 import { PushDeliveries } from '@/components/push-deliveries';
 import { DASH, formatBytes, formatDateTime, formatMinutes, formatDuration, plural } from '@/lib/format';
 import { providerName } from '@/lib/model-provider';
+import { usePersonal } from '@/lib/personal';
 import { PRODUCT } from '@/lib/product';
 import { sent, type Held } from '@/lib/sent';
 
@@ -271,6 +272,9 @@ function Choice({ title, does, checked, onChange, disabled, children }: { title:
 }
 
 function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfig; canEdit: boolean; onSaved: () => void }) {
+  const personal = usePersonal();
+  const key = PRODUCT.setting('LLM_API_KEY');
+  const noModel = personal ? `No model is configured (set ${key} in the terminal, and open this from it again)` : `No model is configured on the server (${key} is not set)`;
   const saved = choicesOf(config);
   const [chosen, setChosen] = useState(saved);
   const [saving, setSaving] = useState(false);
@@ -343,7 +347,7 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
         >
           {config.reasoning.configured
             ? `The server asks a model of ${providerName(config.reasoning.provider)}.`
-            : `No model is configured on the server (${PRODUCT.setting('LLM_API_KEY')} is not set), so no explanations are written even when this is on.`}{' '}
+            : `${noModel}, so no explanations are written even when this is on.`}{' '}
           Each opportunity&apos;s evidence and the code at its first locations are sent to the provider, and for a debated
           verdict the lines its lookups find in the repository; what was written for code that has not changed is reused without
           asking again. The model never changes scores, impact or effort.
@@ -358,7 +362,7 @@ function AnalysisSettings({ config, canEdit, onSaved }: { config: EffectiveConfi
         >
           {config.reasoning.configured
             ? `Questions are answered by a model of ${providerName(config.reasoning.provider)}, and go there with what is looked up for them:`
-            : `No model is configured on the server (${PRODUCT.setting('LLM_API_KEY')} is not set), so nothing answers even when this is on. With one, a question goes there with what is looked up for it:`}{' '}
+            : `${noModel}, so nothing answers even when this is on. With one, a question goes there with what is looked up for it:`}{' '}
           findings and the code kept with them, how files are connected, history and decisions, never more than the person who asks may read,
           with credentials redacted. It changes nothing by itself. Questions, and the fixes people ask for, use half of the day&apos;s model budget at most. A project is
           kept from every model in its own settings.
@@ -530,21 +534,21 @@ export default function SettingsPage() {
   const { user } = useAuth();
   const isAdmin = hasRole(user?.role, 'admin');
   const config = useApi(() => getConfig(), []);
+  // A person's own computer is no deployment, and nothing on the internet can tell it of a push
+  const hosted = !usePersonal();
 
   return (
-    <Page title="Settings" subtitle="How this workspace analyzes, reaches repositories and is deployed. Your own password, sessions and API keys: Your account, in the menu at the top right.">
+    <Page title="Settings" subtitle={hosted ? 'How this workspace analyzes, reaches repositories and is deployed. Your own password, sessions and API keys: Your account, in the menu at the top right.' : 'How your projects are analyzed, and how private repositories are reached.'}>
       <OnThisPage
         items={[
           { id: 'analysis', label: 'Analysis' },
           ...(isAdmin
             ? [
                 { id: 'repository-access', label: 'Repository access' },
-                { id: 'push', label: 'Re-analyze on push' },
-                { id: 'backups', label: 'Backups' },
+                ...(hosted ? [{ id: 'push', label: 'Re-analyze on push' }, { id: 'backups', label: 'Backups' }] : []),
               ]
             : []),
-          { id: 'deployment', label: 'Deployment' },
-          { id: 'server', label: 'API server' },
+          ...(hosted ? [{ id: 'deployment', label: 'Deployment' }, { id: 'server', label: 'API server' }] : []),
         ]}
       />
       <div id="analysis" className="scroll-mt-6">
@@ -557,20 +561,28 @@ export default function SettingsPage() {
           <div id="repository-access" className="scroll-mt-6">
             <RepositoryAccessPanel />
           </div>
-          <div id="push" className="scroll-mt-6">
-            <PushHookPanel />
+          {hosted && (
+            <>
+              <div id="push" className="scroll-mt-6">
+                <PushHookPanel />
+              </div>
+              <div id="backups" className="scroll-mt-6">
+                <BackupsPanel />
+              </div>
+            </>
+          )}
+        </>
+      )}
+      {hosted && (
+        <>
+          <div id="deployment" className="scroll-mt-6">
+            {config.data && <DeploymentValues config={config.data} />}
           </div>
-          <div id="backups" className="scroll-mt-6">
-            <BackupsPanel />
+          <div id="server" className="scroll-mt-6">
+            <ServerStatus />
           </div>
         </>
       )}
-      <div id="deployment" className="scroll-mt-6">
-        {config.data && <DeploymentValues config={config.data} />}
-      </div>
-      <div id="server" className="scroll-mt-6">
-        <ServerStatus />
-      </div>
     </Page>
   );
 }

@@ -22,6 +22,7 @@ function Install-CommandLine([switch]$Remove) {
   $sha256 = '@sha256@'
   $release = '@release@'
   $needs = '@needs@'
+  $program = '@bin@'.Replace('/', '\')
   $nodeRelease = '@node@'
 
   # .NET's own, which is there however PowerShell was started: a command of a module is not
@@ -92,7 +93,7 @@ function Install-CommandLine([switch]$Remove) {
     }
 
     # Written the way cmd.exe reads it: a folder can be named in any language
-    Set-Content -Encoding Oem -Path (Join-Path $bin "$command.cmd") -Value "@`"$node`" `"$place\dist\bin.js`" %*"
+    Set-Content -Encoding Oem -Path (Join-Path $bin "$command.cmd") -Value "@`"$node`" `"$place\$program`" %*"
     # The version before this one may still be running somewhere: it goes with the next
     Get-ChildItem (Join-Path $kept 'versions') -Directory |
       Where-Object { $_.FullName -ne $place -and $_.LastWriteTime -lt (Get-Date).AddDays(-1) } |
@@ -103,7 +104,8 @@ function Install-CommandLine([switch]$Remove) {
     elseif ($onPath -notcontains $bin) { [Environment]::SetEnvironmentVariable('Path', ((@($bin) + $onPath) -join ';'), 'User') }
     if (($env:Path -split ';') -notcontains $bin) { $env:Path = "$bin;$env:Path" }
     Write-Host ''
-    Write-Host "Next, in a repository of yours:  $command analyze"
+    Write-Host "Next, in a repository of yours:  $command open"
+    Write-Host "Or without a browser:            $command analyze"
   } finally {
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
   }

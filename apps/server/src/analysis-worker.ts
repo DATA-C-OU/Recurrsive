@@ -39,6 +39,7 @@ function throughServer({ send, onAnswer }: JobPort<WorkerMessage, ServerMessage>
 }
 
 const analysisOf = (request: AnalysisRequest, port: JobPort<WorkerMessage, ServerMessage>): Promise<AnalysisRun> => analyzeProject(request.root, {
+  ...(request.name ? { name: request.name } : {}),
   estimators: productionEstimators(request.signals),
   ...(request.analyzerIds && request.analyzerIds.length > 0 ? { analyzerIds: request.analyzerIds } : {}),
   disabledRules: request.disabledRules,

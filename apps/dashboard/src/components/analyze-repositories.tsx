@@ -19,11 +19,12 @@ import { buttonClass } from '@/components/button-class';
 import { inputClass } from '@/components/page';
 import { triggerAnalyses, type AnalyzeStarted } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
+import { usePersonal } from '@/lib/personal';
 import { plural } from '@/lib/format';
 import { sent, type Held } from '@/lib/sent';
 
 /** What the server clones, rather than a directory it reads. */
-const isGitUrl = (address: string): boolean => /^(https?|ssh|git):\/\/|^git@/i.test(address);
+export const isGitUrl = (address: string): boolean => /^(https?|ssh|git):\/\/|^git@/i.test(address);
 
 /** What to analyze at an address, on a branch when one is given: a repository the server clones, or a directory it reads. */
 const repositoryAt = (address: string, branch: string): { gitUrl: string; branch?: string } | { path: string } =>
@@ -46,6 +47,7 @@ export function AnalyzeRepositories({ onAsked, disabled = false, children }: {
   const addresses = addressesIn(text);
   const [only] = addresses.length === 1 ? addresses : [];
   const off = disabled || asking;
+  const personal = usePersonal();
 
   async function ask(held: Held): Promise<void> {
     const entered = addressesIn(held('addresses', setText));
@@ -72,7 +74,7 @@ export function AnalyzeRepositories({ onAsked, disabled = false, children }: {
   return (
     <form onSubmit={(e) => sent(e, ask)} className="space-y-3 text-left" aria-label="Analyze repositories">
       <label className="block text-xs text-muted">
-        <span className="mb-1 block">Repository: its git URL. For several, one per line</span>
+        <span className="mb-1 block">{personal ? 'A folder on this computer, by its whole path, or a repository’s git URL' : 'Repository: its git URL'}. For several, one per line</span>
         <textarea
           name="addresses"
           required

@@ -4,10 +4,10 @@
  * rules from. One reader, so a file means the same wherever it is read.
  */
 
-import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import yaml from 'js-yaml';
+import { ANALYZER_DEFINITIONS } from '#analyzers';
 import { PRODUCT, ConfigError, DEFAULT_GATE_RULES, ProjectConfigSchema, type GateRulesInForce, type ProjectConfig } from '#core';
 
 /** Where a project keeps its configuration, relative to its root, in the order they are looked for. */
@@ -22,8 +22,9 @@ export const PROJECT_CONFIG_FILES: readonly string[] = [
 const MAX_CONFIG_BYTES = 256 * 1024;
 
 /** The configuration file at a project's root (relative to it), or null when it has none. */
-export function projectConfigFileAt(root: string): string | null {
-  return PROJECT_CONFIG_FILES.find((name) => existsSync(join(root, name))) ?? null;
+export async function projectConfigFileAt(root: string): Promise<string | null> {
+  const there = await Promise.all(PROJECT_CONFIG_FILES.map((name) => stat(join(root, name)).then(() => true, () => false)));
+  return PROJECT_CONFIG_FILES[there.indexOf(true)] ?? null;
 }
 
 /** The file's content as data: JSON, or YAML for a `.yaml`/`.yml` file (the core schema: plain data, no custom types or code). */
@@ -72,7 +73,7 @@ export function configProblems(data: unknown): string[] {
  * saying so: the defaults would pass what the project meant to stop.
  */
 export async function gateRulesOf(root: string): Promise<GateRulesInForce> {
-  const file = projectConfigFileAt(root);
+  const file = await projectConfigFileAt(root);
   if (!file) return { rules: DEFAULT_GATE_RULES, source: 'default' };
   let data: unknown;
   try {
@@ -91,7 +92,7 @@ export async function gateRulesOf(root: string): Promise<GateRulesInForce> {
  * such a file states nothing, and the gate says what is wrong with it.
  */
 export async function projectConfigOf(root: string): Promise<ProjectConfig | null> {
-  const file = projectConfigFileAt(root);
+  const file = await projectConfigFileAt(root);
   if (!file) return null;
   try {
     const config = ProjectConfigSchema.safeParse(await readProjectConfigData(join(root, file)));
@@ -129,4 +130,28 @@ export async function asksForVulnerabilities(root: string): Promise<boolean> {
  */
 export function decideVulnerabilityLookup(levels: { chosen?: boolean | undefined; repository?: boolean | undefined; byDefault?: boolean | undefined }): boolean {
   return levels.chosen ?? levels.repository ?? levels.byDefault ?? false;
+}
+
+const ANALYZER_IDS = ANALYZER_DEFINITIONS.map((a) => a.id);
+
+/** Escape a literal for a regular expression. */
+const escapeRegExp = (text: string): string => text.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+
+/** `ai`, `*` or `a*`: an analyzer ID or a glob over them. */
+function matches(pattern: string, id: string): boolean {
+  if (!pattern.includes('*')) return pattern === id;
+  return new RegExp(`^${pattern.split('*').map(escapeRegExp).join('.*')}$`).test(id);
+}
+
+/**
+ * The analyzers to run: `--analyzers` when given, else the config's
+ * `analyzers.enabled` minus `analyzers.disabled`. `ids` is undefined when
+ * every analyzer runs. Names that match no analyzer are returned to be reported.
+ */
+export function selectAnalyzers(flag: string | undefined, enabled: string[], disabled: string[]): { ids: string[] | undefined; unknown: string[] } {
+  const wanted = flag ? flag.split(',').map((x) => x.trim()).filter(Boolean) : enabled;
+  const off = flag ? [] : disabled;
+  const unknown = [...wanted, ...off].filter((p) => !ANALYZER_IDS.some((id) => matches(p, id)));
+  const ids = ANALYZER_IDS.filter((id) => wanted.some((p) => matches(p, id)) && !off.some((p) => matches(p, id)));
+  return { ids: ids.length === ANALYZER_IDS.length ? undefined : ids, unknown };
 }

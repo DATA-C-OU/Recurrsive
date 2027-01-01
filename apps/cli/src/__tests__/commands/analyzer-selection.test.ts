@@ -9,7 +9,7 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { cp, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { selectAnalyzers } from '../../commands/analyze.js';
+import { selectAnalyzers } from '#engine';
 import { runCli as run } from '../helpers/run-cli.js';
 import { PRODUCT } from '#core';
 

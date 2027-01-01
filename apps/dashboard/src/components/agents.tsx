@@ -21,6 +21,7 @@ import { errorMessage } from '@/lib/api/client';
 import type { Role } from '@/lib/auth-context';
 import { AGENT_KINDS } from '@/lib/connect-agent';
 import { formatDateTime } from '@/lib/format';
+import { usePersonal } from '@/lib/personal';
 import { PRODUCT } from '@/lib/product';
 
 /** What an agent may do with a role, in a word and in a sentence: said where it is chosen and where it is listed. */
@@ -77,15 +78,27 @@ const INSTALLERS = [
 export function OnYourComputer() {
   const address = useAddress();
   const onWindows = useOnWindows();
+  const personal = usePersonal();
   const [chosen, setChosen] = useState<(typeof INSTALLERS)[number]['key'] | null>(null);
   const is = INSTALLERS.find((i) => i.key === (chosen ?? (onWindows ? 'windows' : 'unix'))) ?? INSTALLERS[0];
+  const given = { says: 'Give it to an agent on that computer, which can then ask whether an edit helped before it is pushed:', text: `claude mcp add ${PRODUCT.id} -- ${PRODUCT.command} mcp`, name: 'the line that gives it to Claude Code' };
+  // The command line that opened this page is installed, and there is no server to sign in to
+  if (personal) {
+    return (
+      <Section title="On this computer" description="An agent that runs here reads the same results as this page, and can ask whether an edit helped before it is committed.">
+        <p className="mb-2 text-sm text-muted">In a terminal, for Claude Code. Another agent is given the command <code>{PRODUCT.command} mcp</code> in its own settings:</p>
+        <ToCopy text={given.text} label="For Claude Code" name={given.name} />
+      </Section>
+    );
+  }
   const steps = [
     { says: `${is.where}, install it. It comes with everything it needs, for you alone, and the same line brings it up to date:`, text: is.line(address), name: 'the line that installs it' },
+    { says: 'In a project of yours, open it: the whole dashboard on your computer, with no account, or this server’s page of the project when it has it:', text: `${PRODUCT.command} open`, name: 'the line that opens it' },
     { says: 'Sign in to this server, if you want its projects there too:', text: `${PRODUCT.command} login ${address}`, name: 'the line that signs in' },
-    { says: 'Give it to an agent on that computer, which can then ask whether an edit helped before it is pushed:', text: `claude mcp add ${PRODUCT.id} -- ${PRODUCT.command} mcp`, name: 'the line that gives it to Claude Code' },
+    given,
   ];
   return (
-    <Section title="On your computer" description="The command line analyzes what you have not pushed yet, and needs no server to do it.">
+    <Section title="On your computer" description="All of it runs there as well: it analyzes what you have not pushed yet, and needs no server to do it.">
       <div role="group" aria-label="Which system" className="mb-4 flex flex-wrap gap-2">
         {INSTALLERS.map((i) => (
           <button key={i.key} type="button" aria-pressed={i.key === is.key} onClick={() => setChosen(i.key)} className={buttonClass('secondary', 'sm')}>{i.name}</button>

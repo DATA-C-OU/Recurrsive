@@ -32,7 +32,7 @@ const GLANCE = [
 /** Every way in, by a line of its own; each has the same analysis behind it. */
 const WAYS = [
   { line: `${PRODUCT.command} analyze`, title: 'Command line and CI', says: `Seconds on your machine (${SECONDS[0]} to ${SECONDS.at(-1)} on the projects above). In a pipeline it judges what a pull request does, and says each finding beside its line.` },
-  { line: '/projects', title: 'Dashboard', says: 'What to do now for each project, decisions the whole team shares, by keyboard and several at once, and what became of every fix.' },
+  { line: `${PRODUCT.command} open`, title: 'Dashboard', says: 'What to do now for each project, its map, and what became of every fix. On your own computer one command opens it, with no account; on your server, the whole team decides in it.' },
   { line: 'what_next', title: 'Your coding agent', says: 'Over MCP an assistant reads the same list, records decisions and checks each edit before it is done.' },
   { line: 'GET /api/v1/opportunities', title: 'API', says: 'Everything the dashboard does, described by OpenAPI, with roles, SAML sign-in, API keys and an audit trail.' },
 ];
@@ -209,7 +209,7 @@ export default function HomePage() {
           <Code label="Windows, in PowerShell">{INSTALL_ON_WINDOWS}</Code>
         </div>
         <div style={{ marginTop: 'var(--rc-space-5)' }}>
-          <Code label="Then, in a repository of yours">{`${PRODUCT.command} analyze`}</Code>
+          <Code label="Then, in a repository of yours: the whole dashboard, on your computer">{`${PRODUCT.command} open`}</Code>
         </div>
         <div className="actions" style={{ marginTop: 'var(--rc-space-6)' }}>
           <Link href="/docs/getting-started" className="btn btn-primary">Get started <ArrowRight size={18} aria-hidden="true" /></Link>

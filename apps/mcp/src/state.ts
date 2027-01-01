@@ -15,7 +15,6 @@ import * as path from 'node:path';
 import { createGraphClient, type ExtendedGraphClient } from '#graph';
 import { OpportunityManager, rankOpportunities, reconcileOpportunities, type Outcome } from '#opportunities';
 import { llmFromEnvironment, reasonOverAnalysis } from '#reasoning';
-import type { ReasoningRecord } from '#reasoning';
 import { analyzeProject, outputDirectoryOf, ranInFull, readStoredAnalysis, reconcileScopeOf, userFactCacheFile, describeCoverage, evaluateGate, healthIndex, healthOfWeight, productionEstimators, projectInbox, readProductionMetrics, scoreFindings, sizeFactor, SEVERITY_WEIGHT, type AnalysisCoverage, type ProductionSignals, type ProjectInbox } from '#engine';
 import type {
   Finding,
@@ -25,7 +24,7 @@ import type {
   ProjectBrief,
   ProjectInfo,
 } from '#core';
-import { PRODUCT, createLogger, nowISO, type KeptCode } from '#core';
+import { PRODUCT, createLogger, nowISO, type KeptCode, type ReasoningRecord } from '#core';
 import type { ReportInput } from '#presentation';
 
 const logger = createLogger({ context: { component: 'mcp:state' } });

@@ -51,6 +51,11 @@ export default function DataPage() {
           keeps its results in <code>{PRODUCT.folder}/</code> inside the project, those lines among them, and what it read of each file in your user cache directory so
           that the next analysis is faster. The MCP tools keep that same cache and nothing else.
         </p>
+        <p>
+          <code>{PRODUCT.command} open</code> starts the server and the dashboard on your own computer, where they answer no other. They read
+          and write a project&apos;s results in that same folder, and keep the rest (the list of your projects, settings, conversations)
+          in <code>~/{PRODUCT.folder}/open</code>, which only your account can read.
+        </p>
         <Table label="What the server keeps" head={['What', 'What is in it', 'Until']} rows={KEPT.map((k) => [<strong key="what">{k.what}</strong>, k.holds, k.until])} />
         <p>
           Deleting a project removes its results, history, graph, schedules and reports. Backups are separate copies: the newest 7 are kept

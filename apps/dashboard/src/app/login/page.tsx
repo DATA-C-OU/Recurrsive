@@ -20,6 +20,8 @@ import { getSetupStatus, getSsoSignInProviders } from '@/lib/api';
 import { errorMessage, isNoAnswer } from '@/lib/api/client';
 import { AuthCard, AuthField, authButtonClass } from '@/components/auth-card';
 import { Callout } from '@/components/callout';
+import { FromTheTerminal } from '@/components/from-the-terminal';
+import { usePersonal } from '@/lib/personal';
 import { safeRedirectPath } from '@/lib/redirect';
 import { sent, type Held } from '@/lib/sent';
 
@@ -47,6 +49,10 @@ function ssoErrorMessage(reason: string, provider: string): string {
 }
 
 export default function LoginPage() {
+  return usePersonal() ? <FromTheTerminal /> : <SignIn />;
+}
+
+function SignIn() {
   const { login, submitting, error } = useAuth();
   const router = useRouter();
   const params = useSearchParams();

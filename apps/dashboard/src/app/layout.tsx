@@ -50,7 +50,7 @@ export default async function RootLayout({
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body className="bg-canvas font-sans text-ink">
-        <Providers>
+        <Providers personal={process.env[PRODUCT.setting('PERSONAL')] === '1'}>
           <a href="#main-content" className="skip-nav">
             Skip to main content
           </a>

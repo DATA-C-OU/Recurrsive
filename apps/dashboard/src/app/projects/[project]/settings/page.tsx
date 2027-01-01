@@ -17,7 +17,10 @@ import { useApi } from '@/hooks/useApi';
 import { deleteProject, describeProject, getConfig, getSchedules, moveProject, setKeepCurrent, setExplained, setModelReads, setProjectLookup } from '@/lib/api';
 import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
+import { isGitUrl } from '@/components/analyze-repositories';
 import { hasRole } from '@/lib/navigation';
+import { usePersonal } from '@/lib/personal';
+import { PRODUCT } from '@/lib/product';
 import { useCurrentProject, useProjects } from '@/lib/projects-context';
 import { sent, type Held } from '@/lib/sent';
 import { formatDateTime, humanize, plural, timeAgo } from '@/lib/format';
@@ -218,6 +221,7 @@ function SentOutside() {
 
 function DangerZone() {
   const project = useCurrentProject();
+  const personal = usePersonal();
   const router = useRouter();
   const { reload } = useProjects();
   const [typed, setTyped] = useState('');
@@ -243,7 +247,9 @@ function DangerZone() {
   }
 
   return (
-    <Section title="Danger zone" className="border-danger/30" description="Deleting the project erases its results, decisions, history, knowledge graph, schedules and their reports for everyone. It cannot be undone.">
+    <Section title="Danger zone" className="border-danger/30" description={personal && !isGitUrl(project.repository)
+      ? `Deleting the project takes it out of this dashboard. What its analyses and your decisions left is in its folder (${PRODUCT.folder}), and stays there.`
+      : 'Deleting the project erases its results, decisions, history, knowledge graph, schedules and their reports for everyone. It cannot be undone.'}>
       <form onSubmit={(e) => sent(e, remove)} className="flex flex-wrap items-end gap-2" aria-label="Delete this project">
         <label className="min-w-[220px] flex-1 text-xs text-muted">
           <span className="mb-1 block">

@@ -20,7 +20,7 @@ import { registerAs, type CommandGroup } from './scope.js';
  * before those that ask a server.
  */
 const GROUPS: readonly CommandGroup[] = [
-  { title: 'Start here', scope: 'local', register: [commands.registerInitCommand, commands.registerAnalyzeCommand, commands.registerNextCommand] },
+  { title: 'Start here', scope: 'local', register: [commands.registerInitCommand, commands.registerAnalyzeCommand, commands.registerNextCommand, commands.registerOpenCommand] },
   { title: 'Decide and fix', scope: 'local', register: [commands.registerOpportunitiesCommand, commands.registerFindingsCommand, commands.registerFixCommand, commands.registerChangeCommand, commands.registerGateCommand] },
   { title: 'Understand the project', scope: 'local', register: [commands.registerHealthCommand, commands.registerTimelineCommand, commands.registerGraphCommand, commands.registerSearchCommand] },
   { title: 'Reports and settings', scope: 'local', register: [commands.registerReportCommand, commands.registerRulesCommand, commands.registerConfigCommand] },

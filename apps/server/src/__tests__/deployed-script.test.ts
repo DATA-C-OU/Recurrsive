@@ -81,7 +81,9 @@ describe('node scripts/deployed.mjs', () => {
       const runs = commit('packages/core/src/a.ts', 'one');
       process.env[PRODUCT.setting('BUILD_COMMIT')] = runs;
       for (const [path, needsDeploy] of [
-        ['packages/core/src/__tests__/a.test.ts', false], ['apps/server/src/b.spec.ts', false], ['docs/ROADMAP.md', false], ['apps/dashboard/src/page.tsx', false],
+        ['packages/core/src/__tests__/a.test.ts', false], ['apps/server/src/b.spec.ts', false], ['docs/ROADMAP.md', false], ['apps/website/src/page.tsx', false],
+        // The server hands out the dashboard, for a person's own computer
+        ['apps/dashboard/src/page.tsx', true],
         ['packages/core/src/tests.ts', true],
       ] as const) {
         const { code, output } = await deployedFrom(root, '--server', url, '--ref', commit(path, path));

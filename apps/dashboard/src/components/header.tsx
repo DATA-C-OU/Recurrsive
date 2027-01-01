@@ -12,6 +12,7 @@ import { useHeldKey, useOpen } from "@/components/with-actions";
 import { HowCurrent } from "@/components/how-current";
 import { Kbd } from "@/components/kbd";
 import { ThemeMenu } from "./theme-choice";
+import { usePersonal } from "@/lib/personal";
 import { useProjects } from "@/lib/projects-context";
 import { TabTitle } from "./tab-title";
 import clsx from "clsx";
@@ -77,6 +78,7 @@ export default function Header({ title, tab, subtitle, actions }: HeaderProps) {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const status = useLiveStatus();
   const { user, logout } = useAuth();
+  const personal = usePersonal();
   const { current } = useProjects();
   const held = useHeldKey();
   const open = useOpen();
@@ -191,18 +193,20 @@ export default function Header({ title, tab, subtitle, actions }: HeaderProps) {
                   {user && (
                     <div className="mb-1 border-b border-line px-4 pb-2.5 pt-2" role="presentation">
                       <p className="text-sm font-medium text-ink">{name}</p>
-                      <p className="text-xs text-muted">{user.role}</p>
+                      <p className="text-xs text-muted">{personal ? 'On this computer' : user.role}</p>
                     </div>
                   )}
-                  <Link
-                    href="/account"
-                    onClick={() => setShowUserMenu(false)}
-                    className={MENU_ITEM}
-                    role="menuitem"
-                  >
-                    <UserRound className="h-4 w-4" aria-hidden="true" />
-                    Your account
-                  </Link>
+                  {!personal && (
+                    <Link
+                      href="/account"
+                      onClick={() => setShowUserMenu(false)}
+                      className={MENU_ITEM}
+                      role="menuitem"
+                    >
+                      <UserRound className="h-4 w-4" aria-hidden="true" />
+                      Your account
+                    </Link>
+                  )}
                   <ThemeMenu className={MENU_ITEM} />
                   <button
                     type="button"
@@ -216,15 +220,17 @@ export default function Header({ title, tab, subtitle, actions }: HeaderProps) {
                     <Keyboard className="h-4 w-4" aria-hidden="true" />
                     Keyboard shortcuts
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className={MENU_ITEM}
-                    role="menuitem"
-                  >
-                    <LogOut className="h-4 w-4" aria-hidden="true" />
-                    Sign out
-                  </button>
+                  {!personal && (
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className={MENU_ITEM}
+                      role="menuitem"
+                    >
+                      <LogOut className="h-4 w-4" aria-hidden="true" />
+                      Sign out
+                    </button>
+                  )}
                 </div>
               )}
             </div>

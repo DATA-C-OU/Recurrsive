@@ -96,6 +96,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
   // List all projects: first the one that needs someone most
   app.get('/api/v1/projects', { preHandler: [authMiddleware] }, async (request, reply) => {
     try {
+      await projects.lookInFolders();
       const [standing, settings, looks] = await Promise.all([allStandings(), getAnalysisSettings(), allLooks()]);
       const list = (await store.all<Project>('projects')).map((project) => shown(project, { standing: standing(project), settings, look: looks.get(project.id) ?? null })).sort(byNeed);
 

@@ -711,7 +711,8 @@ graph it had opened; `003_drop_word_index` removes that index a release
 later, after `002` had run in production on every stored graph.
 
 SQLite is the only graph store. The server keeps it at
-`GRAPH_DB_PATH` (one file per project in `graphs/`), and the CLI at `.recurrsive/graph.db`.
+`GRAPH_DB_PATH` (one file per project in `graphs/`), and the CLI at `.recurrsive/graph.db`;
+the server that `open` starts reads and writes that one too.
 
 ### Rules (`packages/analyzers`)
 
@@ -988,7 +989,7 @@ the TypeScript compiler (`packages/core/src/__tests__/claims.test.ts`).
   has (this comparison, the gate, a suppression) reads it from there.
   `ruleFeedback` turns decisions into calibration counts.
   What an analysis is compared with is read in one place
-  (`engine/src/stored-analysis.ts`): the record `recurrsive analyze` keeps in
+  (`engine/src/project-folder.ts`): the record `recurrsive analyze` keeps in
   a project's directory (its opportunities with their decisions, what each
   rule had suppressed, the engine that made it). The CLI and the local MCP
   tools both read it there, so a decision recorded in a directory holds for
@@ -1563,11 +1564,33 @@ Fastify 5. `createServer()` in `src/index.ts`:
   `GET /install/<archive>` is the archive. The dashboard passes all three on, so
   the address a person knows is the one they use, and the website sends
   `/install.sh` and `/install.ps1` to its maker's own server. The archive is made
-  with the server's image (`node scripts/packages.mjs bundle`): the command line
-  with every package it needs at the lockfile's versions, only what Node.js runs
-  of each, and the builds of the four native modules for every system. An
+  with the server's image (`node scripts/packages.mjs bundle`): the command line,
+  the server and the dashboard with every package they need at the lockfile's
+  versions, only what Node.js runs of each, and the builds of the four native
+  modules for every system. Links are laid out as folders, since Windows unpacks
+  none for a person who is not its administrator. An
   installer puts nothing in place before the archive's sum is checked and its
   native modules were loaded once on that computer.
+- One person's own copy (`apps/cli/src/local/own-server.ts`, `commands/open.ts`):
+  `open` starts the server and the dashboard as they are hosted, on `127.0.0.1`,
+  with settings of its own (none of the shell's that are another program's: a
+  `DATABASE_URL` above all), secrets made once under `~/.recurrsive/open`, and
+  `RECURRSIVE_PERSONAL=1`. They end with the command; where its terminal was
+  killed, the next `open` ends them first. Where the person is signed in to a
+  server that has this repository's project, `open` goes there and starts nothing.
+- What `RECURRSIVE_PERSONAL` changes in the server (`apps/server/src/personal.ts`):
+  it may analyze any folder its person can read, and a folder's results are read
+  and written in the folder, by the one module the command line uses
+  (`engine/src/project-folder.ts`). The store holds a working copy of them. A
+  stamp of two files tells when the folder holds something else; it is asked
+  before anything is read or decided, and the folder is watched for the pages
+  that are open. A run settles with the decisions made while it ran on either
+  side. The dashboard leaves out what is for several people or for a hosted
+  server (`lib/personal.tsx`).
+- How its person gets in with no password: `node dist/bin.js let-in`, run with
+  the server's settings, writes a link of the kind an invitation is, good for one
+  browser and five minutes (`middleware/links.ts`). It is refused on a server that
+  is not personal. Whoever can run it can read the store already.
 - `apps/mcp`: MCP over stdio, also started by the command line's `mcp`. Local tools run the same engine in the
   MCP process and read its graph; the server's tools, resources and prompts
   are those of `packages/tools`. They are tested against the real server

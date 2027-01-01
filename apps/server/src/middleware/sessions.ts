@@ -31,8 +31,8 @@ export interface Session {
   expiresAt: string;
   ip: string;
   userAgent: string;
-  /** By a password, an identity provider, first-run setup, an invitation, or a link to a new password. */
-  method: 'password' | 'sso' | 'setup' | 'invite' | 'link';
+  /** By a password, an identity provider, first-run setup, an invitation, a link to a new password, or from a terminal of the computer a personal server runs on. */
+  method: 'password' | 'sso' | 'setup' | 'invite' | 'link' | 'terminal';
   /** The identity provider of an SSO sign-in. */
   provider?: string;
   revokedAt?: string;

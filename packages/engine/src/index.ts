@@ -40,7 +40,7 @@ export type { ProjectInbox, ProjectStanding, FoundByRule, FoundState } from './i
 export { analyzeChange, changeLine, headDescription, isAskedOfAChange, leadsNowhereLine, movedText, notJudgedLine, sidesKeptIn, toCheckYourself } from './change.js';
 export type { ChangeOptions, ChangeReport, FindingChange, ImportOfNothing, SideAnalysis } from './change.js';
 export type { GateInput } from './gate.js';
-export { PROJECT_CONFIG_FILES, asksForVulnerabilities, configProblems, decideVulnerabilityLookup, vulnerabilityChoice, gateRulesOf, projectConfigFileAt, readProjectConfigData } from './project-config.js';
+export { PROJECT_CONFIG_FILES, asksForVulnerabilities, configProblems, decideVulnerabilityLookup, vulnerabilityChoice, gateRulesOf, projectConfigFileAt, projectConfigOf, readProjectConfigData, selectAnalyzers } from './project-config.js';
 export {
   parsePrometheusText, seriesKey, summarizeMetrics, readProductionMetrics, productionEstimators, describeSource, MAX_KEPT_SERIES,
 } from './runtime.js';
@@ -50,5 +50,8 @@ export { ImpossibleEdit, isFoundAt, proveFix, whereTheyMeet, withEdits } from '.
 export type { AtCommit, LineEdit, Proof } from './proof.js';
 export { applySuppressions, extractInlineSuppressions, parseIgnoreFile, IGNORE_FILE } from './suppressions.js';
 export type { SuppressedLocation, SuppressionResult } from './suppressions.js';
-export { outputDirectoryOf, readStoredAnalysis, readStoredCode, writeStoredCode } from './stored-analysis.js';
-export type { StoredAnalysis } from './stored-analysis.js';
+export {
+  graphFileIn, keepCodeIn, keepOpportunities, keepResultsOutOfGit, keepRun, loadOpportunityManager, outputDirectoryOf, readAnalysisSummary, readFindings, readRunHistory,
+  readStoredAnalysis, readStoredCode, runRecordOf, stampOf, suppressionsSaid,
+} from './project-folder.js';
+export type { AnalysisSummaryFile, FinishedRun, ProductionNote, RunRecord, StoredAnalysis, SuppressionsSaid } from './project-folder.js';

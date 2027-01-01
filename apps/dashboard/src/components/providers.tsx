@@ -17,22 +17,25 @@ import { LiveProvider } from '@/lib/live';
 import { SaidBar } from '@/components/said';
 import { WithActions } from '@/components/with-actions';
 import { useTheme } from '@/components/theme-choice';
+import { PersonalProvider } from '@/lib/personal';
 
-export function Providers({ children }: { children: ReactNode }) {
+export function Providers({ personal, children }: { personal: boolean; children: ReactNode }) {
   // Every page follows the theme, whichever tab it is chosen in, signed in or not
   useTheme();
   return (
-    <AuthProvider>
-      <AuthGuard>
-        <LiveProvider>
-          <ProjectsProvider>
-            <WithActions>
-              {children}
-              <SaidBar />
-            </WithActions>
-          </ProjectsProvider>
-        </LiveProvider>
-      </AuthGuard>
-    </AuthProvider>
+    <PersonalProvider personal={personal}>
+      <AuthProvider>
+        <AuthGuard>
+          <LiveProvider>
+            <ProjectsProvider>
+              <WithActions>
+                {children}
+                <SaidBar />
+              </WithActions>
+            </ProjectsProvider>
+          </LiveProvider>
+        </AuthGuard>
+      </AuthProvider>
+    </PersonalProvider>
   );
 }

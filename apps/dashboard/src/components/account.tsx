@@ -95,6 +95,7 @@ function openedBy(s: Session): string {
     case 'invite': return 'by an invitation';
     case 'link': return 'by a link to a new password';
     case 'setup': return 'at first-run setup';
+    case 'terminal': return 'from a terminal on this computer';
     default: return 'with a password';
   }
 }

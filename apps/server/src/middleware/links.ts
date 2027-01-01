@@ -1,12 +1,15 @@
 /**
  * @module server/middleware/links
  *
- * The links by which a person chooses their own password: to join, or to get
- * back into an account that has one. Nobody else ever knows a password: an
- * admin (or whoever runs the server, `password-link` in `bin.ts`) makes a
- * link and hands it over, and it works once.
+ * The links that let a person in. By two of them they choose their own
+ * password: to join, or to get back into an account that has one. Nobody else
+ * ever knows a password: an admin (or whoever runs the server,
+ * `password-link` in `bin.ts`) makes a link and hands it over, and it works
+ * once. By the third their browser is signed in with nothing to type: it is
+ * made only where the server is their own, on the computer they sit at
+ * (`let-in` in `bin.ts`, personal.ts).
  *
- * One link is good for a person at a time: making another ends the one
+ * One link to a password is good for a person at a time: making another ends the one
  * before it, so a link that was lost or sent to the wrong place is replaced
  * by asking again. The token is shown once and kept as a hash. In the
  * dashboard's address it follows a `#`, which a browser sends to no server:
@@ -18,13 +21,14 @@ import { generateId } from '#core';
 import { dashboardLink } from '../dashboard-links.js';
 import { store } from '../store.js';
 import type { Role } from './rbac.js';
-import { AccountConflictError, accountMayAct, createUser, findUserByEmail, findUserById, setPassword, type PublicUser, type User } from './users.js';
+import { AccountConflictError, accountMayAct, createUser, findUserByEmail, findUserById, setPassword, toPublicUser, type PublicUser, type User } from './users.js';
 
 const TABLE = 'links';
 
+const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
-/** How long a link works: a week to join, a day to get back into an account that exists. */
-const WORKS_FOR_MS = { join: 7 * DAY_MS, password: DAY_MS } as const;
+/** How long a link works: a week to join, a day to get back into an account that exists; to sign in, the moment until the browser it is for has opened. */
+const WORKS_FOR_MS = { join: 7 * DAY_MS, password: DAY_MS, 'sign-in': 5 * MINUTE_MS } as const;
 /** How long a link that ran out is still listed and said to have run out, before it is forgotten. */
 const EXPIRED_KEPT_MS = 30 * DAY_MS;
 
@@ -41,7 +45,9 @@ interface Kept {
 export interface JoinLink extends Kept { kind: 'join'; email: string; role: Role }
 /** A link into an account that exists: whoever opens it gives it a new password. */
 export interface PasswordLink extends Kept { kind: 'password'; userId: string }
-export type Link = JoinLink | PasswordLink;
+/** A link that signs whoever opens it in to an account, as it is. */
+export interface SignInLink extends Kept { kind: 'sign-in'; userId: string }
+export type Link = JoinLink | PasswordLink | SignInLink;
 
 /** A link that opens nothing, and why: there is none (never was, was used, or was replaced), or its time ran out. */
 export class LinkError extends Error {
@@ -99,9 +105,17 @@ export async function linkToNewPassword(user: User, madeBy: string | null): Prom
   return { link, token };
 }
 
+/** A link that signs its person in, once. Several may be open at a time, each in the browser it was opened for. */
+export async function linkToSignIn(user: Pick<User, 'id'>): Promise<{ link: SignInLink; token: string }> {
+  const { token, kept } = begin('sign-in', null);
+  const link: SignInLink = { ...kept, kind: 'sign-in', userId: user.id };
+  await store.set<Link>(TABLE, link.id, link);
+  return { link, token };
+}
+
 /** The links into an account stop working: it was deleted or disabled, or its password was changed. */
 export async function forgetLinksOf(userId: string): Promise<void> {
-  await forget((l) => l.kind === 'password' && l.userId === userId);
+  await forget((l) => l.kind !== 'join' && l.userId === userId);
 }
 
 /** The invitations nobody has used, the newest first; one whose time ran out is among them for a month. */
@@ -121,7 +135,7 @@ export function pruneLinks(now = Date.now()): Promise<number> {
 }
 
 /** What a token opens. @throws {LinkError} when it opens nothing. */
-export async function openLink(token: string): Promise<{ link: JoinLink } | { link: PasswordLink; user: User }> {
+export async function openLink(token: string): Promise<{ link: JoinLink } | { link: PasswordLink | SignInLink; user: User }> {
   const hash = hashOf(token);
   const link = (await store.all<Link>(TABLE)).find((l) => l.tokenHash === hash);
   if (!link) throw new LinkError('unknown', 'It was used already, or a newer one took its place. Ask an admin for a new link.');
@@ -129,29 +143,41 @@ export async function openLink(token: string): Promise<{ link: JoinLink } | { li
   if (link.kind === 'join') return { link };
   const user = await findUserById(link.userId);
   if (!user) throw new LinkError('unknown', 'The account this link was for is no longer here.');
-  refuseNewPassword(user);
+  if (link.kind === 'password') refuseNewPassword(user);
   return { link, user };
 }
 
+/** A link to a password was used without one. */
+export class PasswordNeededError extends Error {
+  constructor() {
+    super('Choose a "password": this link is to one.');
+    this.name = 'PasswordNeededError';
+  }
+}
+
 /**
- * Use a link: the account is made, or given its new password (its sessions
- * end), and the link is gone. Of two that use it at once, one does.
+ * Use a link: the account is made, given its new password (its sessions
+ * end), or entered as it is, and the link is gone. Of two that use it at
+ * once, one does.
  *
- * @throws {LinkError} when it opens nothing, {@link AccountConflictError} when the username is taken: the link still works then.
+ * @throws {LinkError} when it opens nothing, {@link AccountConflictError} when the username is taken and {@link PasswordNeededError} when none was chosen: the link still works then.
  */
-export async function useLink(token: string, chosen: { password: string; username?: string; displayName?: string }): Promise<{ user: PublicUser; joined: boolean }> {
+export async function useLink(token: string, chosen: { password?: string; username?: string; displayName?: string }): Promise<{ user: PublicUser; by: Link['kind'] }> {
   const opened = await openLink(token);
+  if (opened.link.kind !== 'sign-in' && chosen.password === undefined) throw new PasswordNeededError();
+  const password = chosen.password ?? '';
   // Taken first: whoever deletes it is the one who uses it
   if (!(await store.delete(TABLE, opened.link.id))) throw new LinkError('unknown', 'It was used just now.');
   if ('user' in opened) {
-    const user = await setPassword(opened.user.id, chosen.password);
+    if (opened.link.kind === 'sign-in') return { user: toPublicUser(opened.user), by: 'sign-in' };
+    const user = await setPassword(opened.user.id, password);
     if (!user) throw new LinkError('unknown', 'The account this link was for is no longer here.');
-    return { user, joined: false };
+    return { user, by: 'password' };
   }
   const { link } = opened;
   const username = chosen.username ?? '';
   try {
-    return { user: await createUser({ username, email: link.email, password: chosen.password, role: link.role, displayName: chosen.displayName || username }), joined: true };
+    return { user: await createUser({ username, email: link.email, password, role: link.role, displayName: chosen.displayName || username }), by: 'join' };
   } catch (err) {
     await store.set<Link>(TABLE, link.id, link); // the username is another's: choose another, by the same link
     throw err;

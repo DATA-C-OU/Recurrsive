@@ -36,6 +36,14 @@ describe('startup security configuration', () => {
     expect(() => assertSecureConfig(prod(extra))).toThrow(InsecureConfigError);
   });
 
+  it('refuses to be one person\'s own where others could reach it, in production or not', () => {
+    const personal = { [PRODUCT.setting('PERSONAL')]: '1' };
+    for (const env of [prod(personal), { NODE_ENV: 'development', ...personal }, prod({ ...personal, HOST: '0.0.0.0' }), prod({ ...personal, HOST: '127.0.0.1.example.com' })]) {
+      expect(securityConfigProblems(env).join(' ')).toContain('HOST must be 127.0.0.1');
+    }
+    for (const HOST of ['127.0.0.1', 'localhost', '::1']) expect(securityConfigProblems(prod({ ...personal, HOST }))).toEqual([]);
+  });
+
   it('requires the encryption key (repository tokens and the push secret use it)', () => {
     expect(securityConfigProblems(prod({ SECRETS_ENCRYPTION_KEY: undefined })).some((p) => p.startsWith('SECRETS_ENCRYPTION_KEY'))).toBe(true);
   });

@@ -20,14 +20,13 @@ import { join } from 'node:path';
 import type { Command } from 'commander';
 import { exampleFor } from '#analyzers';
 import { PRODUCT, CHECK_YOURSELF, placeName, plural, type Opportunity } from '#core';
-import { git, gitLine, readStoredCode, sidesKeptIn, userFactCacheFile } from '#engine';
+import { git, gitLine, loadOpportunityManager, readAnalysisSummary, readFindings, readStoredCode, selectAnalyzers, sidesKeptIn, userFactCacheFile } from '#engine';
 import { casesOf, ruleOf, type OpportunityCase } from '#opportunities';
 import { llmFromEnvironment, whyNoFix, whyNoFixOf, writeFixAt, type FixStage, type LLMAdapter, type WrittenFix } from '#reasoning';
 import { loadConfig } from '../config/loader.js';
-import { loadOpportunityManager, outputDirOf, readAnalysisSummary, readFindings } from '../local/analysis-output.js';
+import { outputDirOf } from '../local/analysis-output.js';
 import { wholeNumber } from '../options.js';
 import { banner, bold, cyan, dim, error, green, header, info, red, success, warning, withCode, yellow } from '../output/terminal.js';
-import { selectAnalyzers } from './analyze.js';
 import { idOf } from './opportunities.js';
 
 interface FixFlags {

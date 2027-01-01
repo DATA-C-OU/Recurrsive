@@ -29,7 +29,7 @@ vi.mock('@/components/auth-guard', () => ({
 describe('Providers', () => {
   it('renders children inside provider hierarchy', () => {
     render(
-      <Providers>
+      <Providers personal={false}>
         <div data-testid="child">Hello</div>
       </Providers>
     );
@@ -40,7 +40,7 @@ describe('Providers', () => {
   it('follow the theme on every page, chosen in this tab or another', () => {
     document.head.innerHTML = '<meta name="theme-color" content="#f9fafb">';
     localStorage.setItem('theme', 'dark');
-    const { unmount } = render(<Providers><p>a page</p></Providers>);
+    const { unmount } = render(<Providers personal={false}><p>a page</p></Providers>);
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
     expect(document.querySelector('meta[name="theme-color"]')?.getAttribute('content')).toBe(getComputedStyle(document.body).backgroundColor);
     localStorage.removeItem('theme');
@@ -51,7 +51,7 @@ describe('Providers', () => {
 
   it('wraps children in AuthProvider', () => {
     render(
-      <Providers>
+      <Providers personal={false}>
         <div>Content</div>
       </Providers>
     );
@@ -60,7 +60,7 @@ describe('Providers', () => {
 
   it('wraps children in AuthGuard', () => {
     render(
-      <Providers>
+      <Providers personal={false}>
         <div>Content</div>
       </Providers>
     );
@@ -69,7 +69,7 @@ describe('Providers', () => {
 
   it('nests AuthGuard inside AuthProvider', () => {
     render(
-      <Providers>
+      <Providers personal={false}>
         <div>Content</div>
       </Providers>
     );

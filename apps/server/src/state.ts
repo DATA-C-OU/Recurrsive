@@ -12,8 +12,11 @@ import * as path from 'node:path';
 import { createGraphClient, type ExtendedGraphClient } from '#graph';
 import { InvalidTransitionError, NothingToUndoError, OpportunityManager, OpportunityNotFoundError } from '#opportunities';
 import { llmFromEnvironment, reasonOverAnalysis, type ReasoningInput } from '#reasoning';
-import type { BriefSource, ReasoningRecord } from '#reasoning';
-import { describeCoverage, ranInFull, reconcileScopeOf, healthIndex, healthOfWeight, scoreFindings, sizeFactor, SEVERITY_WEIGHT, storedCoverage, type AnalysisCoverage, type ProductionSignals, type SuppressedLocation } from '#engine';
+import type { BriefSource } from '#reasoning';
+import {
+  describeCoverage, healthIndex, healthOfWeight, keepOpportunities, keepRun, ranInFull, reconcileScopeOf, scoreFindings, SEVERITY_WEIGHT, sizeFactor, storedCoverage, suppressionsSaid, userFactCacheFile,
+  type AnalysisCoverage, type ProductionSignals, type SuppressionsSaid,
+} from '#engine';
 import { analyzeBeside } from './analysis-job.js';
 import type { AnalysisRequest, AnalysisResult, RunGraph, ServedRun as PipelineRun } from './analysis-messages.js';
 import { hasProductionSource, readProduction, summarizeRun, type ProductionRunSummary } from './production.js';
@@ -22,6 +25,7 @@ import { addToLedger, keptRuns } from './run-history.js';
 import { getRuleConfig } from './rule-config.js';
 import { analysedPathOfProject, upsertProjectForAnalysis, type ProjectRecord } from './project-records.js';
 import { createHash } from 'node:crypto';
+import { watch, type FSWatcher } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { getAnalysisSettings, type AnalysisSettings } from './analysis-settings.js';
 import { budgetedAdapter } from './model-budget.js';
@@ -31,6 +35,7 @@ import type {
   GateRulesInForce,
   Opportunity,
   ProjectBrief,
+  ReasoningRecord,
   MaturityScore,
   ProjectInfo,
   ProjectFacts,
@@ -41,6 +46,7 @@ import { emit, type WSEvent } from './events/bus.js';
 import { store, storeFile } from './store.js';
 import { keptCodeOf, saveKeptCode } from './kept-code.js';
 import { keepStanding } from './standings.js';
+import { askedByFolder, changedSince, folderOf, graphInFolder, keepHeld, keptIn, runsSince, settleFolder } from './personal.js';
 
 const logger = createLogger({ context: { component: 'server:state' } });
 
@@ -102,6 +108,9 @@ interface RunStart {
   start: number;
   startedAt: string;
 }
+
+/** How long after its last change a person's own folder is read. */
+const FOLDER_SETTLES_MS = 250;
 
 /** Open opportunities of an analysis: closed ones (validated, rejected, archived) stay in it for history. */
 function openCount(cache: Pick<AnalysisCache, 'opportunities'>): number {
@@ -197,12 +206,7 @@ export interface AnalysisCache {
   /** The production metrics read this result used (projects with a source). */
   production?: ProductionRunSummary;
   /** What suppressions written in the repository took out, those that matched nothing and those that cannot apply. */
-  suppressions: {
-    applied: SuppressedLocation[];
-    unused: Array<{ rules: string[]; reason: string; at: string }>;
-    invalid: Array<{ at: string; text: string; problem: string }>;
-    byRule: Record<string, number>;
-  };
+  suppressions: SuppressionsSaid & { byRule: Record<string, number> };
   /** Inventory statistics of the analyzed repository (kept so metrics survive restarts). */
   stats: ProjectFacts['stats'];
   /**
@@ -235,17 +239,24 @@ export function graphDbPath(): string {
 
 /**
  * The knowledge graph of one project: `graphs/<hash of its path>.db` next to
- * GRAPH_DB_PATH (or the store), so every project keeps its own graph.
+ * GRAPH_DB_PATH (or the store), so every project keeps its own graph. That of
+ * a person's own folder is in it (personal.ts).
  */
 export function projectGraphPath(projectPath: string): string {
+  const inFolder = graphInFolder(projectPath);
+  if (inFolder) return inFolder;
   const base = graphDbPath();
   if (base === ':memory:') return base;
   const key = createHash('sha256').update(projectPath).digest('hex').slice(0, 16);
   return path.join(path.dirname(base), 'graphs', `${key}.db`);
 }
 
-/** Where a project's files' facts are kept between analyses, beside its graph (`facts/<key>.json`); none when graphs are kept in memory. */
+/**
+ * Where a project's files' facts are kept between analyses, beside its graph (`facts/<key>.json`); none when graphs are kept in memory.
+ * Those of a person's own folder are where the command line keeps them: neither reads again what the other has.
+ */
 export function projectFactCachePath(projectPath: string): string | undefined {
+  if (folderOf(projectPath)) return userFactCacheFile(projectPath);
   const graph = projectGraphPath(projectPath);
   if (graph === ':memory:') return undefined;
   return path.join(path.dirname(path.dirname(graph)), 'facts', `${path.basename(graph, '.db')}.json`);
@@ -286,6 +297,10 @@ export class ServerState {
   /** The project record this state belongs to (null until registered). */
   private projectId: string | null = null;
 
+  /** A person's own folder (personal.ts): its reading under way, and who says that it changed. */
+  private taking: Promise<void> | null = null;
+  private watched: FSWatcher | null = null;
+
   /** Broadcast an event about this project to WebSocket clients and listeners. */
   broadcast(event: WSEvent): void {
     emit({ ...event, project: { id: this.projectId, name: this.projectInfo?.name ?? (this.projectPath ? path.basename(this.projectPath) : 'unknown') } });
@@ -306,6 +321,7 @@ export class ServerState {
 
     this.projectPath = projectPath;
     this.repositoryRef = repository ?? projectPath;
+    await settleFolder(projectPath, this.repositoryRef);
 
     const sqlitePath = projectGraphPath(projectPath);
     if (sqlitePath !== ':memory:') await mkdir(path.dirname(sqlitePath), { recursive: true });
@@ -337,9 +353,77 @@ export class ServerState {
       logger.info(`Restored analysis cache from database (${cachedAnalysis.findings.length} findings, ${cachedAnalysis.opportunities.length} opportunities)`);
     }
 
+    await this.takeIn();
     logger.info('Server state initialized successfully');
   }
 
+  /**
+   * Read a person's own folder again when it holds something else than it did:
+   * the project was analyzed in a terminal, or a decision was made there. Asked
+   * before anything is read or decided here, and as soon as the folder says it
+   * changed, for the pages that are open. While an analysis runs here, what it
+   * leaves comes last.
+   */
+  takeIn(): Promise<void> {
+    const folder = this.projectPath ? folderOf(this.projectPath) : undefined;
+    if (!folder || this._analysisLock) return Promise.resolve();
+    this.taking ??= this.take(folder).finally(() => { this.taking = null; });
+    return this.taking;
+  }
+
+  private async take(folder: string): Promise<void> {
+    this.watch(folder);
+    const changed = await changedSince(this.projectPath!);
+    if (!changed) return;
+    const kept = await keptIn(folder);
+    if (!kept) return; // being written: it is read whole when it says so again
+    const before = this.analysisCache;
+    const { results, summary, code } = kept;
+    await keepHeld(this.projectPath!, changed.stamp);
+    this.analysisCache = results;
+    this.opportunityManager = new OpportunityManager(results.opportunities);
+    this.lastExplanation = results.explanations ?? this.lastExplanation;
+    this.projectInfo = { ...this.projectInfo!, languages: Object.keys(summary.languages), frameworks: summary.frameworks, ai_providers: summary.ai_providers };
+    if (before?.runId !== results.runId) {
+      if (code) await saveKeptCode(this.projectPath!, results.runId, code);
+      await this.appendHistory(await runsSince(folder, this.projectPath!, this._analysisHistory));
+      await this.recordLatest(results, summary);
+    }
+    await this.saveResults();
+    this.announceTaken(before, results);
+  }
+
+  /** Pages that are open learn of what was done elsewhere as they do of what is done here. */
+  private announceTaken(before: AnalysisCache | null, now: AnalysisCache & { runId: string }): void {
+    if (!before) return;
+    if (before.runId !== now.runId) return this.announceComplete(now, now.runId);
+    const statuses = new Map(before.opportunities.map((o) => [o.id, o.status]));
+    for (const { id, title, severity, status } of now.opportunities) {
+      const from = statuses.get(id);
+      if (from !== status) this.broadcast({ type: 'opportunity:updated', timestamp: nowISO(), data: { id, title, severity, from, to: status } });
+    }
+  }
+
+  /** Be told when a folder changes, once it is there. Where the system tells nobody, it is found when the next page asks. */
+  private watch(folder: string): void {
+    if (this.watched) return;
+    let told: NodeJS.Timeout | undefined;
+    try {
+      this.watched = watch(folder, { persistent: false }, () => {
+        // A run writes several files: read once they are all there
+        clearTimeout(told);
+        told = setTimeout(() => { this.takeIn().catch((err: unknown) => logger.warn(`Could not read ${folder} again: ${err instanceof Error ? err.message : String(err)}`)); }, FOLDER_SETTLES_MS);
+      });
+      this.watched.on('error', () => this.unwatch());
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') logger.warn(`Nothing says when ${folder} changes: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  private unwatch(): void {
+    this.watched?.close();
+    this.watched = null;
+  }
 
   /** An analysis of this project is running: its worker writes the knowledge graph, which has one writer at a time. */
   get analysisRunning(): boolean {
@@ -443,9 +527,11 @@ export class ServerState {
     }
     this._analysisLock = true;
     try {
-      // Request values win; otherwise the admin-configured defaults apply. (A failure here is the caller's: no run began.)
+      // Request values win, then those of a person's own folder; otherwise the admin-configured defaults apply. (A failure here is the caller's: no run began.)
       const defaults: AnalysisSettings = await getAnalysisSettings();
-      const analyzers = analyzerIds && analyzerIds.length > 0 ? analyzerIds : defaults.enabled_analyzers;
+      await settleFolder(this.projectPath!, this.repositoryRef!);
+      const asked = await askedByFolder(this.projectPath!);
+      const analyzers = analyzerIds && analyzerIds.length > 0 ? analyzerIds : asked.analyzerIds ?? defaults.enabled_analyzers;
       const reasoning = includeReasoning ?? defaults.enable_reasoning ?? false;
 
       const started = this.announceStart(reasoning);
@@ -456,7 +542,9 @@ export class ServerState {
         const record = this.projectId ? await store.get<ProjectRecord>('projects', this.projectId) : null;
         const lookup = { chosen: record?.lookupVulnerabilities ?? undefined, byDefault: defaults.lookup_vulnerabilities === true };
         const laps = new Laps();
-        const { run, graph } = await this.runPipeline(laps, analyzers, previousCache?.opportunities ?? [], production.signals, { lookup, keepCode: defaults.keep_code !== false, isRead: reasoning && llmFromEnvironment() !== null });
+        const { run, graph } = await this.runPipeline(laps, analyzers, previousCache?.opportunities ?? [], production.signals, {
+          lookup, keepCode: defaults.keep_code !== false, isRead: reasoning && llmFromEnvironment() !== null, ...(asked.name ? { name: asked.name } : {}),
+        });
         await this.storeGraph(run, graph);
         // Judged now, for the model to read what stands; and settled when the reading ends, by what was decided meanwhile
         const { scope, suppressedByRule } = reconcileScopeOf(run, previousCache?.suppressions.byRule ?? {}, previousCache?.engineVersion, previousCache?.ranInFull);
@@ -470,6 +558,7 @@ export class ServerState {
         this.opportunityManager = new OpportunityManager(cache.opportunities);
         this.analysisCache = cache;
         await this.recordOutcomes(run, settled.outcomes);
+        await this.keepInFolder(cache, run, graph, started, reasoning, settled.outcomes);
         await this.storeRun(cache, run, started, reasoning, production.summary);
         logger.info(`${this.projectInfo?.name ?? 'The project'} was analyzed in ${laps.said()}`);
         this.announceComplete(cache, started.runId);
@@ -482,6 +571,22 @@ export class ServerState {
       // Always release the analysis lock
       this._analysisLock = false;
     }
+  }
+
+  /** A run of a person's own folder is kept in it, as the command line keeps its own. */
+  private async keepInFolder(cache: AnalysisCache, run: PipelineRun, graph: RunGraph, { runId, startedAt }: RunStart, wasRead: boolean, outcomes: readonly Outcome[]): Promise<void> {
+    const folder = folderOf(this.projectPath!);
+    if (!folder) return;
+    await keepRun(folder, {
+      id: runId, outcomes, opportunities: cache.opportunities,
+      run: { ...run, startedAt, durationMs: cache.durationMs },
+      graph: 'written' in graph ? graph.written : { entities: graph.entities.length, relationships: graph.relationships.length },
+      ...(wasRead && cache.explanations ? { explanations: cache.explanations } : {}),
+      ...(cache.brief ? { brief: cache.brief } : {}),
+      ...(cache.production ? { production: cache.production } : {}),
+    });
+    await keepHeld(this.projectPath!);
+    this.watch(folder);
   }
 
   /** A run begins: its id and start, said to whoever watches. */
@@ -509,7 +614,7 @@ export class ServerState {
   }
 
   /** The shared pipeline (facts → graph → analyzers → opportunities), its progress and its findings said as they come. */
-  private async runPipeline(laps: Laps, analyzerIds: string[] | undefined, previous: readonly Opportunity[], signals: ProductionSignals | null, asked: Pick<AnalysisRequest, 'lookup' | 'keepCode' | 'isRead'>): Promise<AnalysisResult> {
+  private async runPipeline(laps: Laps, analyzerIds: string[] | undefined, previous: readonly Opportunity[], signals: ProductionSignals | null, asked: Pick<AnalysisRequest, 'lookup' | 'keepCode' | 'isRead' | 'name'>): Promise<AnalysisResult> {
     const progressOf: Record<PipelineStage, number> = { extract: 10, graph: 35, analyze: 50, opportunities: 70 };
     const called: Record<PipelineStage, string> = { extract: 'reading the code and its history', graph: 'the graph', analyze: 'the rules', opportunities: 'the opportunities, and writing the graph' };
     laps.begin('starting');
@@ -629,12 +734,7 @@ export class ServerState {
       coverage: run.coverage,
       gate: run.gate,
       ...(production ? { production } : {}),
-      suppressions: {
-        applied: run.suppressions.applied,
-        unused: run.suppressions.unused.map((u) => ({ rules: u.rules, reason: u.reason, at: `${u.loc.file}:${u.loc.line}` })),
-        invalid: run.suppressions.invalid.map((i) => ({ at: `${i.loc.file}:${i.loc.line}`, text: i.text, problem: i.problem })),
-        byRule: suppressedByRule,
-      },
+      suppressions: { ...suppressionsSaid(run.suppressions), byRule: suppressedByRule },
     };
   }
 
@@ -664,19 +764,13 @@ export class ServerState {
   private async storeRun(cache: AnalysisCache, run: PipelineRun, started: RunStart, includeReasoning: boolean, production: ProductionRunSummary | undefined): Promise<void> {
     // The project record for this repository; analyses started by URL or
     // path register one, so every analyzed repository appears in Projects.
-    const project = await upsertProjectForAnalysis({
-      repository: this.repositoryRef ?? this.projectPath!,
-      analysedPath: this.projectPath!,
-      name: this.projectInfo?.name ?? path.basename(this.projectPath!),
-      facts: run.facts,
-    });
-    this.projectId = project.id;
+    const project = await this.registered(run.facts);
     await saveKeptCode(this.projectPath!, started.runId, run.code);
     await this.saveResults();
 
     const completedAt = nowISO();
     const health = scoreFindings(cache.findings, cache.coverage?.productLines);
-    await this.appendHistory({
+    await this.appendHistory([{
       id: started.runId,
       startedAt: started.startedAt,
       completedAt,
@@ -695,21 +789,43 @@ export class ServerState {
       includeReasoning,
       status: 'success',
       error: null,
-    });
+    }]);
 
-    // Record the result on the project
-    try {
-      await store.set('projects', project.id, { ...project, healthScore: health.overall, lastAnalysis: completedAt, lastFailure: null, engineVersion: run.engineVersion, commit: run.facts.commit ?? null, asksOutside: (run.coverage.asked ?? []).length > 0, updatedAt: completedAt });
-    } catch (err) {
-      logger.warn(`Failed to update the project record after analysis: ${err instanceof Error ? err.message : String(err)}`);
-    }
+    await this.recordResult(project, cache, completedAt);
     this.updateStatus('complete', 100, 'Analysis complete');
     this._analysisStatus.completedAt = completedAt;
   }
 
-  /** One more run in the project's history, of which what {@link keptRuns} says is kept, saved. */
-  private async appendHistory(entry: AnalysisHistoryEntry): Promise<void> {
-    this._analysisHistory = keptRuns([...this._analysisHistory, entry]);
+  /** The project's record, as the code it is made of says it is; registered when it has none. */
+  private async registered(facts: Pick<ProjectFacts, 'languages' | 'frameworks'>): Promise<ProjectRecord> {
+    const project = await upsertProjectForAnalysis({
+      repository: this.repositoryRef ?? this.projectPath!,
+      analysedPath: this.projectPath!,
+      name: this.projectInfo?.name ?? path.basename(this.projectPath!),
+      facts,
+    });
+    this.projectId = project.id;
+    return project;
+  }
+
+  /** What the latest analysis found, on the project's record. */
+  private async recordResult(project: ProjectRecord, cache: AnalysisCache, completedAt: string): Promise<void> {
+    const { overall } = scoreFindings(cache.findings, cache.coverage?.productLines);
+    try {
+      await store.set('projects', project.id, { ...project, healthScore: overall, lastAnalysis: completedAt, lastFailure: null, engineVersion: cache.engineVersion, commit: cache.commit ?? null, asksOutside: (cache.coverage?.asked ?? []).length > 0, updatedAt: completedAt });
+    } catch (err) {
+      logger.warn(`Failed to update the project record after analysis: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  /** An analysis made elsewhere is the project's latest: its record says so. */
+  private async recordLatest(results: AnalysisCache, facts: Pick<ProjectFacts, 'languages' | 'frameworks'>): Promise<void> {
+    await this.recordResult(await this.registered(facts), results, results.analyzedAt);
+  }
+
+  /** More runs in the project's history, of which what {@link keptRuns} says is kept, saved. */
+  private async appendHistory(entries: readonly AnalysisHistoryEntry[]): Promise<void> {
+    this._analysisHistory = keptRuns([...this._analysisHistory, ...entries]);
     await saveHistory(this.projectPath!, this._analysisHistory);
   }
 
@@ -749,7 +865,7 @@ export class ServerState {
       completedAt: nowISO(),
       error: errorMessage,
     };
-    await this.appendHistory({
+    await this.appendHistory([{
       id: started.runId,
       startedAt: started.startedAt,
       completedAt: nowISO(),
@@ -759,7 +875,7 @@ export class ServerState {
       includeReasoning,
       status: 'error',
       error: errorMessage,
-    });
+    }]);
     await this.recordOnProject(errorMessage);
     this.broadcast({ type: 'analysis:error', timestamp: nowISO(), data: { runId: started.runId, error: errorMessage } });
   }
@@ -896,6 +1012,11 @@ export class ServerState {
         opportunities: this.analysisCache.opportunities.map((o) => changed.get(o.id) ?? o),
       };
       await this.saveResults();
+      const folder = folderOf(this.projectPath!);
+      if (folder) {
+        await keepOpportunities(folder, this.analysisCache.opportunities);
+        await keepHeld(this.projectPath!);
+      }
     }
     for (const data of events) this.broadcast({ type: 'opportunity:updated', timestamp: nowISO(), data });
     return { changed: [...changed.values()], refused };
@@ -986,6 +1107,8 @@ export class ServerState {
    */
   async dispose(): Promise<void> {
     // What was asked to be written is written; a write that failed was told to whoever asked for it
+    this.unwatch();
+    await this.taking?.catch(() => undefined);
     await this.saving.catch(() => undefined);
     if (this.graphClient) {
       await this.graphClient.dispose();

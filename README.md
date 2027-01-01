@@ -209,6 +209,7 @@ Linux (Alpine too), macOS and Windows, on x64 and ARM, for every change
 `node apps/cli/dist/bin.js` where this says `recurrsive`.
 
 ```bash
+recurrsive open                             # this repository in the dashboard, on your computer: no account, nothing to host
 recurrsive analyze /path/to/repo            # writes .recurrsive/ in the repo
 recurrsive analyze . --format sarif --gate   # for CI and code scanning: exit code 2 when the gate fails
 recurrsive gate                             # the verdict for the latest analysis, with the decisions recorded since

@@ -9,6 +9,8 @@ import type { AnalysisRun, PipelineStage, ProductionSignals } from '#engine';
 /** What an analysis is asked to do: only data, as a worker receives it. */
 export interface AnalysisRequest {
   root: string;
+  /** What a person's own folder calls the project, as the command line does: its graph is filed under it. */
+  name?: string;
   analyzerIds?: string[];
   disabledRules: string[];
   ruleFeedback: Record<string, RuleFeedback>;

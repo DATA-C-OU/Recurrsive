@@ -6,6 +6,8 @@
  *   caller can never point the server at its own installation or data.
  *   Symlinks are resolved first and matching is per path segment, so
  *   `/srv/repos` does not admit `/srv/repos-private` or a link out of it.
+ * - A server that is one person's, on their own computer (personal.ts),
+ *   analyzes any folder they can read.
  * - Git URLs are cloned by the server into its clone directory
  *   (CLONE_DIR, default `<tmp>/<product>-repos`), which is
  *   trusted because the server chose the path.
@@ -15,6 +17,7 @@ import { realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { PRODUCT } from '#core';
+import { isPersonal } from '../config/personal.js';
 
 export function cloneRoot(): string {
   return path.resolve(process.env[PRODUCT.setting('CLONE_DIR')] || path.join(tmpdir(), `${PRODUCT.id}-repos`));
@@ -38,8 +41,10 @@ export type LocalPathCheck = { ok: true; path: string } | { ok: false; reason: s
 
 /** Resolve a caller-supplied local path and check it against the allowed roots. */
 export async function checkLocalPath(input: string): Promise<LocalPathCheck> {
+  // A person's own server reads what they can
+  const anywhere = isPersonal();
   const roots = allowedRoots();
-  if (roots.length === 0) {
+  if (roots.length === 0 && !anywhere) {
     return { ok: false, reason: `Analyzing local paths is disabled on this server (set ${PRODUCT.setting('ALLOWED_PATHS')}). Use a git URL instead.` };
   }
   if (!path.isAbsolute(input)) return { ok: false, reason: `"${input}" is not an absolute path.` };
@@ -51,7 +56,7 @@ export async function checkLocalPath(input: string): Promise<LocalPathCheck> {
   }
   // Roots may themselves be symlinks (e.g. /tmp on macOS)
   const realRoots = await Promise.all(roots.map((r) => realpath(r).catch(() => r)));
-  if (!realRoots.some((root) => isWithin(root, real))) {
+  if (!anywhere && !realRoots.some((root) => isWithin(root, real))) {
     return { ok: false, reason: `"${input}" is not under an allowed directory (${roots.join(', ')}).` };
   }
   return { ok: true, path: real };

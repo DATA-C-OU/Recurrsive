@@ -43,6 +43,8 @@ const CONNECTS = [
 ];
 /** Connects for others, who are the ones to list: the guard every outbound request of the server goes through, and how git is asked for older versions of files (by the server's checkout). */
 const ON_BEHALF_OF_OTHERS = ['apps/server/src/security/outbound.ts', 'packages/engine/src/history.ts'];
+/** Asks the server and the dashboard it started on the same computer whether they answer: nothing leaves it. */
+const ASKS_ITSELF = ['apps/cli/src/local/own-server.ts'];
 /** Names http's status texts, and opens nothing. */
 const OPENS_NOTHING = /^import \{ STATUS_CODES \} from 'node:http';$/m;
 
@@ -53,7 +55,7 @@ describe('what the product sends', () => {
   const connecting = RUNS.flatMap(sources).filter((file) => {
     const text = code(read(file)).replace(OPENS_NOTHING, '');
     return CONNECTS.some((way) => way.test(text));
-  }).filter((file) => !ON_BEHALF_OF_OTHERS.includes(file)).sort();
+  }).filter((file) => ![...ON_BEHALF_OF_OTHERS, ...ASKS_ITSELF].includes(file)).sort();
 
   it('every file that opens a connection has its line', () => {
     expect(connecting.length).toBeGreaterThan(5);

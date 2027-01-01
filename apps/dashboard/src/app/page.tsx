@@ -25,6 +25,7 @@ import { errorMessage } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { hasRole } from '@/lib/navigation';
 import { formatCount, plural } from '@/lib/format';
+import { usePersonal } from '@/lib/personal';
 import { PRODUCT } from '@/lib/product';
 
 /** How many projects need someone, before the list says which and why. */
@@ -41,10 +42,11 @@ function InAll({ list }: { list: readonly Project[] }) {
 
 /** What a private repository needs first; and what else can be given than a git URL. */
 function BeforeTheFirst({ isAdmin }: { isAdmin: boolean }) {
+  const personal = usePersonal();
   return (
     <p className="text-xs text-muted">
       Private repository? {isAdmin ? <>Add a read-only token for its host under <Link href="/settings" className="underline">Settings → Repository access</Link> first.</> : 'An admin adds a read-only token for its host first.'}
-      {' '}A directory this server may read is given by its path.
+      {personal ? null : ' A directory this server may read is given by its path.'}
     </p>
   );
 }
@@ -119,6 +121,7 @@ function OutOfDate({ list, waits, isAdmin, onAsked }: { list: readonly Project[]
  * moment it is added, and this stands in the list's place until it opens.
  */
 function FirstAnalysis({ onAsked, started, onStarted }: { onAsked: () => void; started: string | null; onStarted: (project: string) => void }) {
+  const personal = usePersonal();
   const router = useRouter();
   const { user } = useAuth();
   const { reload: reloadProjects } = useProjects();
@@ -151,7 +154,7 @@ function FirstAnalysis({ onAsked, started, onStarted }: { onAsked: () => void; s
               </>
             ) : (
               <>
-                <p>Paste a repository&apos;s git URL: {PRODUCT.name} clones it, analyzes it (usually under a minute) and opens it.</p>
+                <p>{personal ? <>In a terminal, in a project of yours, <code>{PRODUCT.command} open</code> opens it here. Or give it now:</> : <>Paste a repository&apos;s git URL: {PRODUCT.name} clones it, analyzes it (usually under a minute) and opens it.</>}</p>
                 <AnalyzeRepositories
                   onAsked={(asked, refused) => {
                     // One is followed here and opened; several are followed in the list they make

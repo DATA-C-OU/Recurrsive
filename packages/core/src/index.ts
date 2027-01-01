@@ -73,6 +73,7 @@ export {
   type FindingReading,
   readingsOf,
   type ProjectBrief,
+  type ReasoningRecord,
   type EffortEstimate,
   type RiskAssessment,
   type ValidationPlan,

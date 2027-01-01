@@ -6,7 +6,7 @@
  * is asked or not; what still stands is kept and never asked for again.
  */
 
-import type { DebateOutcome, Opportunity, ProjectBrief, ProjectFacts } from '#core';
+import type { DebateOutcome, Opportunity, ProjectBrief, ProjectFacts, ReasoningRecord } from '#core';
 import { isClosed } from '#opportunities';
 import type { LLMAdapter } from './llm/adapter.js';
 import type { Converser } from './llm/conversation.js';
@@ -18,53 +18,6 @@ import { codeContext, lookupFilesOf } from './context.js';
 import { Checkout, sourceExcerpt } from '#engine';
 import { briefProject, briefStillStands, type BriefSource } from './brief.js';
 import { PRODUCT, readingsOf } from '#core';
-
-/** What the reasoning step of a run did. */
-export interface ReasoningRecord {
-  /** Whether the run asked for the model's readings (the request, or the analysis default). */
-  requested: boolean;
-  /** Open opportunities the step covered (every one: decided opportunities are not asked about again). */
-  considered: number;
-  /** Explanations written by the model in this run. */
-  explained: number;
-  /** Explanations kept from an earlier run: the same input, so the model was not asked again. */
-  reused: number;
-  failed: number;
-  /** Explanations dropped because what they described changed. */
-  stale_dropped: number;
-  /** The model that answered. */
-  model?: string;
-  /** Why the step did not run, or the first failure. */
-  error?: string;
-  /** Each opportunity left without an explanation by a failure, and why (the next run tries again). */
-  failures?: Array<{ opportunity_id: string; error: string }>;
-  /**
-   * How long the step took in this run, in milliseconds, when the model was
-   * asked: part of the run's duration, and most of it on a first run.
-   */
-  duration_ms?: number;
-  /** Tokens the model was sent and wrote in this run, every part together (none when everything was reused). */
-  usage?: { input_tokens: number; output_tokens: number };
-  /**
-   * The debate on verdicts: how many the model debated in this run, how many
-   * debates were kept from an earlier one (the code they read unchanged) or
-   * dropped (it changed), and how the debated verdicts of the open
-   * opportunities stand, whichever run debated them.
-   */
-  debate?: {
-    debated: number;
-    reused: number;
-    upheld: number;
-    changed: number;
-    disputed: number;
-    unresolved: number;
-    stale_dropped: number;
-    /** The first failure, when a debate could not finish (the next run holds it again). */
-    error?: string;
-  };
-  /** What happened to the analysis brief (requested runs only); `none` when no opportunity was open. */
-  brief?: { status: 'written' | 'reused' | 'failed' | 'none'; error?: string };
-}
 
 /** The model configured in the environment (LLM_*), or null without a key. */
 export function llmFromEnvironment(env: NodeJS.ProcessEnv = process.env): { adapter: LLMAdapter & Converser; model: string } | null {

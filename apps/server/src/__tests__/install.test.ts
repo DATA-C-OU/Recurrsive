@@ -18,6 +18,7 @@ import { installer } from '../command-line.js';
 import { registerInstallRoutes } from '../routes/install.js';
 
 const { command } = PRODUCT;
+const BIN = 'node_modules/command/dist/bin.js';
 const work = mkdtempSync(join(tmpdir(), 'install-'));
 const sha256 = (file: string): string => createHash('sha256').update(readFileSync(file)).digest('hex');
 
@@ -25,16 +26,16 @@ const sha256 = (file: string): string => createHash('sha256').update(readFileSyn
 function archive(name: string, version: string, works = true): string {
   const dir = join(work, name);
   const whole = join(work, `${name}-whole`);
-  mkdirSync(join(whole, 'dist'), { recursive: true });
+  mkdirSync(join(whole, 'node_modules', 'command', 'dist'), { recursive: true });
   mkdirSync(join(dir, 'archive'), { recursive: true });
-  writeFileSync(join(whole, 'dist', 'bin.js'), `console.log(['${version}', ...process.argv.slice(2)].join(' '));\n`);
+  writeFileSync(join(whole, BIN), `console.log(['${version}', ...process.argv.slice(2)].join(' '));\n`);
   writeFileSync(join(whole, 'check.cjs'), works ? '' : "throw new Error('needs a newer system');\n");
   const packed = join(work, `${name}.tgz`);
   execFileSync('tar', ['-czf', packed, '-C', whole, '.']);
   const sum = sha256(packed);
   const file = `${command}-${version}-${sum.slice(0, 12)}.tgz`;
   writeFileSync(join(dir, 'archive', file), readFileSync(packed));
-  writeFileSync(join(dir, 'archive', 'archive.json'), JSON.stringify({ file, bytes: readFileSync(packed).length, sha256: sum, version, commit: 'a'.repeat(40), needs: '22.12.0' }));
+  writeFileSync(join(dir, 'archive', 'archive.json'), JSON.stringify({ file, bytes: readFileSync(packed).length, sha256: sum, version, commit: 'a'.repeat(40), needs: '22.12.0', bin: BIN }));
   return dir;
 }
 
@@ -74,7 +75,7 @@ describe('installing the command line from a server', () => {
   it('takes one line, runs on the Node.js that is there, and says what comes next', async () => {
     const { code, says } = await install(first);
     expect(says).toContain(`${command} 1.0.0 (aaaaaaa) is installed.`);
-    expect(says).toContain(`${command} analyze`);
+    expect(says).toContain(`${command} open`);
     expect(says).not.toContain('fetching');
     expect(code).toBe(0);
     expect(await shell(`${launcher()} next 'two words'`)).toEqual({ code: 0, says: '1.0.0 next two words\n' });
@@ -241,7 +242,7 @@ describe('what a server hands out', () => {
   });
 
   it('puts no address in a program that could say something else to a shell', () => {
-    const some = { file: 'f.tgz', bytes: 1, sha256: '0', version: '1', commit: null, needs: '22.12.0' };
+    const some = { file: 'f.tgz', bytes: 1, sha256: '0', version: '1', commit: null, needs: '22.12.0', bin: BIN };
     for (const address of ["http://a'; rm -rf /; '", 'http://a$(id)', 'http://a/b', 'ftp://a']) {
       expect(installer('install.sh', address, some)).toMatch(/^echo '[^']+' >&2\nexit 1\n$/);
       expect(installer('install.ps1', address, some)).toMatch(/^throw '[^']+'\n$/);

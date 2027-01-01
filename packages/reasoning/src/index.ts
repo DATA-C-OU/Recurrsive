@@ -53,7 +53,7 @@ export type { DebateOptions, DebateResult } from './debate.js';
 export { answer, MOST_STEPS } from './converse.js';
 export type { Answer, AnswerEvent, AnsweringTool, AnswerOptions, Unfinished } from './converse.js';
 export { reasonOverAnalysis, llmFromEnvironment } from './step.js';
-export type { ReasoningRecord, ReasoningInput, ReasoningOptions, ReasoningResult } from './step.js';
+export type { ReasoningInput, ReasoningOptions, ReasoningResult } from './step.js';
 export { briefProject, briefInput, briefInputHash, briefStillStands } from './brief.js';
 export type { BriefSource, BriefOptions, BriefResult } from './brief.js';
 export { NotThere, whyNoFix, whyNoFixOf, writeFix, writeFixAt } from './fix.js';
