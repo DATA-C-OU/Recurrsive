@@ -1544,6 +1544,18 @@ Fastify 5. `createServer()` in `src/index.ts`:
 - `apps/cli`: commander. `analyze` runs the engine locally and writes
   `.recurrsive/`. Local commands read those outputs, and server commands ask
   the server through `packages/client`.
+- `change` in a pipeline (`apps/cli/src/local/pipeline.ts`): one row for each
+  pipeline says how it is recognized, what it knows of the change it checks and
+  how it is told. The base is the first parent of the merge a pipeline made
+  of the change, read from the commit itself since a checkout of one commit says
+  it has none; else where HEAD leaves the commit or the branch the change goes
+  to. What the checkout lacks is fetched from its `origin`, as much as that
+  takes. What is found goes beside its lines in each maker's own form
+  (`packages/presentation/src/annotations.ts`): every finding once before any
+  twice, since a pipeline shows only so many, and what fails the gate first.
+  A pipeline reads what its programs print for commands, and the code under
+  review is somebody else's: in one, everything the command line prints is made
+  to command nothing but what it says itself (`commandNoPipeline`, as it starts).
 - How the command line reaches a person: a server hands out the one that matches
   it (`apps/server/src/command-line.ts`, `routes/install.ts`). `GET /install.sh`
   and `GET /install.ps1` are the two files of `apps/server/install`, with the

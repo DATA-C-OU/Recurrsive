@@ -45,6 +45,10 @@ What the code does today:
   archive it fetches from there (and of a Node.js from nodejs.org, against the
   sums published with it), runs no package's install script, writes in your home
   only, and says at its top where. Read it before you run it: it is text.
+- **A pull request cannot command the pipeline that checks it** through what
+  is printed of its code: GitHub Actions and Azure Pipelines obey certain texts
+  on standard output, and in a pipeline the CLI takes those apart in everything
+  it prints but its own remarks, whose every part is escaped.
 - **The CLI writes only to `.recurrsive/`** in the repository it analyses
   (results, reports, the knowledge graph); the MCP server keeps its graph in
   memory. Neither changes your code.

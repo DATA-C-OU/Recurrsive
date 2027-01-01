@@ -28,14 +28,22 @@ export function Art({ name, isFirst = false }: { name: ArtName; isFirst?: boolea
 /** A picture as it was taken: its size in the page's own pixels, and where in it the things the page speaks of are, in hundredths. */
 interface Taken { width: number; height: number; points?: number[][] }
 
-const SCREENS: Readonly<Record<keyof typeof screens, { wide: Taken; phone?: Taken }>> = screens;
+/**
+ * The product seen on a page that is not its own, which scripts/screens.mjs
+ * cannot take: a remark as GitHub showed it on this repository's pull request
+ * 361, where a flaw was put for one run of the pipeline to see it.
+ */
+const ELSEWHERE = { remark: { wide: { width: 1117, height: 450 }, phone: { width: 399, height: 713 } } } as const;
+
+type Seen = keyof typeof screens | keyof typeof ELSEWHERE;
+const SCREENS: Readonly<Record<Seen, { wide: Taken; phone?: Taken }>> = { ...screens, ...ELSEWHERE };
 
 /**
  * A picture of the product, in the theme the page is drawn in and, where one
  * was taken there, as a phone shows it to whoever reads this on a phone. Its
  * points are numbered as the list beside it is.
  */
-export function Shot({ name, alt, isFirst = false }: { name: keyof typeof screens; alt: string; isFirst?: boolean }) {
+export function Shot({ name, alt, isFirst = false }: { name: Seen; alt: string; isFirst?: boolean }) {
   const { wide, phone } = SCREENS[name];
   const drawn = (theme: 'light' | 'dark') => (
     <picture className={`only-${theme}`}>

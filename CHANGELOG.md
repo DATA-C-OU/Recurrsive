@@ -12,6 +12,15 @@ they remain in the git history.
 
 ### The product
 
+- A pull request is judged where it is reviewed. `recurrsive change` in GitHub
+  Actions, GitLab CI/CD, Azure Pipelines or Bitbucket Pipelines finds what to
+  compare with by itself, fetching it when the checkout has one commit, and says
+  each finding in the way that pipeline shows it: beside its line in the files of a
+  pull request on GitHub, in the Code Quality report on GitLab, with the run's
+  errors and warnings on Azure. The Action needs no `base` on a pull request any
+  more, and no upload to code scanning for its findings to be seen.
+- What the CLI prints in a pipeline commands nothing there, whatever the code
+  under review holds.
 - The command line installs with one line: `curl -fsSL
   https://recurrsive.com/install.sh | sh`, or `irm
   https://recurrsive.com/install.ps1 | iex` on Windows. It took a clone, pnpm

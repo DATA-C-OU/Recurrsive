@@ -41,6 +41,13 @@ export const SENT: readonly Sent[] = [
     code: ['apps/server/src/checkout.ts'],
   },
   {
+    to: 'The same git host, from a pipeline',
+    name: 'Your git host',
+    what: 'The id of a commit, or the name of a branch: the other side of a change, where the job’s checkout does not have it. With what that checkout itself signs in with. Nothing is pushed.',
+    when: `\`${PRODUCT.command} change\` runs in a pipeline, on a checkout that lacks the commit it compares with`,
+    code: ['apps/cli/src/local/pipeline.ts'],
+  },
+  {
     to: 'The model provider you configure',
     name: 'Your model provider',
     what: 'The evidence of open opportunities, short excerpts of the code it points at and of code that bears on it, the commits a finding from the history counted (day, id and subject, never their authors), and the analysis’s own figures. Every credential the secret patterns recognize is redacted first.',

@@ -119,7 +119,8 @@ remove() {
   file="$(startup_file)"
   if is_ours "$file"; then
     kept="$(grep -vF "$mark" "$file" || true)"
-    printf '%s\n' "$kept" > "$file"
+    # One that held nothing else was made for the line
+    if [ -n "$kept" ] || [ -L "$file" ]; then printf '%s\n' "$kept" > "$file"; else rm -f "$file"; fi
   fi
   say "$command is removed. What it kept of your projects is yours: @folder@ in each of them, and in $HOME."
 }

@@ -11,6 +11,9 @@ export { caseLines, stepLines } from './cases.js';
 
 // What a change does, as Markdown
 export { changeMarkdown } from './change.js';
+// and beside its lines, as each pipeline takes it
+export { asCodeQuality, asLoggingCommand, asWorkflowCommand, commandsNothing, remarksOf } from './annotations.js';
+export type { Remark } from './annotations.js';
 
 // An opportunity handed to a coding agent
 export { FIX_CONDUCT, fixPrompt } from './fix-prompt.js';

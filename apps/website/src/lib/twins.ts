@@ -23,6 +23,7 @@ import Architecture from '@/app/docs/architecture/page';
 import CliReference from '@/app/docs/cli-reference/page';
 import Deployment from '@/app/docs/deployment/page';
 import GettingStarted from '@/app/docs/getting-started/page';
+import PullRequests from '@/app/docs/pull-requests/page';
 import Limits from '@/app/docs/limits/page';
 import Mcp from '@/app/docs/mcp/page';
 import Rules from '@/app/docs/rules/page';
@@ -39,6 +40,7 @@ const PAGE: Readonly<Record<PagePath, () => ReactNode>> = {
   '/compare': Compare,
   '/docs': Docs,
   '/docs/getting-started': GettingStarted,
+  '/docs/pull-requests': PullRequests,
   '/docs/rules': Rules,
   '/docs/cli-reference': CliReference,
   '/docs/api-reference': ApiReference,
