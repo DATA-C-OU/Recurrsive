@@ -1146,7 +1146,7 @@ they remain in the git history.
   of 7 "unclear" verdicts settled (five unused packages confirmed, one
   dependency a library loads found to be a false positive in the second
   round, one click handler confirmed in the third), each checked right against
-  the code, the same in a second run, for $0.35–0.39 and 32–42 s; on WeRhythm
+  the code, the same in a second run, for $0.35–0.39 and 32–42 s; on private project B
   16 verdicts upheld for $0.20–0.22 and 10 s. Every surface shows how each
   debated verdict ended, its first reading and each round with the lines it
   cites (dashboard, API, MCP, Markdown, HTML and JSON reports); debates are

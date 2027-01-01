@@ -18,7 +18,7 @@ import { goTo } from '../navigation';
 import { PROJECT, answerProjects } from '../project-page';
 
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', username: 'ada', role: 'admin' }, loading: false }) }));
-const OTHER: Project = { ...PROJECT, id: 'p2', name: 'Caime', slug: 'caime', repository: 'https://github.com/org/caime', branch: null };
+const OTHER: Project = { ...PROJECT, id: 'p2', name: 'Depot', slug: 'depot', repository: 'https://github.com/org/depot', branch: null };
 
 let urls: string[] = [];
 function serve(answers: Record<string, unknown>) {
@@ -41,7 +41,7 @@ describe('the workspace home', () => {
   it('names the analysis that runs and who waits, from the queue, and asks no project for its status', async () => {
     serve({ '/api/v1/analysis/queue': { data: { running: { projectId: OTHER.id, name: OTHER.name, trigger: 'push' }, queued: 1, waiting: [{ projectId: PROJECT.id, name: PROJECT.name }] } } });
     render(<ProjectsPage />, { wrapper: ProjectsProvider });
-    expect(await screen.findByText(/Analyzing Caime\./)).toHaveTextContent(`Analyzing ${OTHER.name}. 1 more waits its turn: ${PROJECT.name}. One analysis runs at a time.`);
+    expect(await screen.findByText(/Analyzing Depot\./)).toHaveTextContent(`Analyzing ${OTHER.name}. 1 more waits its turn: ${PROJECT.name}. One analysis runs at a time.`);
     expect(urls.some((u) => u.startsWith('/api/v1/analysis/status'))).toBe(false);
     expect(screen.queryByText(/Last analysis failed/)).not.toBeInTheDocument();
     // Each project says its own part, and only those two cannot be asked for again
@@ -54,7 +54,7 @@ describe('the workspace home', () => {
     render(<ProjectsPage />, { wrapper: ProjectsProvider });
     const addresses = await screen.findAllByTestId('project-repository');
     const other = addresses.find((a) => a.querySelector('code')?.title === OTHER.repository)!;
-    expect(other).toHaveTextContent(/^github\.com\/org\/caime\b/);
+    expect(other).toHaveTextContent(/^github\.com\/org\/depot\b/);
     expect(other.className).not.toMatch(/\btruncate\b/);
     // a place to break after the host and after the owner
     expect([...other.querySelectorAll('wbr')].map((b) => b.previousSibling?.textContent)).toEqual(['github.com/', 'org/']);
@@ -63,7 +63,7 @@ describe('the workspace home', () => {
   it('lets a project be asked for while another is analyzed: only the one running or waiting is held', async () => {
     serve({ '/api/v1/analysis/queue': { data: { running: { projectId: OTHER.id, name: OTHER.name, trigger: 'manual' }, queued: 0, waiting: [] } } });
     render(<ProjectsPage />, { wrapper: ProjectsProvider });
-    await screen.findByText(/Analyzing Caime\./);
+    await screen.findByText(/Analyzing Depot\./);
     const buttons = screen.getAllByRole('button', { name: 'Analyze' }) as HTMLButtonElement[];
     expect(buttons.map((b) => b.disabled).sort()).toEqual([false, true]);
   });
@@ -104,7 +104,7 @@ describe('which project needs someone', () => {
     expect(rows[0]).toHaveTextContent('Gate fails');
     expect(rows.map((r) => within(r).getByTestId('project-asks').textContent)).toEqual(['1 came back, 2 to clear for the gate', 'Not analyzed yet', 'nothing to do']);
     // The next thing opens itself, not the project
-    expect(within(rows[0]!).getByRole('link', { name: 'SQL built from request input' })).toHaveAttribute('href', '/projects/caime/opportunities/o%201');
+    expect(within(rows[0]!).getByRole('link', { name: 'SQL built from request input' })).toHaveAttribute('href', '/projects/depot/opportunities/o%201');
     expect(within(rows[2]!).queryByTestId('project-next')).not.toBeInTheDocument();
     expect(screen.getByTestId('projects-in-all')).toHaveTextContent('1 of 3 projects fails its gate; 3 opportunities ask for a decision, a fix or an analysis in all.');
   });

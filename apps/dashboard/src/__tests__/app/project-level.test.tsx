@@ -118,10 +118,10 @@ describe('project settings', () => {
     const name = await screen.findByLabelText('Name');
     expect(name).toHaveValue(PROJECT.name);
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
-    fireEvent.change(name, { target: { value: ' WeRhythm ' } });
+    fireEvent.change(name, { target: { value: ' Shop ' } });
     fireEvent.change(screen.getByLabelText('Description (optional)'), { target: { value: 'The runtime' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(sent).toEqual({ name: 'WeRhythm', description: 'The runtime' }));
+    await waitFor(() => expect(sent).toEqual({ name: 'Shop', description: 'The runtime' }));
     unmount();
     auth.user = { userId: 'u2', username: 'eve', role: 'viewer' };
     renderProjectPage(<ProjectSettingsPage />, '/settings');

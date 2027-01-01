@@ -28,7 +28,7 @@ const SIGNALS = {
   ],
 };
 const SOURCE = { url: 'https://app.example.com/metrics', has_token: true, created_at: '2026-11-28T07:00:00.000Z', created_by: 'ada', updated_at: '2026-11-28T07:00:00.000Z', updated_by: 'ada' };
-const PROJECT = { id: 'p1', name: 'WeRhythm (production)' };
+const PROJECT = { id: 'p1', name: 'Shop (production)' };
 
 describe('Production page', () => {
   let saved = false;
@@ -60,7 +60,7 @@ describe('Production page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Connect and read' }));
 
     await waitFor(() => {
-      const call = fetchMock.mock.calls.find(([u, init]) => String(u) === '/api/v1/production/source?project=werhythm-production' && init?.method === 'PUT');
+      const call = fetchMock.mock.calls.find(([u, init]) => String(u) === '/api/v1/production/source?project=shop-production' && init?.method === 'PUT');
       expect(call && JSON.parse(String(call[1].body))).toEqual({ url: 'https://app.example.com/metrics', token: 'secret-token' });
     });
     expect(await screen.findByText('Saved. Read 3 series just now.')).toBeInTheDocument();
@@ -107,6 +107,6 @@ describe('Production page', () => {
     saved = true;
     renderProjectPage(<ProductionPage />, '/production');
     await screen.findByText('breaks_unanswered');
-    expect(fetchMock.mock.calls.some(([u]) => String(u) === '/api/v1/production?project=werhythm-production')).toBe(true);
+    expect(fetchMock.mock.calls.some(([u]) => String(u) === '/api/v1/production?project=shop-production')).toBe(true);
   });
 });

@@ -31,7 +31,7 @@ describe('Audit trail page', () => {
     goTo('/audit');
     render(<AuditPage />, { wrapper: ProjectsProvider });
     const list = await screen.findByRole('list', { name: 'Audit events, newest first' });
-    expect(await within(list).findByText(/deleted the project WeRhythm \(production\)/)).toBeInTheDocument();
+    expect(await within(list).findByText(/deleted the project Shop \(production\)/)).toBeInTheDocument();
     expect(within(list).getByText(/refused \(403\)/)).toBeInTheDocument();
     expect(asked.find((url) => url.startsWith('/api/v1/audit'))).toBe('/api/v1/audit?kind=changes&limit=50&offset=0');
 

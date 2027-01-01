@@ -64,10 +64,10 @@ describe('Findings page', () => {
 
     expect(within(first!).getByRole('heading', { name: 'Found by dependency.missing-lockfile' })).toBeInTheDocument();
     const link = await within(first!).findByRole('link', { name: 'Its opportunity: Dependencies without a lockfile' });
-    expect(link.getAttribute('href')).toBe(`/projects/werhythm-production/opportunities/${lockfile.id}`);
+    expect(link.getAttribute('href')).toBe(`/projects/shop-production/opportunities/${lockfile.id}`);
     // the finding is opened by what is wrong, said without why its rule matters; where it is stands under it
     const opens = within(first!).getByRole('link', { name: 'What is wrong in f1.' });
-    expect(opens.getAttribute('href')).toBe('/projects/werhythm-production/findings/f1');
+    expect(opens.getAttribute('href')).toBe('/projects/shop-production/findings/f1');
     expect(opens.closest('li')).toHaveTextContent('What is wrong in f1.apps/server/package.json:3 and 2 more places');
     // how sure the rule is of them is said once
     expect(within(first!).getByText('90% confidence')).toBeInTheDocument();

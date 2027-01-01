@@ -130,7 +130,7 @@ A Rhythm can coordinate an action through Connectors, use a Brain for bounded in
 
 **Standalone test:** A customer can define, operate and inspect a process—including its lifecycle, approval, exception and reconciliation behavior—without adopting Brains or Analyzers, and without needing a separate Connectors subscription to make the primary process work.
 
-**Mapping of existing work:** The December 2 WeRhythm design separated a connection kernel from operational control: connections, capabilities, attempts, sync and egress belong in the Connectors boundary; rhythms, transitions, reconciliation, directory and approvals belong in the Rhythms boundary. This is a portfolio mapping, not permission to mechanically rename, merge or move existing repositories. The current WeRhythm product and code must be inventoried before a product-name, repository or migration decision. Do not claim that WeRhythm has already become Neursive Rhythms.
+**Mapping of existing work:** The design of December 2 separated a connection kernel from operational control: connections, capabilities, attempts, sync and egress belong in the Connectors boundary; rhythms, transitions, reconciliation, directory and approvals belong in the Rhythms boundary. This is a portfolio mapping, not permission to mechanically rename, merge or move existing repositories. What exists in the owner's other products is inventoried in their own repositories before a product-name, repository or migration decision, and none of them is claimed to have become one of these.
 
 ## 4. How products work together
 
@@ -198,12 +198,12 @@ The following is the honest position from the supplied documents and the Recurrs
 
 | Product | What is evidenced | What is not yet established |
 |---|---|---|
-| Connectors | A detailed independent product design exists; shared plumbing has been implemented separately in the Caime, WeRhythm and Recurrsive codebases. The Girih proposal defines a general product and primitives. | No dedicated product repository or completed standalone runtime is evidenced by the supplied design; no outside design partner or willingness to pay has been demonstrated. |
-| Brains | The product boundary and full specification are recorded in [`docs/BRAINS.md`](BRAINS.md). Existing Caime, WeRhythm and Recurrsive intelligence remains product-specific. | No standalone Brain implementation, deployment, external users, value validation or pricing are evidenced. The target customer and commercial case remain hypotheses. |
+| Connectors | A detailed independent product design exists; shared plumbing has been implemented separately in more than one of the owner's products. The Girih proposal defines a general product and primitives. | No dedicated product repository or completed standalone runtime is evidenced by the supplied design; no outside design partner or willingness to pay has been demonstrated. |
+| Brains | The product boundary and full specification are recorded in [`docs/BRAINS.md`](BRAINS.md). The intelligence in the owner's existing products remains product-specific. | No standalone Brain implementation, deployment, external users, value validation or pricing are evidenced. The target customer and commercial case remain hypotheses. |
 | Analyzers | The Recurrsive analyzer has a working repository, CLI, server, dashboard and website, with evidence-led rules and a defined product strategy. | Its strategy states that no team outside its makers has used it. The December 13 product-experience foundation was merged but its production rollout still required deployment and verification in the December 14 repository hand-off. Broader Analyzer promises are not established by the current product. |
-| Rhythms | WeRhythm has an existing product and codebase. The December 2 design describes operational control, transitions, reconciliation, approvals and related work. | The exact boundary between the current WeRhythm product and the new Rhythms family has not yet been audited and ratified against its current repository, UX, commercial commitments and real user activity. The December 2 design reports a signed organization whose people had not yet started; this dated statement must be rechecked before public claims. |
+| Rhythms | The design of December 2 describes operational control, transitions, reconciliation, approvals and related work. | Its boundary to the owner's existing products is not ratified. |
 
-Caime remains a separate DATA C product and a potential consumer of Connectors and Brains. It is not automatically absorbed into the Neursive suite. The same applies to any other DATA C product: use a product only where its customer problem and contracts fit, not because it shares an owner.
+DATA C's other products remain separate products and potential consumers of Connectors and Brains. None is automatically absorbed into the Neursive suite: use a product only where its customer problem and contracts fit, not because it shares an owner.
 
 ## 8. Name and public-brand gate
 
@@ -254,7 +254,7 @@ A search result is a screening lead, not a legal conclusion. Counsel must verify
 - Do not announce that Neursive is legally cleared, registered or protected.
 - Do not publish a new suite logo, product-family lockup, website or launch campaign as a final public identity.
 - Do not rename the Recurrsive GitHub repository, existing Analyzer product, domains, packages, binaries, CLI, environment variables, configuration keys, API routes, MCP resource/tool names, event/webhook identifiers, database objects, data directories or production projects/services.
-- Do not rename Caime, WeRhythm or another DATA C product by implication.
+- Do not rename another DATA C product by implication.
 - Do not publish Girih or another proposed name as the Connectors brand.
 - Keep old public URLs and integration endpoints available until a compatibility plan, redirects/aliases, monitoring and rollback have been verified.
 - Do not treat the domain lookup as a reservation or purchase; the owner handles registration and account ownership separately.
@@ -277,7 +277,7 @@ What carries the name Recurrsive today, and what a rename would have to keep wor
 
 **Next, in order**
 1. Obtain formal trademark clearance for Neursive and the proposed family lockups; the owner separately registers Neursive.com before public brand changes.
-2. Review [`docs/PRODUCT-REALITY-AUDIT.md`](PRODUCT-REALITY-AUDIT.md) and validate its reuse recommendations with the designated Masters of Caime and WeRhythm before changing either repository.
+2. Agree on what may be reused with whoever leads each other product, in that product's own repository, before changing it.
 3. Validate [`docs/BRAINS.md`](BRAINS.md) with external developers and knowledge/security owners; test the first useful journey and evaluation contract before committing to implementation, pricing or public promises.
 4. Complete independent product charters and acceptance tests for Connectors and Rhythms, including the standalone path and the provider/effect and process-level responsibilities.
 5. Define versioned cross-product contracts and conformance tests only for concepts that genuinely need shared meaning.
@@ -289,8 +289,7 @@ What carries the name Recurrsive today, and what a rename would have to keep wor
 Internal source documents reviewed for this charter and its current evidence audit:
 - `The effect gateway`, dated 2026-12-10: effect lifecycle, authority, credential custody, attempts, read-back, evidence and receipts.
 - `Girih: the shared foundation as a product`, dated 2026-12-13: standalone Connectors foundation, primitives, independent adoption, certification, risks and the proposed Girih name.
-- `WeRhythm Connect: the outcome kernel`, originally dated 2026-12-02 and revised in its "From scratch" review dated 2026-12-09: separation of connection kernel and operational control, with the latter's rhythms, transitions and reconciliation.
-- `docs/PRODUCT-REALITY-AUDIT.md` (2026-12-14): read-only audit of the current Caime, WeRhythm and Recurrsive repositories, their product/domain boundaries, reusable primitive candidates, authority constraints and evidence gaps.
+- A design of an outcome kernel, originally dated 2026-12-02 and revised in its "From scratch" review dated 2026-12-09: separation of connection kernel and operational control, with the latter's rhythms, transitions and reconciliation.
 - `docs/BRAINS.md` (2026-12-14): full standalone product specification for a governed intelligence and knowledge runtime, with source-scoped context, controlled memory, bounded reasoning, evaluation, governance and interoperability boundaries.
 - This repository's `docs/STRATEGY.md`, `docs/PRODUCT-EXPERIENCE.md`, `docs/BRAND.md`, `docs/UX-ARCHITECTURE.md`, `docs/ARCHITECTURE.md` and `docs/ROADMAP.md`.
 

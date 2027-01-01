@@ -109,7 +109,7 @@ describe('Overview: the explanation step of the latest analysis', () => {
     expect(screen.getByTestId('brief-label')).toHaveTextContent('Written by a language model (claude-opus-5-5)');
     expect(screen.getByTestId('brief-label')).toHaveTextContent('It changes no number or rank');
     expect(screen.getByText('Health 90, up from 88; one high-severity risk is left open.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'SQL built from request input' })).toHaveAttribute('href', '/projects/werhythm-production/opportunities/o1');
+    expect(screen.getByRole('link', { name: 'SQL built from request input' })).toHaveAttribute('href', '/projects/shop-production/opportunities/o1');
     expect(screen.getByTestId('brief-start')).toHaveTextContent('#1 in the ranking');
     expect(screen.getByTestId('brief-noise')).toHaveTextContent('decided since: Rejected');
     expect(screen.getByText('The SQL findings carry 15 of 19.5 points.')).toBeInTheDocument();

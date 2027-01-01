@@ -96,12 +96,12 @@ describe('Opportunities page', () => {
     expect(screen.getByRole('article', { name: 'Second one' })).toBeInTheDocument();
     // every entry is a link to this page with it open, keeping the filters: it opens in a new tab, and Back returns
     const link = within(list).getByText('Fixed one').closest('a')!;
-    expect(link.getAttribute('href')).toBe('/projects/werhythm-production/opportunities?selected=22222222-2222-5222-8222-222222222222&status=closed');
+    expect(link.getAttribute('href')).toBe('/projects/shop-production/opportunities?selected=22222222-2222-5222-8222-222222222222&status=closed');
     // a filter changed on the page is written to the address in place; "all" is a value, the default is left out
     fireEvent.change(screen.getByLabelText('Status'), { target: { value: '' } });
-    expect(nav.replace).toHaveBeenLastCalledWith(`/projects/werhythm-production/opportunities?selected=${b.id}&status=`, { scroll: false });
+    expect(nav.replace).toHaveBeenLastCalledWith(`/projects/shop-production/opportunities?selected=${b.id}&status=`, { scroll: false });
     fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'open' } });
-    expect(nav.replace).toHaveBeenLastCalledWith(`/projects/werhythm-production/opportunities?selected=${b.id}`, { scroll: false });
+    expect(nav.replace).toHaveBeenLastCalledWith(`/projects/shop-production/opportunities?selected=${b.id}`, { scroll: false });
   });
 
   it('on a narrow screen opens an opportunity on its own page, not below the whole list', async () => {
@@ -114,7 +114,7 @@ describe('Opportunities page', () => {
       serve([a]);
       renderProjectPage(<WithActions><OpportunitiesPage /></WithActions>, '/opportunities');
       const list = await screen.findByRole('list', { name: 'Opportunities' });
-      expect(within(list).getByText('First one').closest('a')!.getAttribute('href')).toBe(`/projects/werhythm-production/opportunities/${a.id}`);
+      expect(within(list).getByText('First one').closest('a')!.getAttribute('href')).toBe(`/projects/shop-production/opportunities/${a.id}`);
       // None is open beside the list, so no key decides on one: it would be one nobody sees
       expect(screen.queryByRole('article')).not.toBeInTheDocument();
       fireEvent.keyDown(document.body, { key: 'a' });
@@ -161,7 +161,7 @@ describe('Opportunities page', () => {
       return screen.findByRole('list', { name: 'Opportunities' });
     }
     const press = (key: string) => fireEvent.keyDown(document.body, { key });
-    const at = (id: string) => `/projects/werhythm-production/opportunities?selected=${id}`;
+    const at = (id: string) => `/projects/shop-production/opportunities?selected=${id}`;
 
     it('goes through the list with j and k, and opens one with o', async () => {
       await open();
@@ -170,7 +170,7 @@ describe('Opportunities page', () => {
       press('k');
       expect(nav.replace).toHaveBeenLastCalledWith(at(ONE), { scroll: false });
       press('o');
-      expect(nav.push).toHaveBeenLastCalledWith(`/projects/werhythm-production/opportunities/${ONE}`);
+      expect(nav.push).toHaveBeenLastCalledWith(`/projects/shop-production/opportunities/${ONE}`);
     });
 
     it('decides on those ticked, says which could not be, and takes it back with u', async () => {

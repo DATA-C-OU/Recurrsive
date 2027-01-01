@@ -18,7 +18,7 @@ import { goTo } from '../navigation';
 import { PROJECT, answerProjects } from '../project-page';
 
 vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', username: 'ada', role: 'admin' }, loading: false }) }));
-const OTHER: Project = { ...PROJECT, id: 'p2', name: 'Caime', slug: 'caime', repository: 'https://github.com/org/caime', branch: null };
+const OTHER: Project = { ...PROJECT, id: 'p2', name: 'Depot', slug: 'depot', repository: 'https://github.com/org/depot', branch: null };
 
 interface Call { url: string; method: string; body: unknown }
 let calls: Call[] = [];
