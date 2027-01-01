@@ -24,13 +24,14 @@ dashboard, and its person says what it may do.
 
 ## Setup
 
+The command line has it in it: [install that](../cli/README.md#install-it), and give
+your agent `recurrsive mcp`. Claude Code, local tools only:
+
 ```bash
-# From the monorepo root
-pnpm install
-pnpm build
+claude mcp add recurrsive -- recurrsive mcp
 ```
 
-Claude Code, local tools only:
+From a checkout, after `pnpm install && pnpm build`, it is a program of its own:
 
 ```bash
 claude mcp add recurrsive -- node /path/to/Recurrsive/apps/mcp/dist/bin.js
@@ -49,10 +50,13 @@ Other clients take the same command in their configuration:
 ```json
 {
   "mcpServers": {
-    "recurrsive": { "command": "node", "args": ["/path/to/Recurrsive/apps/mcp/dist/bin.js"] }
+    "recurrsive": { "command": "recurrsive", "args": ["mcp"] }
   }
 }
 ```
+
+A program opened from a dock or a menu may not know your terminal's PATH: where it
+does not find `recurrsive`, give it what `command -v recurrsive` prints.
 
 ### With a Recurrsive server
 

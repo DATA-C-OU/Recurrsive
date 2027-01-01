@@ -3,6 +3,18 @@
 The `recurrsive` executable: analyze a project locally, inspect the results, and
 work with a Recurrsive server.
 
+## Install it
+
+```bash
+curl -fsSL https://recurrsive.com/install.sh | sh     # Linux and macOS
+irm https://recurrsive.com/install.ps1 | iex          # Windows, in PowerShell
+```
+
+It installs for you alone, with everything it needs; the same line brings it up
+to date, and [the installer](../server/install/install.sh) says at its top what
+it writes. A server of your own hands out the version it runs, at the same two
+paths of its dashboard's address.
+
 ## As an image
 
 From a checkout, without Node or pnpm. The repository to work on is mounted at

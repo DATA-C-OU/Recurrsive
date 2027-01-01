@@ -158,6 +158,13 @@ class OpenNodes {
  */
 export const MAX_TREE_DEPTH = 1000;
 
+/**
+ * What a grammar puts between a block and its statements, and no language
+ * has: Go's since its version 0.25. Its children are read as the block's own,
+ * so a reader sees the language and not which grammar read it.
+ */
+const ONLY_THE_GRAMMARS = 'statement_list';
+
 /** The parser's tree, walked once into plain nodes. A tree deeper than {@link MAX_TREE_DEPTH} is refused. */
 export function plainTree(tree: { walk(): TreeCursor }, source: string): SyntaxNode {
   const cursor = tree.walk();
@@ -169,27 +176,43 @@ export function plainTree(tree: { walk(): TreeCursor }, source: string): SyntaxN
     const id = cursor.currentFieldId;
     return id === 0 ? null : (fieldNames[id] ??= cursor.currentFieldName);
   };
-  const here = (parent: SyntaxNode | null): SyntaxNode => new SyntaxNode(typeNames[cursor.nodeTypeId] ??= cursor.nodeType, cursor.startIndex, cursor.endIndex, parent, parent && fieldHere(), text);
+  const typeHere = (): string => typeNames[cursor.nodeTypeId] ??= cursor.nodeType;
+  const here = (parent: SyntaxNode | null): SyntaxNode => new SyntaxNode(typeHere(), cursor.startIndex, cursor.endIndex, parent, parent && fieldHere(), text);
   const root = here(null);
   if (!cursor.gotoFirstChild()) return root;
   const open = new OpenNodes();
   open.open();
   let parent = root;
   let depth = 1;
+  /** How many levels the cursor is below the parent's children: in a list only the grammar has, which may hold another. */
+  let inLists = 0;
+  const listsOf: number[] = [];
   for (;;) {
+    if (typeHere() === ONLY_THE_GRAMMARS && cursor.gotoFirstChild()) {
+      inLists++;
+      continue;
+    }
     const node = here(parent);
     open.add(node, cursor.nodeIsNamed);
     if (cursor.gotoFirstChild()) {
       if (++depth > MAX_TREE_DEPTH) throw new Error(`its code is nested more than ${MAX_TREE_DEPTH} levels deep`);
       open.open();
       parent = node;
+      listsOf.push(inLists);
+      inLists = 0;
       continue;
     }
     while (!cursor.gotoNextSibling()) {
+      if (inLists > 0) {
+        cursor.gotoParent();
+        inLists--;
+        continue;
+      }
       open.close(parent);
       if (parent === root) return root;
       cursor.gotoParent();
       parent = parent.parent!;
+      inLists = listsOf.pop()!;
       depth--;
     }
   }

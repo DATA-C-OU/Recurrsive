@@ -3219,6 +3219,76 @@
    ]
   },
   {
+   "id": "command-line",
+   "name": "The command line",
+   "says": "This server hands out the command line that matches it, with everything it needs, to whoever runs one line with its address, or its dashboard’s: `curl -fsSL <address>/install.sh | sh`, and in PowerShell on Windows `irm <address>/install.ps1 | iex`. Nobody signs in for it: it is the open-source program, the same for everyone.",
+   "operations": [
+    {
+     "method": "GET",
+     "path": "/install.sh",
+     "role": "public",
+     "says": "The installer for Linux and macOS, as text to read or to run. It says at its top what it writes, and takes `--remove`.",
+     "query": [],
+     "body": [],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "text/plain"
+       ],
+       "holds": "file",
+       "fields": [],
+       "codes": []
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/install.ps1",
+     "role": "public",
+     "says": "The installer for Windows, in PowerShell: the same, with `-Remove`.",
+     "query": [],
+     "body": [],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "text/plain"
+       ],
+       "holds": "file",
+       "fields": [],
+       "codes": []
+      }
+     ]
+    },
+    {
+     "method": "GET",
+     "path": "/install/:file",
+     "role": "public",
+     "says": "The archive the two fetch and check, by the name they give it. Another name answers 404: the server has moved to another version since.",
+     "query": [],
+     "body": [],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "application/gzip"
+       ],
+       "holds": "file",
+       "fields": [],
+       "codes": []
+      },
+      {
+       "status": 404,
+       "media": [],
+       "fields": [],
+       "codes": []
+      }
+     ]
+    }
+   ]
+  },
+  {
    "id": "findings",
    "name": "Findings and health",
    "says": "What the rules found in the latest analysis, place by place, before it is grouped into things to do.",

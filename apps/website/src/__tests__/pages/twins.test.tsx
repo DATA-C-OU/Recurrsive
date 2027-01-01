@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { pathToRegexp } from 'next/dist/compiled/path-to-regexp';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import nextConfig from '../../../next.config';
+import nextConfig, { INSTALLERS } from '../../../next.config';
 import { contentsOf, textAddress, toMarkdown } from '@/lib/markdown';
 import { generateStaticParams as pictures } from '@/app/preview/[...path]/route';
 import { DOCS, markdownPath, PAGES, pageMetadata, previewPath, rulePageOf, shownTitle, WRITTEN } from '@/lib/pages';
@@ -164,7 +164,7 @@ describe('what a page says of itself where it is found or sent', () => {
 
 describe('the links of the site', () => {
   /** What the site serves beside its pages. */
-  const served = (path: string): boolean => ['/llms.txt', '/llms-full.txt', ...PAGES.map((p) => markdownPath(p.path))].includes(path) || existsSync(join(__dirname, '../../../public', path));
+  const served = (path: string): boolean => ['/llms.txt', '/llms-full.txt', ...INSTALLERS.map((file) => `/${file}`), ...PAGES.map((p) => markdownPath(p.path))].includes(path) || existsSync(join(__dirname, '../../../public', path));
   const parts = new Map(drawn.map((p) => [String(p.path), new Set([...p.dom.querySelectorAll('[id]')].map((e) => e.id))]));
 
   it.each(drawn)('lead from $path to a page, a part of a page or a file that is there', ({ path, dom }) => {

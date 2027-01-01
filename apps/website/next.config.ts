@@ -32,6 +32,9 @@ export function buildCommit(env: Readonly<Record<string, string | undefined>> = 
   return /^[0-9a-f]{7,40}$/.test(commit) ? commit : null;
 }
 
+/** What installs the command line: one line in a terminal fetches it from this site's address and runs it (lib/site.ts). */
+export const INSTALLERS = ['install.sh', 'install.ps1'] as const;
+
 /** Every page of the site: a path without a file extension, outside Next's own assets. */
 export const PAGES = '/((?!_next/)[^.]*)';
 
@@ -45,7 +48,11 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     // One address for the site: `www.` goes to the apex, path and query kept
-    return [{ source: '/:path*', has: [{ type: 'host', value: `www.${PRODUCT.domain}` }], destination: `${PRODUCT.site}/:path*`, permanent: true }];
+    return [
+      { source: '/:path*', has: [{ type: 'host', value: `www.${PRODUCT.domain}` }], destination: `${PRODUCT.site}/:path*`, permanent: true },
+      // A server hands out the command line that matches it, and here it is its maker's. Not for good: a browser would keep it
+      ...INSTALLERS.map((file) => ({ source: `/${file}`, destination: `${PRODUCT.server}/${file}`, permanent: false })),
+    ];
   },
   async rewrites() {
     return {

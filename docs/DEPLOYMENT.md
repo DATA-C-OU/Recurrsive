@@ -496,6 +496,15 @@ What holds state, and what a restore needs:
   through the outbound guard (public addresses only, no redirects), and never
   returned or logged. An issue links to its opportunity in the dashboard
   (`DASHBOARD_URL`, or the one origin `CORS_ORIGIN` lists).
+- The server hands out the command line that matches it, to anyone who can reach
+  it, without signing in: `curl -fsSL <dashboard>/install.sh | sh`, or
+  `irm <dashboard>/install.ps1 | iex` on Windows (Agents → On your computer). It
+  is the open-source program, 17 MB, the same for everyone. Whoever controls that
+  address decides what those computers run: serve it over https. A computer
+  without Node.js 22.12 or later fetches one from nodejs.org, or from
+  `NODEJS_ORG_MIRROR` where it is set on that computer. The server's image makes
+  the archive; one started from a checkout has it after
+  `node scripts/packages.mjs bundle apps/server/install/archive`.
 - Internal git hosts or webhook targets must be allowed explicitly
   (`OUTBOUND_ALLOWED_HOSTS`). Private addresses are refused by default.
 - Optional: `RECURRSIVE_LLM_API_KEY` for a model (Claude by default,

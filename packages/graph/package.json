@@ -43,7 +43,7 @@
   },
   "dependencies": {
     "@recurrsive/core": "workspace:*",
-    "better-sqlite3": "^11.10.0",
+    "better-sqlite3": "^13.2.0",
     "pg": "^8.23.1"
   },
   "devDependencies": {

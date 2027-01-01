@@ -1544,7 +1544,19 @@ Fastify 5. `createServer()` in `src/index.ts`:
 - `apps/cli`: commander. `analyze` runs the engine locally and writes
   `.recurrsive/`. Local commands read those outputs, and server commands ask
   the server through `packages/client`.
-- `apps/mcp`: MCP over stdio. Local tools run the same engine in the
+- How the command line reaches a person: a server hands out the one that matches
+  it (`apps/server/src/command-line.ts`, `routes/install.ts`). `GET /install.sh`
+  and `GET /install.ps1` are the two files of `apps/server/install`, with the
+  address they were asked at, the archive's name and its SHA-256 written in;
+  `GET /install/<archive>` is the archive. The dashboard passes all three on, so
+  the address a person knows is the one they use, and the website sends
+  `/install.sh` and `/install.ps1` to its maker's own server. The archive is made
+  with the server's image (`node scripts/packages.mjs bundle`): the command line
+  with every package it needs at the lockfile's versions, only what Node.js runs
+  of each, and the builds of the four native modules for every system. An
+  installer puts nothing in place before the archive's sum is checked and its
+  native modules were loaded once on that computer.
+- `apps/mcp`: MCP over stdio, also started by the command line's `mcp`. Local tools run the same engine in the
   MCP process and read its graph; the server's tools, resources and prompts
   are those of `packages/tools`. They are tested against the real server
   started in the test process.
@@ -1608,6 +1620,10 @@ process, because a container's first process ignores Ctrl-C unless it handles
 it. `scripts/images.mjs` holds the rule the images keep, and compares them with
 the checkout's builds by the same code as the npm packages
 (`scripts/lib/answers.mjs`). See [RELEASING.md](RELEASING.md).
+
+`scripts/installed.mjs` holds the line people install the command line with to
+the same comparison, on Linux (Alpine too), macOS and Windows, x64 and ARM: run
+by a shell or by PowerShell, with the Node.js that is there and with none.
 
 ## Tests
 

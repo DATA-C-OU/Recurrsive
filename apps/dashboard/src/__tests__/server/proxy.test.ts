@@ -10,6 +10,9 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { GET, POST } from '../../app/api/v1/[...path]/route';
 import { GET as wellKnown } from '../../app/.well-known/[...path]/route';
+import { GET as installer } from '../../app/install.sh/route';
+import { GET as installerForWindows } from '../../app/install.ps1/route';
+import { GET as archive } from '../../app/install/[file]/route';
 import { POST as mcp } from '../../app/mcp/route';
 import { POST as oauth } from '../../app/oauth/[step]/route';
 import { BUILD_COMMIT_HEADER, contentSecurityPolicy, proxy, socketSource } from '../../proxy';
@@ -136,6 +139,38 @@ describe('API proxy route', () => {
     expect(fetchMock.mock.calls[0]![1].signal).toBeInstanceOf(AbortSignal);
     expect(res.status).toBe(504);
     expect(await res.json()).toMatchObject({ error: 'Gateway Timeout', message: `The ${PRODUCT.name} server did not answer within 60 s.` });
+  });
+});
+
+describe('the command line, handed out at this address', () => {
+  beforeEach(() => fetchMock.mockReset());
+
+  it('comes from the server, which is told the address its installer was asked at, and needs no session', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(new Response('#!/bin/sh', { headers: { 'content-type': 'text/plain; charset=utf-8' } })));
+    for (const [path, route] of [['/install.sh', installer], ['/install.ps1', installerForWindows]] as const) {
+      const asked = req(path, { cookie: VALID });
+      asked.headers.set('x-forwarded-host', 'app.example.test');
+      asked.headers.set('x-forwarded-proto', 'https');
+      expect(await (await route(asked)).text()).toBe('#!/bin/sh');
+      const [url, init] = fetchMock.mock.calls.at(-1)!;
+      expect(new URL(String(url)).pathname).toBe(path);
+      expect([init.headers.get('cookie'), init.headers.get('x-forwarded-host')]).toEqual([null, 'app.example.test']);
+      expect(proxy(req(path)).headers.get('location'), path).toBeNull();
+    }
+  });
+
+  it('is passed on a piece at a time, whatever its name holds', async () => {
+    let more: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const body = new ReadableStream<Uint8Array>({ start: (c) => { more = c; } });
+    fetchMock.mockResolvedValueOnce(new Response(body, { headers: { 'content-type': 'application/gzip' } }));
+    const reader = (await archive(req('/install/a.tgz'), { params: Promise.resolve({ file: '../api/v1/users' }) })).body!.getReader();
+    expect(new URL(String(fetchMock.mock.calls[0]![0])).pathname).toBe('/install/..%2Fapi%2Fv1%2Fusers');
+    more!.enqueue(new Uint8Array([1]));
+    expect((await reader.read()).value).toEqual(new Uint8Array([1]));
+    more!.close();
+    expect(proxy(req('/install/a.tgz')).headers.get('location')).toBeNull();
+    // A page that only begins like it is a page
+    expect(proxy(req('/installed')).headers.get('location')).toContain('/login');
   });
 });
 

@@ -18,8 +18,12 @@ export const DESCRIPTION =
 /** The site's name with its promise: the home page's title, and that of any address no page answers for. */
 export const NAME_AND_PROMISE = `${PRODUCT.name}: ${PROMISE[0]!.toLowerCase()}${PROMISE.slice(1)}`;
 
-/** The commands that build the CLI from its source, wherever a page gives them. */
-export const INSTALL = `git clone ${PRODUCT.source}.git
+/** The line that installs the command line, wherever a page gives it: in a terminal of Linux or macOS, and in PowerShell on Windows. */
+export const INSTALL = `curl -fsSL ${PRODUCT.site}/install.sh | sh`;
+export const INSTALL_ON_WINDOWS = `irm ${PRODUCT.site}/install.ps1 | iex`;
+
+/** The commands that build it from its source, for whoever would rather. */
+export const BUILD = `git clone ${PRODUCT.source}.git
 cd ${PRODUCT.checkout}
 corepack enable
 pnpm install --frozen-lockfile

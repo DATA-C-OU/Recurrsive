@@ -11,6 +11,7 @@ import { metadata as homeMetadata } from '@/app/page';
 import robots from '@/app/robots';
 import sitemap from '@/app/sitemap';
 import { PRODUCT } from '@/lib/product';
+import { INSTALL, INSTALL_ON_WINDOWS } from '@/lib/site';
 
 // The layout's fonts are fetched when the site is built: not part of what is tested here
 vi.mock('next/font/google', () => ({ Inter: () => ({ variable: 'inter' }), JetBrains_Mono: () => ({ variable: 'mono' }) }));
@@ -31,6 +32,16 @@ describe('the site\'s address', () => {
   it('sends www. to the apex, keeping the path', async () => {
     expect(await nextConfig.redirects!()).toEqual([
       { source: '/:path*', has: [{ type: 'host', value: `www.${PRODUCT.domain}` }], destination: `${PRODUCT.site}/:path*`, permanent: true },
+      ...['/install.sh', '/install.ps1'].map((source) => ({ source, destination: `${PRODUCT.server}${source}`, permanent: false })),
     ]);
+  });
+
+  it('gives one line that installs, at an address of its own that is sent on', async () => {
+    const sentOn = (await nextConfig.redirects!()).map((r) => r.source);
+    for (const line of [INSTALL, INSTALL_ON_WINDOWS]) {
+      const [address] = /https:\S+/.exec(line)!;
+      expect(new URL(address).origin).toBe(PRODUCT.site);
+      expect(sentOn).toContain(new URL(address).pathname);
+    }
   });
 });

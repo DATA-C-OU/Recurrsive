@@ -48,6 +48,18 @@ describe('the page of agents', () => {
     expect(await screen.findByText('None acts for you yet.')).toBeInTheDocument();
   });
 
+  it('gives the lines that install the command line from this address, sign it in here and give it to an agent', async () => {
+    serve({ 'GET /api/v1/agents': () => jsonResponse({ data: [] }) });
+    render(<ProjectsProvider><AgentsPage /></ProjectsProvider>);
+    const { origin } = window.location;
+    expect(screen.getByLabelText(/^In a terminal, install it/).textContent).toBe(`curl -fsSL ${origin}/install.sh | sh`);
+    expect(screen.getByLabelText(/^Sign in to this server/).textContent).toBe(`${PRODUCT.command} login ${origin}`);
+    expect(screen.getByLabelText(/^Give it to an agent/).textContent).toBe(`claude mcp add ${PRODUCT.id} -- ${PRODUCT.command} mcp`);
+    fireEvent.click(screen.getByRole('button', { name: 'Windows' }));
+    expect(screen.getByLabelText(/^In PowerShell, install it/).textContent).toBe(`irm ${origin}/install.ps1 | iex`);
+    expect(await screen.findByText('None acts for you yet.')).toBeInTheDocument();
+  });
+
   it('lists those that act for you with what each may do, and ends one once that is confirmed', async () => {
     let ended = false;
     serve({

@@ -94,8 +94,10 @@ export function Section({ id, title, level = 2, children }: { id?: string; title
 
 /** Code to take is called something, which is shown over it with a button that copies it; code that only shows how something reads is not. */
 export function Code({ children, label }: { children: string; label?: string }) {
+  // Lines to type mean the same wherever they wrap, and on a phone they do; what is set in by spaces keeps its shape and is scrolled
+  const isTyped = !/^[ \t]/m.test(children);
   // tabIndex: keyboard users can scroll wide code blocks
-  const block = <pre className="code-block" aria-label={label ?? 'Code example'} tabIndex={0}><code>{children}</code></pre>;
+  const block = <pre className={`code-block${isTyped ? ' typed' : ''}`} aria-label={label ?? 'Code example'} tabIndex={0}><code>{children}</code></pre>;
   if (!label) return block;
   return (
     <figure className="code-figure">

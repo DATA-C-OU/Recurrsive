@@ -30,6 +30,9 @@ const SKIP_RESPONSE_HEADERS = new Set([
   'set-cookie',
 ]);
 
+/** What is passed on as it comes, for as long as it takes: what is told as it is made, and a whole program. */
+const AS_IT_COMES = /^(?:text\/event-stream|application\/gzip)\b/;
+
 /** The headers of a request that go on with it. */
 export function headersToPassOn(request: NextRequest): Headers {
   const headers = new Headers();
@@ -49,7 +52,7 @@ export async function passOn(request: NextRequest, path: string, headers: Header
     target.searchParams.append(key, value);
   });
 
-  // An answer begins in time; one that is told as it is made goes on for as long as it takes
+  // An answer begins in time; one that is passed on as it comes goes on for as long as it takes
   const answerInTime = new AbortController();
   const timer = setTimeout(() => answerInTime.abort(new DOMException('No answer in time', 'TimeoutError')), PROXY_TIMEOUT_MS);
   try {
@@ -61,15 +64,15 @@ export async function passOn(request: NextRequest, path: string, headers: Header
       redirect: 'manual',
       signal: answerInTime.signal,
     });
-    const told = response.headers.get('content-type')?.startsWith('text/event-stream') === true;
-    if (told) clearTimeout(timer);
+    const asItComes = AS_IT_COMES.test(response.headers.get('content-type') ?? '');
+    if (asItComes) clearTimeout(timer);
 
     const responseHeaders = new Headers();
     response.headers.forEach((value, key) => {
       if (!SKIP_RESPONSE_HEADERS.has(key.toLowerCase())) responseHeaders.set(key, value);
     });
 
-    return new NextResponse(response.status === 204 ? null : told ? response.body : await response.arrayBuffer(), {
+    return new NextResponse(response.status === 204 ? null : asItComes ? response.body : await response.arrayBuffer(), {
       status: response.status,
       statusText: response.statusText,
       headers: responseHeaders,
@@ -84,11 +87,12 @@ export async function passOn(request: NextRequest, path: string, headers: Header
 }
 
 /**
- * Passes on what an agent sends to the dashboard's address: the server
- * answers for it, told at which address it was asked. The browser's session
- * has no part in it, so a page of another site gains nothing by calling it.
+ * Passes on what a program sends to the dashboard's address (an agent, an
+ * installer): the server answers for it, told at which address it was asked.
+ * The browser's session has no part in it, so a page of another site gains
+ * nothing by calling it.
  */
-export function passOnForAgents(request: NextRequest, path: string): Promise<NextResponse> {
+export function passOnAsAsked(request: NextRequest, path: string): Promise<NextResponse> {
   const headers = headersToPassOn(request);
   const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host');
   if (host) headers.set('x-forwarded-host', host);

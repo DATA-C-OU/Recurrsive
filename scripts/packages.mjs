@@ -7,6 +7,7 @@
  *   node scripts/packages.mjs check                 the rule, on the manifests, the tarballs and an installed copy
  *   node scripts/packages.mjs version <x.y.z>       the one version, written everywhere it is stated
  *   node scripts/packages.mjs publish [--dry-run]   each tarball the registry does not have yet, dependencies first
+ *   node scripts/packages.mjs bundle <folder>       the command line whole, in one archive a server hands out (below)
  *
  * A package of the workspace is published unless its manifest says `private`.
  * Nothing else decides it: there is no list to keep beside the manifests.
@@ -25,16 +26,25 @@
  *   5. Installed from the tarballs outside the workspace, with npm, the CLI
  *      and the MCP server answer as this checkout's builds do: the same
  *      version, the same report and graph on the same project, the same tools.
+ *      No package's install script is run, which npm, pnpm and bun do for none
+ *      they were not told to: what needs one to work does not install.
+ *
+ * `bundle` is for a person who has no registry to ask: the command line with
+ * every package it needs, at the lockfile's versions, in one archive for every
+ * system its native modules are built for. A server keeps it beside its
+ * installers (apps/server/install) and gives it to whoever runs one.
  *
  * `publish` skips a version the registry already has, so a run that stopped
  * half way is run again. It signs provenance when the workflow may ask for an
  * identity token. Nothing here reads or prints a credential: npm takes it
  * from its own configuration (docs/RELEASING.md).
  */
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import { ROOT, answersAsBuilt, binOf, must, readJson, run, withNode, workspace } from './lib/answers.mjs';
+import { gzipSync } from 'node:zlib';
+import { ROOT, CLI, answersAsBuilt, binOf, must, readJson, run, withNode, workspace } from './lib/answers.mjs';
 import { PRODUCT } from './lib/product.mjs';
 
 const VERSION_SOURCE = 'packages/core/src/constants/index.ts';
@@ -162,7 +172,7 @@ async function installedProblems(packages, tarballs, work) {
   const home = join(work, 'installed');
   mkdirSync(home, { recursive: true });
   writeFileSync(join(home, 'package.json'), `${JSON.stringify({ name: 'installed', private: true }, null, 2)}\n`);
-  must('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error', ...tarballs], { cwd: home });
+  must('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--loglevel=error', ...tarballs], { cwd: home });
   const installed = (pkg) => withNode(join(home, 'node_modules', pkg.name, binOf(pkg)));
   return answersAsBuilt(packages, installed, work);
 }
@@ -229,6 +239,118 @@ async function publish(dryRun) {
   });
 }
 
+/** What Node runs, and the notices that go with it: types, maps, sources and documents of the packages stay behind. */
+const RUNS = /\.(?:[cm]?js|json|node|wasm)$|^(?:licen[cs]e|notice|copying|thirdpartynotice)/i;
+
+/** Leaves of a folder what Node runs, and says where the packages in it that have a native module are. */
+function onlyWhatRuns(dir, natives = []) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory() && entry.name === 'prebuilds') {
+      builtHere(dir);
+      natives.push(dir);
+    } else if (entry.isDirectory() && !(entry.name === 'build' && existsSync(join(dir, 'prebuilds')))) onlyWhatRuns(path, natives);
+    else if (!entry.isFile() || !RUNS.test(entry.name)) rmSync(path, { recursive: true, force: true });
+  }
+  if (readdirSync(dir).length === 0) rmSync(dir, { recursive: true });
+  return natives;
+}
+
+/**
+ * A native module that had to be built on this machine, its package having no build for it, goes among the builds the
+ * package came with, under this machine's C library: a loader takes what stands in `build` wherever it is copied to.
+ */
+function builtHere(dir) {
+  const release = join(dir, 'build', 'Release');
+  const musl = process.platform === 'linux' && !process.report.getReport().header.glibcVersionRuntime;
+  for (const file of existsSync(release) && musl ? readdirSync(release).filter((f) => f.endsWith('.node')) : []) {
+    const into = join(dir, 'prebuilds', `linux-${process.arch}`);
+    if (!existsSync(into)) continue;
+    const [named] = readdirSync(into);
+    copyFileSync(join(release, file), join(into, named.replace(/\.node$/, '.musl.node')));
+  }
+}
+
+/** The systems the command line is handed out for. */
+const SYSTEMS = ['linux', 'darwin', 'win32'].flatMap((system) => ['x64', 'arm64'].map((cpu) => `${system}-${cpu}`));
+
+/** The system a native build is for, as its own first bytes say: a program of Linux (ELF), macOS (Mach-O) or Windows (PE). */
+function builtFor(file) {
+  const bytes = readFileSync(file);
+  const named = (system, cpu, [x64, arm64]) => (cpu === x64 ? `${system}-x64` : cpu === arm64 ? `${system}-arm64` : `${system} for another machine`);
+  if (bytes.readUInt32BE(0) === 0x7f454c46) return named('linux', bytes.readUInt16LE(18), [0x3e, 0xb7]);
+  if (bytes.readUInt32LE(0) === 0xfeedfacf) return named('darwin', bytes.readUInt32LE(4), [0x01000007, 0x0100000c]);
+  if (bytes.readUInt16LE(0) === 0x5a4d) return named('win32', bytes.readUInt16LE(bytes.readUInt32LE(0x3c) + 4), [0x8664, 0xaa64]);
+  return 'no system known here';
+}
+
+/**
+ * What of a package's native builds would fail on a person's computer: a system it has none for, and a build that is
+ * not for the system it is kept as. The Python and Go grammars shipped an x64 program as the one for ARM Linux until
+ * their version 0.25, and every test on an x64 machine passed.
+ */
+function buildProblems(dir) {
+  const { name, version } = readJson(join(dir, 'package.json'));
+  const builds = readdirSync(join(dir, 'prebuilds'), { recursive: true }).filter((file) => file.endsWith('.node'))
+    .map((file) => ({ file, system: file.replace(/^linuxmusl-/, 'linux-').split(/[\\/.]/)[0] }));
+  return [
+    ...SYSTEMS.filter((system) => !builds.some((b) => b.system === system)).map((system) => `${name} ${version} has no build for ${system}`),
+    ...builds.flatMap(({ file, system }) => {
+      const is = builtFor(join(dir, 'prebuilds', file));
+      return SYSTEMS.includes(system) && is !== system ? [`${name} ${version}: prebuilds/${file} is a program for ${is}`] : [];
+    }),
+  ];
+}
+
+/** Loads each native module once, as an analysis would: what an installer asks before it puts a new version in place. */
+const checks = (natives) => `'use strict';
+for (const name of ${JSON.stringify(natives)}) {
+  const Module = require(name);
+  if (name === 'better-sqlite3') new Module(':memory:').close();
+}
+`;
+
+/** The commit this checkout is at: the image's build is told it, having no history. */
+function commitHere() {
+  const said = process.env.GIT_SHA || run('git', ['-C', ROOT, 'rev-parse', 'HEAD']).stdout;
+  return /^[0-9a-f]{40}$/.test(said.trim()) ? said.trim() : null;
+}
+
+/** The command line whole, in one archive named by what it holds, and a note beside it for the server that gives it. */
+async function bundle(into) {
+  if (!into) {
+    console.error('Usage: node scripts/packages.mjs bundle <folder>');
+    process.exit(1);
+  }
+  await withWork((work) => {
+    const cli = workspace().find((pkg) => pkg.name === CLI);
+    const whole = join(work, 'whole');
+    must('pnpm', ['--config.node-linker=hoisted', `--filter=${CLI}`, 'deploy', '--prod', whole], { cwd: ROOT });
+    const withNatives = onlyWhatRuns(whole);
+    report(withNatives.flatMap(buildProblems));
+    const natives = withNatives.map((dir) => readJson(join(dir, 'package.json')).name);
+    const commit = commitHere();
+    const { devDependencies: _, scripts: __, ...manifest } = readJson(join(whole, 'package.json'));
+    // What npm calls the commit a package was packed from; the command line says it with its version
+    writeFileSync(join(whole, 'package.json'), `${JSON.stringify({ ...manifest, ...(commit ? { gitHead: commit } : {}) }, null, 2)}\n`);
+    writeFileSync(join(whole, 'check.cjs'), checks(natives));
+    copyFileSync(join(ROOT, 'LICENSE'), join(whole, 'LICENSE'));
+    must('node', [join(whole, 'check.cjs')]);
+
+    must('tar', ['-cf', join(work, 'whole.tar'), '-C', whole, '.']);
+    const packed = gzipSync(readFileSync(join(work, 'whole.tar')), { level: 9 });
+    const sha256 = createHash('sha256').update(packed).digest('hex');
+    const { version } = cli.manifest;
+    const file = `${PRODUCT.command}-${version}-${sha256.slice(0, 12)}.tgz`;
+    rmSync(into, { recursive: true, force: true });
+    mkdirSync(into, { recursive: true });
+    writeFileSync(join(into, file), packed);
+    const needs = /\d+\.\d+\.\d+/.exec(cli.manifest.engines.node)[0];
+    writeFileSync(join(into, 'archive.json'), `${JSON.stringify({ file, bytes: packed.length, sha256, version, commit, needs }, null, 2)}\n`);
+    console.log(`  ✓ ${join(into, file)}: ${(packed.length / 1e6).toFixed(1)} MB, native modules ${natives.join(', ')}`);
+  });
+}
+
 function setVersion(version) {
   if (!SEMVER.test(version ?? '')) {
     console.error('Usage: node scripts/packages.mjs version <x.y.z>');
@@ -253,10 +375,12 @@ try {
     await check();
   } else if (command === 'version') {
     setVersion(rest[0]);
+  } else if (command === 'bundle') {
+    await bundle(rest[0]);
   } else if (command === 'publish') {
     await publish(rest.includes('--dry-run'));
   } else {
-    console.error('Usage: node scripts/packages.mjs list | check | version <x.y.z> | publish [--dry-run]');
+    console.error('Usage: node scripts/packages.mjs list | check | version <x.y.z> | publish [--dry-run] | bundle <folder>');
     process.exit(1);
   }
 } catch (error) {

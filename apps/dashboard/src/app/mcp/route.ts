@@ -4,9 +4,9 @@
  */
 
 import type { NextRequest } from 'next/server';
-import { passOnForAgents } from '@/lib/server/pass-on';
+import { passOnAsAsked } from '@/lib/server/pass-on';
 
-const handler = (request: NextRequest) => passOnForAgents(request, '/mcp');
+const handler = (request: NextRequest) => passOnAsAsked(request, '/mcp');
 
 export const POST = handler;
 export const GET = handler;

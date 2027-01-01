@@ -135,6 +135,53 @@ jobs:
           node-version: 22
       - run: node scripts/self-host.mjs
 
+  # The one line people install the command line with (docs, website, dashboard), on every system they are told it
+  # works on: the archive and the installers made once, as a server's image makes them, then run on each by a shell or
+  # PowerShell, with the Node.js that is there and with none, and what the result answers compared with the builds of
+  # this same commit (scripts/installed.mjs).
+  install-prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter "@recurrsive/cli..." --filter "@recurrsive/server..."
+      - run: pnpm --filter "@recurrsive/cli..." --filter "@recurrsive/server..." run build
+      - run: node scripts/installed.mjs prepare ${{ runner.temp }}/install
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: install
+          path: ${{ runner.temp }}/install
+          retention-days: 1
+
+  install:
+    needs: install-prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: install
+          path: ${{ runner.temp }}/install
+      - run: node scripts/installed.mjs check "${{ runner.temp }}/install"
+      # Alpine has another C library, and a Node.js of its own
+      - if: matrix.runner == 'ubuntu-latest'
+        run: >-
+          docker run --rm --volume "$PWD:/checkout:ro" --volume "$RUNNER_TEMP/install:/install:ro" alpine:3.22
+          sh -c 'apk add --no-cache nodejs git curl && node /checkout/scripts/installed.mjs check /install'
+
   # Recurrsive as images, for a person without a checkout (docker/Dockerfile.package): the CLI and the MCP server,
   # built on each architecture they are published for and checked there as a person runs them, on a mounted
   # repository, against the builds of this same commit (scripts/images.mjs, the rule).
@@ -191,7 +238,7 @@ jobs:
   # main as `latest` and under its own hash (what the hosted product runs), a release under its version.
   tool-images-publish:
     if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'release'
-    needs: [verify, action, pages, self-host, tool-images, tool-images-rehearsal]
+    needs: [verify, action, pages, self-host, install, tool-images, tool-images-rehearsal]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

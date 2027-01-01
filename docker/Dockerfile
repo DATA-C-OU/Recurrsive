@@ -1,8 +1,9 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # Recurrsive API Server
 #
-# Stage 1 (builder): install, build the server and its workspace dependencies,
-#                    then `pnpm deploy` a self-contained production bundle.
+# Stage 1 (builder): install, build the server, the command line it hands out
+#                    and their workspace dependencies, then `pnpm deploy` a
+#                    self-contained production bundle.
 # Stage 2 (runner):  that bundle only, as a non-root user.
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -15,8 +16,12 @@ RUN apk add --no-cache python3 make g++ git
 WORKDIR /app
 COPY . .
 RUN pnpm install --frozen-lockfile
-RUN pnpm exec turbo build --filter=@recurrsive/server...
+RUN pnpm exec turbo build --filter=@recurrsive/server... --filter=@recurrsive/cli...
 RUN pnpm --filter=@recurrsive/server deploy --prod /out
+# The command line that matches this server, which it hands out to whoever runs its installer (apps/server/install).
+# The commit is said here and not before: what is above is built the same for every one.
+ARG GIT_SHA=""
+RUN GIT_SHA=$GIT_SHA node scripts/packages.mjs bundle /out/install/archive
 
 FROM node:22-alpine AS runner
 

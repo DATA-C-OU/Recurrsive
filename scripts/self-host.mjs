@@ -4,7 +4,8 @@
  * who does: the commands of docs/DEPLOYMENT.md ("Docker Compose"), run as
  * they are written there, then the first admin made with the token they
  * print, a first repository analyzed, the live updates its dashboard opens in
- * the browser, and that admin let back in once the password is forgotten.
+ * the browser, the command line installed from it on this machine, and that
+ * admin let back in once the password is forgotten.
  *
  *   node scripts/self-host.mjs [--keep]
  *
@@ -18,7 +19,9 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PRODUCT } from './lib/product.mjs';
 
@@ -98,6 +101,25 @@ export async function firstUse({ server = SERVER, dashboard = DASHBOARD, website
   return account;
 }
 
+/** Somebody installs the command line with the line the dashboard gives them: the version their server runs, and it finds something. */
+export function installedFrom({ dashboard = DASHBOARD, commit }) {
+  step('The command line is installed from the dashboard’s address');
+  const home = mkdtempSync(join(tmpdir(), 'self-host-'));
+  try {
+    const env = { ...process.env, HOME: home, XDG_DATA_HOME: '', XDG_BIN_HOME: '', GITHUB_PATH: '' };
+    const run = (command, ...args) => execFileSync(command, args, { cwd: home, env, encoding: 'utf8' });
+    run('sh', '-c', `curl -fsSL ${dashboard}/install.sh | sh`);
+    const typed = join(home, '.local', 'bin', PRODUCT.command);
+    const release = run(typed, '--version').trim();
+    if (commit && !release.includes(`(${commit.slice(0, 7)})`)) throw new Error(`it is ${release}, and the server runs ${commit}`);
+    writeFileSync(join(home, 'tool.py'), 'import subprocess\n\n\ndef run(cmd):\n    return subprocess.call(cmd, shell=True)\n');
+    const found = run(typed, 'analyze', '.', '--format', 'json');
+    console.log(`  ${release}\n${found.trim().split('\n').slice(-3).join('\n')}`);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}
+
 /** The admin forgot the password: the link the documented command prints is opened, and a new one chosen by it. */
 export async function backIn({ dashboard = DASHBOARD, account, printed }) {
   step('The only admin, whose password is forgotten, gets back in');
@@ -121,6 +143,7 @@ async function main() {
     execFileSync('bash', ['-euo', 'pipefail', '-c', commands], { cwd: ROOT, env, stdio: ['ignore', 'inherit', 'inherit'] });
     const setupToken = [...readFileSync(new URL('../.env', import.meta.url), 'utf8').matchAll(/^SETUP_TOKEN=(.+)$/gm)].at(-1)?.[1];
     const account = await firstUse({ website: WEBSITE, setupToken, commit });
+    installedFrom({ commit });
     const command = wayBackIn(account.email);
     console.log(`\n  $ ${command}`);
     await backIn({ account, printed: execFileSync('bash', ['-euo', 'pipefail', '-c', command], { cwd: ROOT, env, encoding: 'utf8' }) });

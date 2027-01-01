@@ -12,7 +12,8 @@
  * One answer differs, on purpose: asked for a field, the parser sometimes
  * answers with a node further down (a `match` statement's `alternative` is a
  * case inside its block). The plain tree answers with a child or with
- * nothing.
+ * nothing. And one kind of node is not there, on purpose: the list Go's
+ * grammar puts between a block and its statements. What it holds is the block's.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -68,25 +69,30 @@ interface Comparison {
   answeredFromFurtherDown: Set<string>;
 }
 
+/** A node's children as the language has them: what a list only the grammar has holds stands in its place. */
+const childrenOf = (node: NativeNode, which: 'children' | 'namedChildren'): NativeNode[] => node[which].flatMap((child) => (child.type === 'statement_list' ? childrenOf(child, which) : [child]));
+
 function compare(source: string, of: Language): Comparison {
   const tree = parse(source, of);
   const found: Comparison = { differences: [], fieldsMet: new Set(), answeredFromFurtherDown: new Set() };
   const same = (native: NativeNode, plain: SyntaxNode, at: string): void => {
     if (found.differences.length >= 5) return;
-    const shown = (n: NativeNode | SyntaxNode) => [n.type, n.startIndex, n.endIndex, n.startPosition.row, n.startPosition.column, n.endPosition.row, n.endPosition.column, n.text, n.children.length, n.namedChildren.length].join('|');
-    if (shown(native) !== shown(plain)) found.differences.push(`${at}: ${shown(native).slice(0, 120)} / ${shown(plain).slice(0, 120)}`);
+    const [all, named] = [childrenOf(native, 'children'), childrenOf(native, 'namedChildren')];
+    const shown = (n: NativeNode | SyntaxNode, children: number, ofThoseNamed: number) => [n.type, n.startIndex, n.endIndex, n.startPosition.row, n.startPosition.column, n.endPosition.row, n.endPosition.column, n.text, children, ofThoseNamed].join('|');
+    const [there, here] = [shown(native, all.length, named.length), shown(plain, plain.children.length, plain.namedChildren.length)];
+    if (there !== here) found.differences.push(`${at}: ${there.slice(0, 120)} / ${here.slice(0, 120)}`);
     for (const field of of.fields) {
       const a = native.childForFieldName(field);
       const b = plain.childForFieldName(field);
       if (!a && !b) continue;
       found.fieldsMet.add(field);
-      if (a && !native.children.some((child) => sameNode(a, child))) {
+      if (a && !all.some((child) => sameNode(a, child))) {
         found.answeredFromFurtherDown.add(`${native.type}.${field}`);
         if (b) found.differences.push(`${at}.${field}: the parser answers from further down, the plain tree with ${b.type}`);
       } else if (!a || !b || !sameNode(a, b)) found.differences.push(`${at}.${field}: ${a?.type ?? 'none'} / ${b?.type ?? 'none'}`);
     }
-    native.namedChildren.forEach((child, i) => { if (!plain.namedChildren[i] || !sameNode(child, plain.namedChildren[i])) found.differences.push(`${at}: named child ${i}`); });
-    native.children.forEach((child, i) => { if (plain.children[i]) same(child, plain.children[i], `${at}/${child.type}`); });
+    named.forEach((child, i) => { if (!plain.namedChildren[i] || !sameNode(child, plain.namedChildren[i])) found.differences.push(`${at}: named child ${i}`); });
+    all.forEach((child, i) => { if (plain.children[i]) same(child, plain.children[i], `${at}/${child.type}`); });
   };
   same(tree.rootNode, plainTree(tree, source), 'module');
   return found;
@@ -158,6 +164,14 @@ describe('the plain tree of a file', () => {
     for (const { path, source } of fixtures(of)) check(plainTree(parse(source, of), source), path);
     expect(fieldsSeen).toBeGreaterThan(300);
     expect(notItself).toEqual([]);
+  });
+
+  it('has a block\'s statements right under it, in Go as in Python', () => {
+    const under = (node: SyntaxNode, type: string): string[][] => [...(node.type === type ? [node.namedChildren.map((c) => c.type)] : []), ...node.namedChildren.flatMap((c) => under(c, type))];
+    const go = plainTree(parse('package a\nfunc f() {\n\ta()\n\t// why\n\tswitch x {\n\tcase 1:\n\t\tb()\n\t\treturn\n\t}\n}\nfunc g() {}\n', GO), 'package a\nfunc f() {\n\ta()\n\t// why\n\tswitch x {\n\tcase 1:\n\t\tb()\n\t\treturn\n\t}\n}\nfunc g() {}\n');
+    expect(under(go, 'block')).toEqual([['expression_statement', 'comment', 'expression_switch_statement'], []]);
+    expect(under(go, 'expression_case')).toEqual([['expression_list', 'expression_statement', 'return_statement']]);
+    for (const block of under(plainTree(parse('def f():\n    a()\n    return\n', PYTHON), 'def f():\n    a()\n    return\n'), 'block')) expect(block).toEqual(['expression_statement', 'return_statement']);
   });
 });
 

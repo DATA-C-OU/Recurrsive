@@ -17,8 +17,7 @@ import { basename, dirname, extname, resolve } from 'node:path';
 import type { Command } from 'commander';
 import { PRODUCT, plural, type Entity, type EntityType, counted } from '#core';
 import { circleWords, CONNECTIONS_SHOWN, graphExportFormatOf, GRAPH_EXPORT_FORMATS, mapWords, type ExtendedGraphClient, type GraphStats } from '#graph';
-import { loadConfig } from '../config/loader.js';
-import { openProjectGraph, outputDirOf } from '../local/analysis-output.js';
+import { graphHere } from '../local/graph-here.js';
 import {
   header,
   error,
@@ -41,20 +40,6 @@ const SEARCH_SHOWN = 50;
 
 /** Entities `--neighbors --depth <n>` lists: the nearest ones. */
 const NEAREST_SHOWN = 50;
-
-/**
- * Create and return a graph client from the current config.
- *
- * @returns The graph client and project root.
- */
-async function getGraphClient(): Promise<{
-  client: ExtendedGraphClient | null;
-  projectRoot: string;
-}> {
-  const { config, projectRoot } = await loadConfig();
-  const client = await openProjectGraph(outputDirOf(config, projectRoot));
-  return { client, projectRoot };
-}
 
 /** The entity a word names, or null after saying why there is none: nothing has that name, or several do. */
 async function entityNamed(client: ExtendedGraphClient, word: string): Promise<Entity | null> {
@@ -101,13 +86,9 @@ export function registerGraphCommand(program: Command): void {
           process.exitCode = 1;
           return;
         }
-        const opened = await getGraphClient();
+        const opened = await graphHere();
+        if (!opened) return;
         client = opened.client;
-        if (!client) {
-          error(`No knowledge graph found. Run \`${PRODUCT.command} analyze\` first.`);
-          process.exitCode = 1;
-          return;
-        }
         if (opts.export !== undefined) {
           await exportGraph(client, basename(opened.projectRoot), opts.export, opts.format);
           return;

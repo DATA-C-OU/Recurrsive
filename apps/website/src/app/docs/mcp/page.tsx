@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { Code, DocPage, Section, Table } from '@/components/DocPage';
 import { Fields } from '@/components/Reference';
 import { Inline } from '@/components/Result';
@@ -78,14 +79,17 @@ url = "https://${PRODUCT.id}.example.com/mcp"`}</Code>
       <Section title="Give it the directories of your machine">
         <p>
           To analyze code that is not pushed yet, and to ask whether an edit helped, the agent runs a program beside it, over standard
-          input and output. Build it as the command line is built, then name it to your agent. It needs no server.
+          input and output: the command line, <Link href="/docs/getting-started#install">installed with one line</Link>. It needs no server.
         </p>
-        <Code label="Claude Code">{`claude mcp add ${PRODUCT.id} -- node /path/to/${PRODUCT.checkout}/apps/mcp/dist/bin.js`}</Code>
+        <Code label="Claude Code">{`claude mcp add ${PRODUCT.id} -- ${PRODUCT.command} mcp`}</Code>
         <Code label="The configuration of other clients">{`{
   "mcpServers": {
-    "${PRODUCT.id}": { "command": "node", "args": ["/path/to/${PRODUCT.checkout}/apps/mcp/dist/bin.js"] }
+    "${PRODUCT.id}": { "command": "${PRODUCT.command}", "args": ["mcp"] }
   }
 }`}</Code>
+        <p>
+          A program opened from a dock or a menu may not know your terminal&apos;s PATH. Where it does not find <code>{PRODUCT.command}</code>, give it the whole path: what <code>command -v {PRODUCT.command}</code> prints.
+        </p>
         <p>
           Where you signed in with <code>{PRODUCT.command} login</code>, it asks your server too, as you: nothing to add to the lines above, and one of the two
           connections is enough. Without being told, it means the project of the repository it runs in, also when that was renamed or moved since you cloned it. It reads and decides; what administers a

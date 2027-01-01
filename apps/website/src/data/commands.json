@@ -441,6 +441,15 @@
    ]
   },
   {
+   "name": "mcp",
+   "usage": "mcp",
+   "group": "Work with your coding agent",
+   "scope": "local",
+   "description": "Give a coding agent on this computer all of it, over the Model Context Protocol: the agent starts this itself (claude mcp add recurrsive -- recurrsive mcp)",
+   "options": [],
+   "subcommands": []
+  },
+  {
    "name": "login",
    "usage": "login [options] [address]",
    "group": "Work with your server",

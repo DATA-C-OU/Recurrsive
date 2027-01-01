@@ -8,7 +8,7 @@ import { Art, Shot } from '@/components/Picture';
 import { Code, Table } from '@/components/DocPage';
 import { ANALYZERS, counted, dated, EXAMPLE, JUDGED, MADE, PROJECTS, REVIEWED, RULES } from '@/lib/results';
 import { pageAt, pageMetadata } from '@/lib/pages';
-import { DESCRIPTION, INSTALL, NAME_AND_PROMISE, PROMISE } from '@/lib/site';
+import { DESCRIPTION, INSTALL, INSTALL_ON_WINDOWS, NAME_AND_PROMISE, PROMISE } from '@/lib/site';
 import { PRODUCT } from '@/lib/product';
 
 export const metadata = pageMetadata('/', {
@@ -64,7 +64,8 @@ export default function HomePage() {
             <Link href="/example" className="btn btn-primary">See a real result <ArrowRight size={18} aria-hidden="true" /></Link>
             <Link href="/docs/getting-started" className="btn btn-secondary">Run it on your code</Link>
           </div>
-          <p className="small">Free and open source, every feature. It runs on your machine or your servers, and needs no language model.</p>
+          <Code label="Install it, on Linux or macOS">{INSTALL}</Code>
+          <p className="small">Free and open source, every feature. It runs on your machine or your servers, needs no language model, and installs with one line <Link href="/docs/getting-started#install">on Windows too</Link>.</p>
         </div>
         <div className="hero-show">
           <Art name="deep" isFirst />
@@ -201,9 +202,15 @@ export default function HomePage() {
         title="Run it on your code"
         isQuiet
         art="yours"
-        says={<>With Node.js 22, git and pnpm. Your code stays on your machine: <Link href="/docs/your-data" style={{ textDecoration: 'underline' }}>every request it can make, and what turns each on</Link>.</>}
+        says={<>One line installs it, for you alone and with everything it needs. Your code stays on your machine: <Link href="/docs/your-data" style={{ textDecoration: 'underline' }}>every request it can make, and what turns each on</Link>.</>}
       >
-        <Code label="Build it, then analyze a repository">{`${INSTALL}\n${PRODUCT.command} analyze /path/to/your/repo`}</Code>
+        <div className="both">
+          <Code label="Linux and macOS">{INSTALL}</Code>
+          <Code label="Windows, in PowerShell">{INSTALL_ON_WINDOWS}</Code>
+        </div>
+        <div style={{ marginTop: 'var(--rc-space-5)' }}>
+          <Code label="Then, in a repository of yours">{`${PRODUCT.command} analyze`}</Code>
+        </div>
         <div className="actions" style={{ marginTop: 'var(--rc-space-6)' }}>
           <Link href="/docs/getting-started" className="btn btn-primary">Get started <ArrowRight size={18} aria-hidden="true" /></Link>
           <a href={PRODUCT.source} className="btn btn-secondary" target="_blank" rel="noopener noreferrer">Source on GitHub</a>

@@ -51,12 +51,12 @@ export const binOf = (pkg) => Object.values(pkg.manifest.bin)[0];
  * the tool's own arguments, and what it is spawned with. A copy run by node
  * works in the project; an image has the project mounted (scripts/images.mjs).
  */
-export const withNode = (bin) => (project) => ({ command: 'node', args: [bin], options: { cwd: project } });
+export const withNode = (bin, ...first) => (project) => ({ command: 'node', args: [bin, ...first], options: { cwd: project } });
 
 /** This checkout's build of a package. */
 export const built = (pkg) => withNode(join(ROOT, pkg.dir, binOf(pkg)));
 
-/** A small project with something for a TypeScript rule and a Python rule to find. */
+/** A small project with something to find in each language that is read by a parser of its own: TypeScript, Python and Go. */
 export function writeFixture(dir) {
   mkdirSync(join(dir, 'src'), { recursive: true });
   writeFileSync(join(dir, 'package.json'), `${JSON.stringify({ name: 'fixture', version: '1.0.0', type: 'module' }, null, 2)}\n`);
@@ -89,6 +89,9 @@ export function writeFixture(dir) {
   );
   writeFileSync(join(dir, 'src', 'tool.py'), ['import subprocess', '', '', 'def run(cmd):', '    return subprocess.call(cmd, shell=True)', ''].join('\n'));
 
+  writeFileSync(join(dir, 'go.mod'), 'module fixture\n\ngo 1.24\n');
+  writeFileSync(join(dir, 'src', 'tool.go'), ['package src', '', 'import (', '\t"net/http"', '\t"os/exec"', ')', '', 'func Run(w http.ResponseWriter, r *http.Request) {', '\tout, _ := exec.Command("sh", "-c", r.URL.Query().Get("cmd")).Output()', '\tw.Write(out)', '}', ''].join('\n'));
+
   // The comparison expects a complete analysis. Give each generated fixture
   // the same complete, reproducible Git history so evidence prerequisites run.
   must('git', ['init', '--quiet', '--initial-branch=main'], { cwd: dir });
@@ -108,7 +111,7 @@ export function writeFixture(dir) {
 /** What a copy of the CLI prints, to a pipe, for the tool's arguments, run on a project. The machine's own wishes about color are left out. */
 export function said(start, project, args) {
   const { command, args: before, options } = start(project);
-  return must(command, [...before, ...args], { ...options, env: { ...process.env, NO_COLOR: undefined, FORCE_COLOR: undefined } });
+  return must(command, [...before, ...args], { ...options, env: { ...(options.env ?? process.env), NO_COLOR: undefined, FORCE_COLOR: undefined } });
 }
 
 /**
@@ -133,16 +136,20 @@ export function toolsOf(start, project) {
     const child = spawn(command, args, { ...options, stdio: ['pipe', 'pipe', 'pipe'] });
     let buffer = '';
     let errors = '';
+    let listed = false;
     const finish = (outcome) => {
       clearTimeout(timer);
-      child.kill();
-      outcome();
+      // An agent that is done closes what it speaks through, and the program has to end by itself: one that did not would be left on a person's computer
+      child.stdin.end();
+      if (child.exitCode !== null) return outcome();
+      const late = setTimeout(() => { child.kill(); reject(new Error(`${name} goes on 15 s after its agent was done`)); }, 15_000);
+      return child.once('exit', () => { clearTimeout(late); outcome(); });
     };
     const timer = setTimeout(() => finish(() => reject(new Error(`${name} did not list its tools within 30 s\n${errors.trim()}`))), 30_000);
     const send = (message) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
     child.stderr.on('data', (chunk) => (errors += chunk));
-    child.on('error', (error) => finish(() => reject(error)));
-    child.on('exit', (code) => finish(() => reject(new Error(`${name} exited (${code}) before listing its tools\n${errors.trim()}`))));
+    child.on('error', (error) => { clearTimeout(timer); reject(error); });
+    child.on('exit', (code) => listed || finish(() => reject(new Error(`${name} exited (${code}) before listing its tools\n${errors.trim()}`))));
     child.stdout.on('data', (chunk) => {
       buffer += chunk;
       const lines = buffer.split('\n');
@@ -153,7 +160,7 @@ export function toolsOf(start, project) {
           send({ method: 'notifications/initialized' });
           send({ id: 2, method: 'tools/list' });
         }
-        if (message.id === 2) finish(() => resolveTools(message.result.tools.map((tool) => tool.name).sort()));
+        if (message.id === 2 && (listed = true)) finish(() => resolveTools(message.result.tools.map((tool) => tool.name).sort()));
       }
     });
     send({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'answers-check', version: '0' } } });

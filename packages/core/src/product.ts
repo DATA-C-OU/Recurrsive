@@ -55,6 +55,8 @@ export function productOf(said: Said) {
     vendor: said.domain.split('.').reverse().join('.'),
     domain: said.domain,
     site: `https://${said.domain}`,
+    /** Where its maker's own server is reached: the website sends whoever installs the command line there. */
+    server: `https://app.${said.domain}`,
     repository: said.repository,
     /** The folder a clone of it makes. */
     checkout: said.repository.replace(/^.*\//, ''),
