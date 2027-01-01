@@ -149,9 +149,9 @@ describe('Sidebar on a project page', () => {
 describe('a project\'s pages, grouped', () => {
   it('every page is in exactly one group, in the order of the job', async () => {
     const { PROJECT_NAV, projectNavFor } = await import('@/lib/navigation');
-    const groups = projectNavFor('werhythm-production', 'WeRhythm');
-    expect(groups.map((g) => g.label)).toEqual(['WeRhythm', 'Understand', 'Manage']);
-    const hrefs = groups.flatMap((g) => g.items.map((i) => i.href.replace('/projects/werhythm-production', '')));
+    const groups = projectNavFor('shop-production', 'Shop');
+    expect(groups.map((g) => g.label)).toEqual(['Shop', 'Understand', 'Manage']);
+    const hrefs = groups.flatMap((g) => g.items.map((i) => i.href.replace('/projects/shop-production', '')));
     expect([...hrefs].sort()).toEqual(PROJECT_NAV.map((i) => i.href).sort());
     expect(groups[0]!.items.map((i) => i.label)).toEqual(['Overview', 'Opportunities', 'Findings']);
   });

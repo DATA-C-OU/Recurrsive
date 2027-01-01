@@ -134,7 +134,7 @@ describe('the timeline, month by month', () => {
       { id: 'f2', type: 'fix_verified', timestamp: at, title: 'Fix verified: api.gone', description: '1 → 0 occurrences.', metadata: { opportunity_id: 'opp-2', rule_id: 'api.gone' } },
     ];
     renderProjectPage(<TimelineView />, '/history');
-    expect(await screen.findByRole('link', { name: 'Fix verified: Oversized source files' })).toHaveAttribute('href', '/projects/werhythm-production/opportunities/opp-1');
+    expect(await screen.findByRole('link', { name: 'Fix verified: Oversized source files' })).toHaveAttribute('href', '/projects/shop-production/opportunities/opp-1');
     // one no longer known goes by its rule's id, and leads nowhere
     expect(screen.queryByRole('link', { name: 'Fix verified: api.gone' })).toBeNull();
     const kinds = within(screen.getByRole('group', { name: 'Kind of event' }));

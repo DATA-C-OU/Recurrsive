@@ -178,7 +178,7 @@ describe('Overview: the gate', () => {
     const verdict = await within(strip).findByRole('link', { name: 'Gate fails' });
     expect(verdict).toHaveAttribute('href', '#gate');
     expect(verdict).toHaveAttribute('title', 'The gate fails: 1 open opportunity fails the gate.');
-    expect(within(strip).getByRole('link', { name: /^a1b2c3d/ })).toHaveAttribute('href', 'https://github.com/org/werhythm/commit/a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0');
+    expect(within(strip).getByRole('link', { name: /^a1b2c3d/ })).toHaveAttribute('href', 'https://github.com/org/shop/commit/a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0');
     expect(within(strip).getByRole('link', { name: '9 findings' })).toHaveAttribute('href', `/projects/${PROJECT.slug}/findings`);
     expect(await within(strip).findByRole('link', { name: 'Health 81' })).toHaveAttribute('href', `/projects/${PROJECT.slug}/health`);
     // Every failing one is listed below: there is nothing else to say about it

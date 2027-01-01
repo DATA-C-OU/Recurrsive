@@ -41,7 +41,7 @@ describe('Finding detail', () => {
     const opportunity = serve();
     renderProjectPage(<FindingDetail finding={finding('dependency.missing-lockfile')} />, '/findings/f1');
     const link = await screen.findByRole('link', { name: 'Dependencies without a lockfile' });
-    expect(link.getAttribute('href')).toBe(`/projects/werhythm-production/opportunities/${opportunity.id}`);
+    expect(link.getAttribute('href')).toBe(`/projects/shop-production/opportunities/${opportunity.id}`);
   });
 
   it('states the effort its opportunity states, with how that one was made: it computes none of its own', async () => {

@@ -124,10 +124,10 @@ describe('files a rule could not judge', () => {
 
 describe('DimensionScore', () => {
   it('leads a score below 100 to the findings it counts; 100 and not measured are text (never 100 for nothing run)', () => {
-    goTo('/projects/werhythm-production');
+    goTo('/projects/shop-production');
     const { rerender } = render(<DimensionScore dimension="developer_experience" score={74} />);
     const link = screen.getByRole('link', { name: 'Developer experience 74: its findings' });
-    expect(link).toHaveAttribute('href', '/projects/werhythm-production/findings?dimension=developer_experience');
+    expect(link).toHaveAttribute('href', '/projects/shop-production/findings?dimension=developer_experience');
     expect(link).toHaveTextContent('74');
 
     rerender(<DimensionScore dimension="security" score={100} />);

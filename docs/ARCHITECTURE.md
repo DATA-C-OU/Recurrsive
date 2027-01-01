@@ -1203,7 +1203,7 @@ the one its last question calls for is computed by the engine and given with
 each opportunity: the index the analysis would have without that
 opportunity's findings ("health points 40 (index 37 without them)"). Before
 that was given, the model answered the question by adding health points
-together, and the figure guard rejected the sum: on WeRhythm and chatbot-ui
+together, and the figure guard rejected the sum: on private project B and chatbot-ui
 8 of 8 first answers were rejected (the second was accepted, at twice the
 tokens; in production one second answer failed too, and that analysis had
 no brief). With it, and told that a figure worked out from the ones given
@@ -1422,7 +1422,7 @@ those shown, is said to the debaters and is no ground: it moves with every
 commit, and nobody can cite it (`groundOf`). No number, rank or severity is
 touched. Measured with the real model (2026-12-08, `docs/ROADMAP.md`): on
 chatbot-ui all 7 "unclear" readings were settled, each right against the code
-and the same in a second run; on WeRhythm 16 verdicts were upheld. On the
+and the same in a second run; on private project B 16 verdicts were upheld. On the
 labeled corpus the debate settled every "unclear": the 5 there were before
 the verdict's meaning changed (4 to the label, 1 against it) and the 1 left
 after (to the label). Debating

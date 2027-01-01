@@ -76,6 +76,14 @@ that nothing reads. If something cannot be built properly yet, remove it, or
 mark it as not available and say what it needs. Product surfaces include
 the dashboard, CLI, MCP, website, docs and API.
 
+## This repository is public
+
+Everything in it, and in its issues, pull requests and history, is read by
+anyone. What was learned from a private project is written without its name,
+its paths, symbols or addresses, its customers, or anything else that tells
+whose it is: "a private project", and the figure that shows the point. What is
+decided about another product is recorded in that product's own repository.
+
 ## Verify in production
 
 The live deployment is on EasyPanel (project `recurrsive`): three services,

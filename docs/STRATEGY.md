@@ -214,7 +214,7 @@ Why these numbers:
   and no users yet, is worth the same. The price is to be tested with the
   first teams that self-host, and lowered or dropped if what they get from it
   does not carry it.
-- The model's cost is measured, not guessed: on WeRhythm (12 open
+- The model's cost is measured, not guessed: on private project B (12 open
   opportunities) an analysis that wrote every explanation, debated 23 verdicts
   and wrote the brief read 208,405 tokens and wrote 33,068, $1.49 at Claude
   Opus 5.5's list price ($4 and $20 per million tokens); the next one, with
@@ -269,7 +269,7 @@ there is no paid plan; prices are published when they can be bought.
 3. Done 2026-12-08: the owner registered `recurrsive.com`. The website is at
    `recurrsive.com`, the dashboard at `app.recurrsive.com`, the server at
    `api.recurrsive.com` (docs/ROADMAP.md, "The product's address").
-4. Keep dogfooding on WeRhythm and on this repository; record what was acted
+4. Keep dogfooding on a private project and on this repository; record what was acted
    on in docs/ROADMAP.md.
 5. Decide Cloud after the first teams self-host: build it only for demand that
    exists.

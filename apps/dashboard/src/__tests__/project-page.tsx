@@ -14,12 +14,12 @@ import { jsonResponse } from './fixtures';
 
 export const PROJECT: Project = {
   id: 'p1',
-  name: 'WeRhythm (production)',
-  slug: 'werhythm-production',
+  name: 'Shop (production)',
+  slug: 'shop-production',
   description: '',
-  repository: 'https://github.com/org/werhythm',
+  repository: 'https://github.com/org/shop',
   branch: 'production',
-  commitsUrl: 'https://github.com/org/werhythm/commit/',
+  commitsUrl: 'https://github.com/org/shop/commit/',
   language: 'typescript',
   frameworks: ['fastify'],
   healthScore: 80,

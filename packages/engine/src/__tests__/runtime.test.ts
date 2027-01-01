@@ -12,14 +12,14 @@ import { analyzeProject, parsePrometheusText, productionEstimators, readProducti
 
 const FIXTURE = join(__dirname, 'fixtures', 'sample-app');
 
-// The shape WeRhythm's /metrics serves (2026-11-28), plus the forms other servers use.
-const TEXT = `# HELP werhythm_jobs Jobs by state
-# TYPE werhythm_jobs gauge
-werhythm_jobs{label="succeeded"} 659
-werhythm_jobs{label="dead"} 44
-werhythm_ai_cost_usd_24h{label="all"} 4.979573
-werhythm_alert{label="jobs_dead"} 0
-werhythm_alert{label="breaks_unanswered"} 1
+// What one server's /metrics serves, plus the forms other servers use.
+const TEXT = `# HELP shop_jobs Jobs by state
+# TYPE shop_jobs gauge
+shop_jobs{label="succeeded"} 659
+shop_jobs{label="dead"} 44
+shop_ai_cost_usd_24h{label="all"} 4.979573
+shop_alert{label="jobs_dead"} 0
+shop_alert{label="breaks_unanswered"} 1
 ALERTS{alertname="HighLatency",alertstate="pending",severity="page"} 1
 ALERTS{alertname="DiskFull",alertstate="firing"} 1
 http_requests_total{method="post",code="200"} 1027 1395066363000
@@ -33,7 +33,7 @@ describe('parsePrometheusText', () => {
     const parsed = parsePrometheusText(TEXT);
     expect(parsed.series).toHaveLength(10);
     expect(parsed.unparsed).toBe(1);
-    expect(parsed.series[0]).toEqual({ name: 'werhythm_jobs', labels: { label: 'succeeded' }, value: 659 });
+    expect(parsed.series[0]).toEqual({ name: 'shop_jobs', labels: { label: 'succeeded' }, value: 659 });
     expect(parsed.series.find((s) => s.name === 'http_requests_total')).toEqual({ name: 'http_requests_total', labels: { method: 'post', code: '200' }, value: 1027 });
     const weird = parsed.series.find((s) => s.name === 'weird')!;
     expect(weird.labels['path']).toBe('a "quoted" \\ value\nline');
@@ -65,11 +65,11 @@ describe('summarizeMetrics', () => {
   it('finds firing alerts first, from ALERTS and *_alert gauges; a pending alert is not firing', () => {
     expect(signals.alerts.filter((a) => a.firing).map((a) => a.name)).toEqual(['breaks_unanswered', 'DiskFull']);
     expect(signals.alerts.find((a) => a.name === 'HighLatency')?.firing).toBe(false);
-    expect(signals.alerts.find((a) => a.name === 'jobs_dead')).toMatchObject({ firing: false, series: 'werhythm_alert{label="jobs_dead"}' });
+    expect(signals.alerts.find((a) => a.name === 'jobs_dead')).toMatchObject({ firing: false, series: 'shop_alert{label="jobs_dead"}' });
   });
 
   it('reads the AI spend the service measured over 24 h', () => {
-    expect(signals.ai_spend).toEqual({ usd: 4.98, window: '24h', series: ['werhythm_ai_cost_usd_24h{label="all"}'] });
+    expect(signals.ai_spend).toEqual({ usd: 4.98, window: '24h', series: ['shop_ai_cost_usd_24h{label="all"}'] });
     const perModel = summarizeMetrics(parsePrometheusText('app_llm_cost_usd_24h{model="a"} 1.5\napp_llm_cost_usd_24h{model="b"} 2.25\n'), { url: 'https://x/metrics', readAt: '', durationMs: 0, httpStatus: 200 });
     expect(perModel.ai_spend).toEqual({ usd: 3.75, window: '24h', series: ['app_llm_cost_usd_24h{model="a"}', 'app_llm_cost_usd_24h{model="b"}'] });
     const none = summarizeMetrics(parsePrometheusText('mail_cost_usd_24h 3\nai_cost_usd_total 9\n'), { url: 'https://x/metrics', readAt: '', durationMs: 0, httpStatus: 200 });
@@ -140,7 +140,7 @@ describe('impact from production', () => {
     const capped = run.opportunities.find((o) => o.tags.includes('ai.llm-call-without-output-cap'))!;
     expect(capped.expected_impact.quantification).toMatchObject({
       status: 'quantified', unit: 'USD', low: 0, high: 4.98, period: 'day',
-      evidence_ids: ['production:werhythm_ai_cost_usd_24h{label="all"}'],
+      evidence_ids: ['production:shop_ai_cost_usd_24h{label="all"}'],
     });
     expect(capped.expected_impact.quantification?.status === 'quantified' && capped.expected_impact.quantification.formula).toMatch(/1 uncapped call site/);
     const others = run.opportunities.filter((o) => o !== capped);

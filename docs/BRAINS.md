@@ -57,7 +57,7 @@ A new workspace must be useful using only:
 - the customer's own authorized records pushed to Brains;
 - the standalone Ask and Knowledge interface.
 
-Connectors can later make supported external sources easier to ingest, but are optional. Brains must not require a Recurrsive Connector subscription, a shared suite account, a Caime account or a WeRhythm tenant.
+Connectors can later make supported external sources easier to ingest, but are optional. Brains must not require a Recurrsive Connector subscription, a shared suite account or an account of any other product.
 
 A standalone customer should be able to:
 1. create an isolated workspace and one Brain;
@@ -421,7 +421,7 @@ Analyzers owns inventory, facts, deterministic rules, findings, verdicts, severi
 
 ### DATA C products outside the suite
 
-Caime remains a relationship-aware communication product. It may consume a Brain capability for an authorized, scoped reasoning task, but Caime owns relationship visibility, privacy, user consent, its suggestion lifecycle and its own personal-memory promises.
+Another product may consume a Brain capability for an authorized, scoped reasoning task, and keeps what is its own: who sees what, privacy, consent, the life of its suggestions and what it promised about memory.
 
 Any other DATA C product may consume the API under the same contract. Shared ownership alone does not authorize shared data or shared memory.
 
@@ -509,9 +509,8 @@ Those require design evidence, security/legal review, cost measurements and the 
 ## 14. Source and evidence boundary
 
 This specification is a new product definition, informed by but not copied from the existing products:
-- Caime's `docs/handbook/cai-memory.md` and `cai-reasons.md`, its read-only reasoning tools, explicit remember/forget behavior, user-controlled suggestions and answer checking.
-- WeRhythm's `docs/PRODUCT.md` D-5 and D-12: AI assists, inference is not fact, decisions and reconciliation remain in deterministic domain logic.
+- The owner's other products: reasoning tools that only read, memory a person controls, answers that are checked, and inference that is never taken for fact.
 - Recurrsive's `packages/reasoning/src/explain.ts` and `docs/ARCHITECTURE.md`: model explanations are bounded on top of deterministic Analyzer findings and cannot change their numbers or verdicts.
-- The suite's [portfolio charter](PORTFOLIO.md) and [cross-product reality audit](PRODUCT-REALITY-AUDIT.md).
+- The suite's [portfolio charter](PORTFOLIO.md).
 
 None of those sources demonstrates that the standalone Brains product described here has been implemented or externally validated.
