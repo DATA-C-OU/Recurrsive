@@ -115,5 +115,10 @@ export function startServer(): void {
     void cleanup().then(() => process.exit(0)).catch(() => process.exit(1));
   });
 
+  // The agent is gone: what it spoke through is closed, and nobody would end this program but itself
+  process.stdin.once('end', () => {
+    void cleanup().then(() => process.exit(0)).catch(() => process.exit(1));
+  });
+
   serveStdio(() => createServer(), { onerror: (error) => process.stderr.write(`[${PRODUCT.mcpCommand}] ${error.message}\n`) });
 }

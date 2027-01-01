@@ -125,11 +125,23 @@ async function check(folder) {
     }
   } finally {
     server.kill();
-    // Windows lets go of a program's folder a moment after the program ended
-    rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    clear(work);
   }
   for (const problem of problems) console.error(`  ✗ ${problem}`);
   if (problems.length > 0) process.exit(1);
+}
+
+/** Takes the folder of the check away. What still runs in it is a problem, and is named: a person's computer would keep it too. */
+function clear(work) {
+  try {
+    // Windows lets go of a program's folder a moment after the program ended
+    rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch (error) {
+    const running = ON_WINDOWS
+      ? spawnSync('powershell.exe', ['-NoProfile', '-Command', 'Get-CimInstance Win32_Process | Sort-Object CreationDate | Select-Object -Last 25 | ForEach-Object { "$($_.ProcessId) of $($_.ParentProcessId): $($_.CommandLine)" }'], { encoding: 'utf8' }).stdout
+      : spawnSync('ps', ['-eo', 'pid,ppid,args'], { encoding: 'utf8' }).stdout;
+    throw new Error(`${error.message}\nStill running:\n${running}`);
+  }
 }
 
 /** {@link serving} in a process of its own, once it answers: the line is waited for in this one. */

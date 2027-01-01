@@ -136,18 +136,20 @@ export function toolsOf(start, project) {
     const child = spawn(command, args, { ...options, stdio: ['pipe', 'pipe', 'pipe'] });
     let buffer = '';
     let errors = '';
+    let listed = false;
     const finish = (outcome) => {
       clearTimeout(timer);
-      // An agent that is done closes what it speaks through, and the program ends: one started through a shell would outlive it
+      // An agent that is done closes what it speaks through, and the program has to end by itself: one that did not would be left on a person's computer
       child.stdin.end();
-      if (process.platform !== 'win32') child.kill();
-      outcome();
+      if (child.exitCode !== null) return outcome();
+      const late = setTimeout(() => { child.kill(); reject(new Error(`${name} goes on 15 s after its agent was done`)); }, 15_000);
+      return child.once('exit', () => { clearTimeout(late); outcome(); });
     };
     const timer = setTimeout(() => finish(() => reject(new Error(`${name} did not list its tools within 30 s\n${errors.trim()}`))), 30_000);
     const send = (message) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
     child.stderr.on('data', (chunk) => (errors += chunk));
-    child.on('error', (error) => finish(() => reject(error)));
-    child.on('exit', (code) => finish(() => reject(new Error(`${name} exited (${code}) before listing its tools\n${errors.trim()}`))));
+    child.on('error', (error) => { clearTimeout(timer); reject(error); });
+    child.on('exit', (code) => listed || finish(() => reject(new Error(`${name} exited (${code}) before listing its tools\n${errors.trim()}`))));
     child.stdout.on('data', (chunk) => {
       buffer += chunk;
       const lines = buffer.split('\n');
@@ -158,7 +160,7 @@ export function toolsOf(start, project) {
           send({ method: 'notifications/initialized' });
           send({ id: 2, method: 'tools/list' });
         }
-        if (message.id === 2) finish(() => resolveTools(message.result.tools.map((tool) => tool.name).sort()));
+        if (message.id === 2 && (listed = true)) finish(() => resolveTools(message.result.tools.map((tool) => tool.name).sort()));
       }
     });
     send({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'answers-check', version: '0' } } });
