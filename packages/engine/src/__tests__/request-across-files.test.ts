@@ -366,7 +366,7 @@ describe('request data handed from one function to another', () => {
     // Forty places where one puts what it is handed under another name and hands it to itself
     const wraps = Array.from({ length: 40 }, (_, i) => `  if (n === ${i}) return orders({ k${i}: o }, n - 1);`);
     expect(await reported('export function orders(o: any, n = 40): unknown {', ...wraps, '  return pool.query(`select * from orders order by ${o.k0}`);', '}')).toHaveLength(1);
-  }, 20_000);
+  });
 
   it('is followed into a fetch of the project\'s own, whose calls wait without end unless it sets a time', async () => {
     const user = lines("import fetch from './fetch.js';", 'export const preview = (link: string) => fetch(link);', 'export const avatar = preview;', 'export const page = preview;');

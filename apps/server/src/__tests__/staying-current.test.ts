@@ -160,7 +160,7 @@ describe('a project stays current by itself', () => {
       await explain(null);
       await settings({ enable_reasoning: false });
     }
-  }, 60_000);
+  });
 
   it('stands behind what somebody asked for, and does nothing where it is turned off', async () => {
     await change({ engineVersion: 'another' });

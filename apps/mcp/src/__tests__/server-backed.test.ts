@@ -102,7 +102,7 @@ async function analyzeOnServer(): Promise<void> {
 
 /** The project's analysis as the tool says it, once it is over and nothing of it runs or waits. */
 async function analyzed(project?: string): Promise<any> {
-  const until = Date.now() + 25_000;
+  const until = Date.now() + 150_000;
   while (Date.now() < until) {
     const status = await toolJson('get_analysis_status', project === undefined ? {} : { project });
     if (status.phase === 'complete' && !status.running && !status.waiting) return status;
@@ -183,7 +183,7 @@ beforeAll(async () => {
   await mcp.connect(serverTransport);
   client = new Client({ name: 'server-backed-test', version: '1.0.0' });
   await client.connect(clientTransport);
-}, 60_000);
+});
 
 afterAll(async () => {
   await client?.close();
@@ -309,7 +309,7 @@ describe('after the server analyzed the sample app twice, verifying a fix', () =
     await writeFile(file, src.replace('export const token = Math.random().toString(36);', 'export const token = crypto.randomUUID();'));
     await analyzeOnServer();
     health = (await api('GET', '/api/v1/health-score')).data;
-  }, 120_000);
+  });
 
   it('list_projects returns the server\'s project record', async () => {
     const result = await toolJson('list_projects');

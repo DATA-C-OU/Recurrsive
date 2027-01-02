@@ -218,5 +218,5 @@ describe('the mcp binary over stdio', () => {
     } finally {
       await stdioClient.close();
     }
-  }, 30_000);
+  });
 });

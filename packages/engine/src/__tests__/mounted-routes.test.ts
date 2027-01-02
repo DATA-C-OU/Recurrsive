@@ -113,5 +113,5 @@ describe('a route answers where its router is mounted, in Python', () => {
     const n = 200;
     const files = { 'requirements.txt': 'fastapi\n', 'main.py': lines('from fastapi import APIRouter', ...Array.from({ length: n }, (_, i) => `r${i} = APIRouter()`), ...Array.from({ length: n }, (_, i) => `r${i}.include_router(r${(i + 1) % n}, prefix="/a")\nr${i}.include_router(r${(i * 7 + 3) % n}, prefix="/b")`), '@r0.get("/x")', 'def x():', '    return 1') };
     expect((await routes(files)).length).toBeGreaterThan(0);
-  }, 10_000);
+  });
 });

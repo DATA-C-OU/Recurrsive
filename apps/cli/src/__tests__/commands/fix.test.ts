@@ -61,7 +61,7 @@ beforeAll(async () => {
   expect((await runCli(dir, 'analyze', dir)).exitCode).toBe(0);
   const { opportunities } = JSON.parse((await runCli(dir, 'opportunities', '--json')).output) as { opportunities: Opportunity[] };
   id = opportunities.find((o) => o.tags[0] === 'security.sql-built-from-input')!.id;
-}, 60_000);
+});
 
 afterAll(async () => {
   for (const k of ENV) delete process.env[k];
@@ -81,7 +81,7 @@ describe('fix', () => {
     expect((await runCli(dir, 'fix', 'nothing')).output).toContain('Opportunity not found: nothing');
     expect((await runCli(dir, 'fix', id, '--case', '9')).output).toContain('It has 1 case: there is no case 9.');
     expect(calls).toBe(0);
-  }, 60_000);
+  });
 
   it('does not make a change that was not proven, and says what the rules say of it', async () => {
     writes = '  const found = await db.query(`SELECT * FROM orders WHERE id = ${req.query.id}`);';
@@ -92,7 +92,7 @@ describe('fix', () => {
     expect(output).toContain('It was not made: only a change the rules proved is.');
     expect(calls).toBe(3);
     expect(git('status', '--porcelain')).toBe('');
-  }, 90_000);
+  });
 
   it('prints one that was, with what is left to a person, and makes it when asked', async () => {
     writes = BOUND;
@@ -112,5 +112,5 @@ describe('fix', () => {
     // Made once: asked again, the working tree is no longer as it was, and it is said
     const again = await runCli(dir, 'fix', id, '--apply');
     expect(again.output).toContain('so it was not made.');
-  }, 90_000);
+  });
 });

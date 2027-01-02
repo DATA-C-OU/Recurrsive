@@ -329,7 +329,7 @@ describe('while another server shares the store', () => {
     try {
       await new Promise((r) => setTimeout(r, 300));
       expect(await store.has(RUNNING_ANALYSES, '/srv/lease-leaving')).toBe(true);
-      await waitWhile(() => store.has(RUNNING_ANALYSES, '/srv/lease-leaving'), 'the leaving server\'s analysis is still open', 10_000);
+      await waitWhile(() => store.has(RUNNING_ANALYSES, '/srv/lease-leaving'), 'the leaving server\'s analysis is still open');
     } finally {
       stop();
     }
@@ -337,5 +337,5 @@ describe('while another server shares the store', () => {
     expect((await store.get<Array<{ error: string | null }>>('analysis_history', '/srv/lease-leaving'))?.at(-1)).toMatchObject({ error: INTERRUPTED });
     await store.delete('analysis_history', '/srv/lease-leaving');
     await store.delete('projects', record.id);
-  }, 20_000);
+  });
 });

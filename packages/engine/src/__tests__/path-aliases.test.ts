@@ -40,7 +40,7 @@ beforeAll(async () => {
     await writeFile(join(repo, path), text);
   }
   facts = await extractFacts(repo, { gitHistory: false });
-}, 60_000);
+});
 
 afterAll(() => rm(repo, { recursive: true, force: true }));
 

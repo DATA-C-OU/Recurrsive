@@ -127,7 +127,7 @@ describe('opportunities tracked as issues', () => {
       projects: [{ project_id: projectId, repository: { system: 'github', host: git.host, name: 'org/app' }, issues: { on: false, last_error: null, to_open: 0, to_close: 0, open: 0, closed: 0 }, pull_requests: { on: false, since: null, by: null } }],
     });
     expect(api.received.filter((r) => r.authorization !== `Bearer ${TOKEN}`).map((r) => r.authorization)).toEqual(['Bearer another-token']);
-  }, 60_000);
+  });
 
   it('opens an issue when an opportunity is taken on, closes it with the evidence when the next analysis verifies the fix, and reopens it on a regression', async () => {
     const projectId = await analyze();
@@ -179,7 +179,7 @@ describe('opportunities tracked as issues', () => {
     await analyze();
     expect(String(api.received.find((r) => r.method === 'POST' && r.path.endsWith('/comments'))?.body?.['body'])).toMatch(/^More occurrences \(analysis of [0-9a-f]{10}\): 1 → 2 occurrences\.$/);
     expect(api.received.filter((r) => r.method === 'PATCH')).toEqual([]);
-  }, 120_000);
+  });
 
   it('closes the issue as not planned when the opportunity is set aside, and keeps a failed call on the project with why', async () => {
     const projectId = await analyze();
@@ -206,7 +206,7 @@ describe('opportunities tracked as issues', () => {
     await app.inject({ method: 'PATCH', url: `/api/v1/opportunities/${opportunity.id}?project=${projectId}`, headers: admin, payload: { status: 'rejected', reason: 'again' } });
     await flushEventDispatch();
     expect(api.received).toEqual([]);
-  }, 120_000);
+  });
 
   it('closes the issue a decision opened when the decision is undone, and opens it again when undoing brings the decision back', async () => {
     const projectId = await analyze();
@@ -226,7 +226,7 @@ describe('opportunities tracked as issues', () => {
     await act('', { status: 'rejected', false_positive: false });
     expect(await act('/undo', {})).toMatchObject({ status: 'accepted', issue: { state: 'open', state_reason: 'reopened' } });
     await app.inject({ method: 'PUT', url: `/api/v1/connections/projects/${projectId}`, headers: admin, payload: { issues: false } });
-  }, 120_000);
+  });
 
   it('turned on, brings the tracker to the record by the same rule: what was decided while it was off is said there, once', async () => {
     const projectId = await analyze(other.url);
@@ -304,7 +304,7 @@ describe('opportunities tracked as issues', () => {
     expect(await row()).toMatchObject({ to_close: 1 });
     expect((await track(projectId, true)).json().data).toMatchObject({ changed: 1, error: null });
     expect(await row()).toMatchObject({ last_error: null, to_close: 0, closed: 1 });
-  }, 120_000);
+  });
 
   it('go to another tracker where the team has them there, and each stays true where it was opened', async () => {
     const jira = await startTeamSystem('jira');
@@ -342,5 +342,5 @@ describe('opportunities tracked as issues', () => {
     } finally {
       jira.close();
     }
-  }, 120_000);
+  });
 });

@@ -80,7 +80,7 @@ describe('a Python file made to cost the reader', () => {
     const next = extractPython('app/b.py', lines('import os', '', 'def first():', '    return os.getcwd()'));
     expect(next.imports.map((i) => i.specifier)).toEqual(['os']);
     expect(next.symbols.map((s) => s.name)).toEqual(['first']);
-  }, 30_000);
+  });
 
   it.each([
     ['a body handed from name to name three thousand times', lines('def view(request):', '    x0 = request.data', ...times(3000, (i) => `    x${i + 1} = x${i}`), '    return x3000')],
@@ -194,7 +194,7 @@ describe('a Go function made to cost its reader', () => {
   ])('is read: %s', (_, queries, body) => {
     const facts = extractGo('a/a.go', inHandler(...body));
     expect(facts.dangerous.filter((d) => /^sql/.test(d.kind))).toHaveLength(queries);
-  }, 10_000);
+  });
 });
 
 describe('a server made to cost what follows its requests', () => {

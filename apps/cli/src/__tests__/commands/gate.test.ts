@@ -39,7 +39,7 @@ beforeAll(async () => {
   execFileSync('git', ['init', '--quiet', '--initial-branch=main'], { cwd: dir });
   execFileSync('git', ['add', '--all'], { cwd: dir });
   execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'test: seed deterministic fixture'], { cwd: dir, env: gitEnv });
-}, 60_000);
+});
 
 afterAll(async () => {
   await rm(root, { recursive: true, force: true });

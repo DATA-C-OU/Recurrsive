@@ -102,7 +102,7 @@ beforeAll(async () => {
     await writeFile(join(root, path), content);
   }
   found = (await analyzeProject(root, { gitHistory: false })).findings;
-}, 30_000);
+});
 afterAll(async () => { await rm(root, { recursive: true, force: true }); });
 
 /** The files a rule reports, those it calls critical only when asked. */

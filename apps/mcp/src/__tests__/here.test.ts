@@ -71,7 +71,7 @@ describe('the tools that work here', () => {
 
     // Asked for by name, with no path either, it is made again, of the same directory
     expect((await ask('analyze_here')).said[0]).toContain(`**Project:** ${repository}`);
-  }, 120_000);
+  });
 
   it('every one of them, and every resource, does', async () => {
     for (const [name, args] of Object.entries(LEAST)) {
@@ -99,7 +99,7 @@ describe('the tools that work here', () => {
     // Given one, it is where the session works from then on
     expect((await ask('analyze_here', { path: repository })).isError).toBe(false);
     expect(await ask('check_gate_here')).toMatchObject({ isError: false, said: [expect.stringContaining('"summary"')] });
-  }, 120_000);
+  });
 });
 
 describe('one analysis at a time', () => {
@@ -116,7 +116,7 @@ describe('one analysis at a time', () => {
     } finally {
       await state.dispose();
     }
-  }, 60_000);
+  });
 
   it('works in a directory of a repository too, as the command line does', () => {
     const inside = join(repository, 'src');

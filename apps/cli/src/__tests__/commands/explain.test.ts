@@ -130,7 +130,7 @@ describe('analyze --explain', () => {
     expect(detail.output).toContain(`confirmed: \`${top.explanation!.findings[0]!.location}\`: The shown line does what the rule says.`);
     expect(detail.output).toContain('Priority here: Its weight comes from its severity and confidence');
     expect(detail.output).toContain('1. Change it as the rule recommends.');
-  }, 120_000);
+  });
 
   it('asks nothing again while what the model read is unchanged', async () => {
     const before = calls();
@@ -139,7 +139,7 @@ describe('analyze --explain', () => {
     expect(again.output).toContain(`0 written, ${n} reused (unchanged since they were written), 0 failed, of ${n} open opportunities.`);
     expect(calls()).toBe(before);
     expect((await read<AnalysisSummaryFile>('analysis.json')).explanations?.brief).toEqual({ status: 'reused' });
-  }, 120_000);
+  });
 
   it('keeps what the model wrote about code that moved, and drops it where the code changed, on runs that do not ask it', async () => {
     const before = calls();
@@ -166,7 +166,7 @@ describe('analyze --explain', () => {
     expect(after.some((o) => o.explanation)).toBe(true);
     expect(plain.output).not.toContain('written by');
     expect((await read<AnalysisSummaryFile>('analysis.json')).explanations).toBeUndefined();
-  }, 120_000);
+  });
 
   it('keeps a decision made in another terminal while the model reads: the run judges it, and does not write over it', async () => {
     const id = (await read<Opportunity[]>('opportunities.json')).find((o) => o.status === 'proposed')!.id;
@@ -177,5 +177,5 @@ describe('analyze --explain', () => {
     expect(run.exitCode, run.output).toBe(0);
     expect(meanwhile, 'the model was asked').toBeUndefined();
     expect((await read<Opportunity[]>('opportunities.json')).find((o) => o.id === id)?.status).toBe('accepted');
-  }, 120_000);
+  });
 });

@@ -75,9 +75,9 @@ beforeAll(async () => {
   finding = (await page()).cases[0].finding_id;
   model.says({ text: JSON.stringify({ look: [], says: SAYS, leaves: ['Run the tests of the orders page.'], edits: [{ file: 'src/index.ts', from: 6, to: 6, text: BOUND }] }) });
   await app.inject({ method: 'POST', url: `/api/v1/opportunities/${id}/fix?project=${project}`, headers: headers.analyst });
-  await eventually(async () => { const [its] = (await page()).fixes.asked; return its?.state === 'written' ? its : undefined; }, 'the fix to be written', 60_000);
+  await eventually(async () => { const [its] = (await page()).fixes.asked; return its?.state === 'written' ? its : undefined; }, 'the fix to be written');
   await app.inject({ method: 'PUT', url: '/api/v1/connections/accounts', headers: headers.admin, payload: { system: 'github', host: git.host, token: 'ghp_pull-request-test-token', api_url: api.url } });
-}, 90_000);
+});
 
 afterAll(async () => {
   await app.close();
@@ -148,7 +148,7 @@ describe('a proven fix opened as a pull request', () => {
     const { found } = await analyze({ gitUrl: git.url, branch: opened.branch });
     expect(found.some((o) => o.tags[0] === 'security.sql-built-from-input' && o.status !== 'validated')).toBe(false);
     await analyze({ gitUrl: git.url, branch: 'main' });
-  }, 60_000);
+  });
 
   it('takes another name where its branch is taken, and leaves no branch behind when it is refused', async () => {
     const branches = (): string[] => inRepository('for-each-ref', '--format=%(refname:short)', 'refs/heads').trim().split('\n');

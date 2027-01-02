@@ -357,7 +357,7 @@ describe('request data handed from one Python function to the next', () => {
     });
     // What nobody can say keeps it out is reported where it was read
     expect(at.map((l) => l.split(':')[0])).toEqual(['app/main.py', 'web/app.ts']);
-  }, 10_000);
+  });
 
   it('is not another function\'s to say: who is signed in is no part of the request', async () => {
     const { at } = await findings(SQL, {

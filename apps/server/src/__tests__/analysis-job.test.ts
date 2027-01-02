@@ -35,13 +35,13 @@ describe('an analysis beside the server', () => {
     const longestMs = delay.max / 1e6;
     console.info(`analysis ${took} ms; longest hold of this thread ${Math.round(longestMs)} ms`);
     expect(longestMs).toBeLessThan(Math.max(250, took / 4));
-  }, 120_000);
+  });
 
   it('says why when the analysis cannot finish, and this thread goes on', async () => {
     await expect(analyzeBeside(request(`/nonexistent/${PRODUCT.id}-analysis-root`), () => {})).rejects.toThrow();
     const again = await analyzeBeside(request(resolve(__dirname, '../../../../packages/engine/src/__tests__/fixtures/sample-app')), () => {});
     expect(again.run.findings.length).toBeGreaterThan(0);
-  }, 120_000);
+  });
 
   it('writes the knowledge graph into the project\'s graph file itself, and sends back neither the graph nor the facts nobody reads', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'worker-graph-'));
@@ -73,5 +73,5 @@ describe('an analysis beside the server', () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
-  }, 180_000);
+  });
 });

@@ -62,7 +62,7 @@ beforeAll(async () => {
   process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
-}, 60_000);
+});
 
 afterAll(async () => {
   await app.close();
@@ -126,5 +126,5 @@ describe('GET /api/v1/inbox', () => {
     expect(await where(token.id)).toBe('came_back');
     await decide(token.id, 'accepted');
     expect(await where(token.id)).not.toBe('came_back');
-  }, 60_000);
+  });
 });

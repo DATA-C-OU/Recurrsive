@@ -38,7 +38,7 @@ beforeAll(async () => {
   await server.connect(serverTransport);
   client = new Client({ name: 'local-tools-test', version: '1.0.0' });
   await client.connect(clientTransport);
-}, 30_000);
+});
 
 afterAll(async () => {
   await client.close();
@@ -54,7 +54,7 @@ describe('local tools on a real analysis', () => {
     expect(text).toContain(`**Findings:** ${run.findings.length}`);
     expect(text).toContain(`**Opportunities:** ${run.opportunities.length}`);
     expect(text).toContain(run.opportunities[0]!.title);
-  }, 60_000);
+  });
 
   it('list_opportunities_here and get_opportunity_here read that run', async () => {
     const list = await callTool('list_opportunities_here', { limit: 3 });
@@ -398,7 +398,7 @@ describe('local tools on a real analysis', () => {
     } finally {
       await graph.syncSnapshot('dense', [], []);
     }
-  }, 20_000);
+  });
 
   it('the local resources render the run, as parts of the one report', async () => {
     const read = async (uri: string) => ((await client.readResource({ uri })).contents[0] as { text: string }).text;
@@ -440,7 +440,7 @@ describe('local tools on a real analysis', () => {
       metrics.closeAllConnections();
       await new Promise<void>((r) => metrics.close(() => r()));
     }
-  }, 60_000);
+  });
 
   it('include_reasoning explains every open opportunity with the code at hand, reuses unchanged ones, and the detail shows them', async () => {
     // an explanation reads each location whose code it was shown; the brief starts with the first open opportunity
@@ -519,7 +519,7 @@ describe('local tools on a real analysis', () => {
       api.closeAllConnections();
       await new Promise<void>((r) => api.close(() => r()));
     }
-  }, 60_000);
+  });
 });
 
 describe('what an analysis checked', () => {
@@ -532,7 +532,7 @@ describe('what an analysis checked', () => {
     expect(health).toContain('not measured');
     // Security was measured: its row has a number
     expect(health).toMatch(/\| security \| \d+\/100 \| /);
-  }, 60_000);
+  });
 
   it('check_change_here says what an edit does against its base, for an agent between two edits', async () => {
     const repo = await mkdtemp(join(tmpdir(), 'mcp-change-'));
@@ -558,7 +558,7 @@ describe('what an analysis checked', () => {
     } finally {
       await rm(repo, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 });
 
 
@@ -581,5 +581,5 @@ describe('a project whose code is not read', () => {
     } finally {
       await rm(rust, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 });

@@ -41,7 +41,7 @@ beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), 'gate-'));
   await cp(FIXTURE, dir, { recursive: true });
   run = await analyzeProject(dir, { gitHistory: false });
-}, 60_000);
+});
 
 afterAll(async () => {
   await rm(dir, { recursive: true, force: true });

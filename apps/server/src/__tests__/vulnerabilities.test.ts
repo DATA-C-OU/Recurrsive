@@ -78,7 +78,7 @@ beforeAll(async () => {
   vi.stubGlobal('fetch', osv);
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
-}, 60_000);
+});
 
 afterAll(async () => {
   await app.inject({ method: 'PATCH', url: '/api/v1/config', headers: admin, payload: { lookup_vulnerabilities: false } });

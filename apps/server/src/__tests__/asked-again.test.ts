@@ -109,5 +109,5 @@ describe('an analysis that waits when its server stops', () => {
     expect(await store.get('push_deliveries', 'waited')).toMatchObject({ result: 'already_queued', message: 'The server restarted; the analysis of two was asked for again and includes this push.' });
     expect(await store.get('push_deliveries', 'lost')).toMatchObject({ result: 'failed', message: 'Interrupted.' });
     await after.closeAll();
-  }, 120_000);
+  });
 });

@@ -77,7 +77,7 @@ beforeAll(async () => {
   process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
-}, 60_000);
+});
 
 afterAll(async () => {
   await app.close();

@@ -148,7 +148,7 @@ beforeAll(async () => {
     for (const [k, v] of Object.entries(res.headers)) if (v !== undefined) answer.set(k, Array.isArray(v) ? v.join(', ') : String(v));
     return new Response(res.statusCode === 204 || res.body === '' ? null : res.body, { status: res.statusCode, headers: answer });
   }) as typeof fetch;
-}, 60_000);
+});
 
 afterAll(async () => {
   globalThis.fetch = realFetch;
@@ -407,7 +407,7 @@ describe('the dashboard\'s API client against the real server', () => {
       for (const m of mismatches(checker, type!, value)) found.push({ fn: name, ...m });
     }
     expect(found.map((m) => `${m.fn}: ${m.path} is ${m.actual}, the type says ${m.expected}`)).toEqual([]);
-  }, 60_000);
+  });
 
   it('every function of the client is called above, or says why it is not', () => {
     const names = [...resolvedTypes(program(), ENTRY).keys()];
@@ -415,7 +415,7 @@ describe('the dashboard\'s API client against the real server', () => {
     expect(unaccounted).toEqual([]);
     // A function listed as not called that is called after all, or no longer exists, is a stale reason
     expect(Object.keys(NOT_CALLED).filter((n) => n in answers || !names.includes(n))).toEqual([]);
-  }, 60_000);
+  });
 
   it('the lists the checks rest on are not empty: an empty list checks nothing in it', () => {
     const empty = Object.entries(answers).filter(([name, value]) => {

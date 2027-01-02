@@ -99,7 +99,7 @@ describe('a file the reader cannot read', () => {
     expect(routes(run)).toEqual(PRODUCT_ROUTES);
     expect(notRead(run)).toEqual(['src/held.tsx: reading it took longer than the 3 s a file of its size is given']);
     // read twice, the second time with eight times the watch
-  }, 90_000);
+  });
 
   it('keeps nothing of it for the next analysis', async () => {
     const kept = new Map<string, TsFileFacts>();
@@ -433,7 +433,7 @@ describe('a reading', () => {
     expect(reading.each([file('a.ts'), file('slow.ts', 100), file('b.ts')], read)).toEqual(['a.ts', 'b.ts']);
     expect(asked).toEqual(['a.ts', 'slow.ts', 'slow.ts', 'b.ts']);
     expect(reading.notRead).toEqual([{ file: 'slow.ts', error: TOO_LONG }]);
-  }, 40_000);
+  });
 
   it('stops a reader that holds a file longer than a file of its size is given', () => {
     expect(timeFor(0)).toBe(3000);
@@ -445,7 +445,7 @@ describe('a reading', () => {
     expect(reading.notRead).toEqual([{ file: 'slow.txt', error: TOO_LONG }]);
     // and reads the next file
     expect(reading.file(file('next.txt'), () => 2, 0)).toBe(2);
-  }, 40_000);
+  });
 
   it('reads a file once more, with eight times the time, however the time was lost', () => {
     // a loaded machine took six seconds over a file that reads in half of one, and the analysis lost its routes. What the
@@ -461,7 +461,7 @@ describe('a reading', () => {
       expect(restored).toBe(1);
       expect(stretched(1000)).toBe(1000);
     }
-  }, 40_000);
+  });
 
   it('spends no more on longer readings than an analysis has patience for', () => {
     // patience for a sixth of a longer reading, by a number that is no whole one: the watch is what is left of it
@@ -474,7 +474,7 @@ describe('a reading', () => {
     expect(reading.file(file('second.ts'), lostOnce, 'not read')).toBe('read');
     expect(given[3]).toBe(1000);
     expect(reading.notRead).toEqual([]);
-  }, 60_000);
+  });
 
   it('reads it once more among the others too, and names it when the second reading fails', () => {
     const reading = new Reading();
@@ -490,7 +490,7 @@ describe('a reading', () => {
     expect(reading.each([file('broken.ts'), file('c.ts')], read)).toEqual(['c.ts']);
     expect(asked).toEqual(['a.ts', 'waited.ts', 'waited.ts', 'b.ts', 'broken.ts', 'broken.ts', 'c.ts']);
     expect(reading.notRead).toEqual([{ file: 'broken.ts', error: 'it is not code' }]);
-  }, 30_000);
+  });
 
   it('holds a reader that keeps a watch of its own to the same: the file once more, and its words when that runs out too', () => {
     const words = 'the parser did not finish it in the 1 s a file of its size is given';

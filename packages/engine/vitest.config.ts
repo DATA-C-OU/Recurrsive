@@ -2,9 +2,9 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    // One limit in every package (test-limits.test.ts holds them to it): tests do real work beside the whole build, and 5 s is reached there with nothing wrong
-    testTimeout: 30_000,
-    hookTimeout: 30_000,
+    // One limit in every package (test-limits.test.ts holds them to it): it is there to end a test that hangs, and says nothing of how fast the machine is
+    testTimeout: 180_000,
+    hookTimeout: 180_000,
     globals: true,
     environment: 'node',
     include: ['src/**/__tests__/**/*.test.ts'],

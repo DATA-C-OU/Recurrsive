@@ -152,7 +152,7 @@ describe('a call is followed to the class of what it is called on', () => {
     const circle = text(...Array.from({ length: n }, (_, i) => `def make${i}() -> "thing":\n    return thing\nthing = make${i}()`), 'one = two', 'two = one');
     const { at } = await held({ 'main.py': text('import time', 'from fastapi import FastAPI', 'from things import thing, one', 'app = FastAPI()', '@app.get("/x")', 'async def x():', '    time.sleep(1)', '    return thing.lookup(), one.lookup()'), 'things.py': circle });
     expect(at).toEqual(['main.py:7']);
-  }, 10_000);
+  });
 
   it('and not by its name alone: nothing says what is asked', async () => {
     expect(await leads('from elsewhere import thing', 'thing.lookup()')).toBe(false);

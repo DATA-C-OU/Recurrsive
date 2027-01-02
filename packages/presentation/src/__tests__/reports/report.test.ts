@@ -41,7 +41,7 @@ function withClosed(opportunities: readonly Opportunity[]): Opportunity[] {
 beforeAll(async () => {
   run = await analyzeProject(FIXTURE);
   partial = await analyzeProject(FIXTURE, { analyzerIds: ['security'] });
-}, 60_000);
+});
 
 describe('the report of an analysis', () => {
   it('has the engine numbers: health index, coverage, open opportunities in rank order', () => {
