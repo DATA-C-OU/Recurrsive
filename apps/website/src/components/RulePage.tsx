@@ -83,6 +83,10 @@ export function RulePage({ page }: { page: Page }) {
           Reject an opportunity as a false positive to say so of all its places, or switch the rule off for every project
           on the dashboard’s <em>Rules</em> page. <Link href="/docs/getting-started#suppress-a-finding">All the ways to leave something out</Link>
         </p>
+        <p>
+          When it is wrong for others too, <a href={PRODUCT.tell('wrong-rule', { rule: r.id })} target="_blank" rel="noopener noreferrer">tell us</a>: what you show us becomes a case the rule
+          is tested on, and you are answered with the release that gets it right.
+        </p>
       </Section>
     </DocPage>
   );

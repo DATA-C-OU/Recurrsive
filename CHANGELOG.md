@@ -12,6 +12,11 @@ they remain in the git history.
 
 ### The product
 
+- Whoever finds a rule wrong can tell its makers: on a rejected opportunity, a rule's
+  page, the website, and after `opportunities --reject … --false-positive`. A bug is
+  reported from the account menu, a page that failed and a command that failed. Each
+  opens a form of this repository with the rule, the kind of page or the command, and
+  the version, filled in, and nothing of a project.
 - A push starts an analysis at once from GitLab, Bitbucket, Azure DevOps, Gitea and
   Forgejo too (`POST /api/v1/hooks/push`; Settings, "Re-analyze on push", says what
   to enter in each). The address GitHub was given goes on working. A push of a

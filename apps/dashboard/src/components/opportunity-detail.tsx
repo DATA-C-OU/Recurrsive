@@ -50,6 +50,7 @@ import { AlsoCalled } from './also-called';
 import { SeverityBadge } from './category-badge';
 import { Inline } from './inline';
 import { buttonClass } from '@/components/button-class';
+import { TellUs } from '@/components/tell-us';
 import { useProjectHref } from '@/lib/projects-context';
 import { PRODUCT } from '@/lib/product';
 
@@ -251,6 +252,9 @@ function DecisionBar({ opportunity, onChanged }: { opportunity: Opportunity; onC
     <section aria-label="Decision" className="rounded-lg border border-edge bg-raised p-4">
       <p className="mb-1 text-sm font-semibold text-ink" data-testid="status">{STATUS_NAME[opportunity.status]}</p>
       <p className="text-sm text-muted" data-testid="status-guidance">{statusGuidance(opportunity)}</p>
+      {opportunity.status === 'rejected' && opportunity.false_positive && (
+        <p className="mt-1 text-sm text-muted">Is the rule wrong for others too? <TellUs rule={ruleOf(opportunity)}>Tell its makers</TellUs>, on their public tracker. Nothing of yours is filled in.</p>
+      )}
       <Outcome opportunity={opportunity} />
       {opportunity.issue && (
         <p className="mt-2 text-xs text-muted" data-testid="issue-link">

@@ -11,6 +11,7 @@ import { useEffect } from 'react';
 import Link from 'next/link';
 import { buttonClass } from '@/components/button-class';
 import { TabTitle } from '@/components/tab-title';
+import { TellUs } from '@/components/tell-us';
 
 export default function Error({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
@@ -26,10 +27,10 @@ export default function Error({ error, reset }: { error: Error & { digest?: stri
         </div>
         <h1 className="mb-2 text-xl font-semibold text-ink">This page could not be shown</h1>
         <p className="mb-6 text-sm leading-relaxed text-muted">
-          Something failed while drawing it. Trying again usually works; if it keeps failing, tell your administrator
+          Something failed while drawing it. Trying again usually works; if it keeps failing, <TellUs>tell us</TellUs>, or your administrator
           {error.digest ? (
             <>
-              {' '}and give them this reference: <code className="text-ink">{error.digest}</code>
+              {' '}with this reference: <code className="text-ink">{error.digest}</code>
             </>
           ) : null}
           .

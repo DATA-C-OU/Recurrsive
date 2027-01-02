@@ -1,0 +1,21 @@
+name: Say what is missing
+description: What you wanted to get done, and could not.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Anybody can read what you write here.
+  - type: textarea
+    id: wanted
+    attributes:
+      label: What you wanted to get done
+    validations:
+      required: true
+  - type: textarea
+    id: instead
+    attributes:
+      label: What you do instead today
+  - type: input
+    id: where
+    attributes:
+      label: Where you looked for it

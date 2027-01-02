@@ -9815,8 +9815,8 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     "type": "string",
     "enum": [
      "project",
-     "category",
-     "rule"
+     "rule",
+     "category"
     ],
     "description": "Where that threshold is stated."
    },

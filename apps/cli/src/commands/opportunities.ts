@@ -39,6 +39,7 @@ import {
 } from '../output/terminal.js';
 import { printCases, printSteps } from '../output/cases.js';
 import { wholeNumber } from '../options.js';
+import { versionHere } from '../version.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -256,12 +257,14 @@ const decisionIn = (opts: OpportunitiesOptions): Decision | undefined => (Object
 async function decide(manager: OpportunityManager, decision: Decision, opts: OpportunitiesOptions, projectRoot: string, outputDir: string): Promise<void> {
   const { verb, apply } = DECISIONS[decision];
   const done: string[] = [];
+  const rules = new Set<string>();
   for (const ref of opts[decision]!) {
     const id = resolveId(manager, ref);
     if (!id) continue;
     try {
       const opp = apply(manager, id, opts);
       done.push(id.slice(0, 8));
+      if (opp.false_positive) rules.add(ruleOf(opp));
       success(`${verb}: ${bold(opp.title)}${decision === 'undo' ? ` (${opp.status.replace('_', ' ')} again)` : ''}`);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
@@ -272,6 +275,8 @@ async function decide(manager: OpportunityManager, decision: Decision, opts: Opp
   }
   if (done.length === 0) return;
   await keepOpportunities(join(projectRoot, outputDir), manager.list());
+  // It counts against the rule here; whoever makes the rule hears of it only from the person
+  for (const rule of rules) info(`Is ${rule} wrong for others too? Tell its makers: ${dim(PRODUCT.tell('wrong-rule', { rule, version: versionHere() }))}`);
   if (decision !== 'undo') info(`By mistake? ${dim(`${PRODUCT.command} opportunities --undo ${done.join(' ')}`)}`);
 }
 

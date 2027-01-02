@@ -75,6 +75,21 @@ the pull request is where they talk, and each signs what it writes.
   piece of work to whoever asks for one: what it is, in which order, what was
   learned about it before, and which files are whose while it lasts.
 
+## What people tell us
+
+The product and the website open a form of this repository for whoever says
+that a rule is wrong, that something does not work, or that something is
+missing (`PRODUCT.tell`, `.github/ISSUE_TEMPLATE/`). They were told that they
+are answered, so they are:
+
+- **The Master reads the open issues nobody answered** at the start of each
+  piece of work, and answers each with what was found and where it goes. What
+  is not done is said too, with why.
+- **A wrong rule starts as a case in the rule's tests** that fails, and the
+  change fixes the class it is of, in every language the rule reads.
+- **It is closed by the release, not by the merge**: once production runs the
+  change, with what is different for the person, in words they would use.
+
 ## Keeping the board true
 
 Each line the board lists under "Needs someone" is settled, not left

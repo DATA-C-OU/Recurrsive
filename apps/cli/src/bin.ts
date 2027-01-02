@@ -13,7 +13,7 @@
 
 import { createProgram } from './index.js';
 import { commandNoPipeline } from './local/pipeline.js';
-import { failureOf } from './output/failure.js';
+import { failureOf, tellOf } from './output/failure.js';
 import { bold, red, dim } from './output/terminal.js';
 
 /** A failure as the person meets it: the machine's refusal in words, a defect of ours with its trace. */
@@ -21,6 +21,7 @@ function fail(err: unknown, defectIs: string): never {
   const failure = failureOf(err);
   process.stderr.write(`\n${red(bold(failure.defect ? `✖ ${defectIs}:` : '✖'))} ${failure.message}\n`);
   for (const line of failure.detail) process.stderr.write(`${failure.defect ? dim(line) : `  ${line}`}\n`);
+  if (failure.defect) process.stderr.write(`\n${tellOf(process.argv)}\n`);
   process.exit(1);
 }
 

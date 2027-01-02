@@ -250,7 +250,7 @@ export {
 
 // ─── The product's name ──────────────────────────────────────────────────────
 
-export { PRODUCT, productOf, type Said } from './product.js';
+export { PRODUCT, productOf, type Said, type Told } from './product.js';
 export { PUSH_HOSTS, TEAM_SYSTEMS, pushHosts, teamSystems, type PushHostId, type TeamSystemId, type TeamUse } from './team-systems.js';
 
 // ─── Constants ───────────────────────────────────────────────────────────────

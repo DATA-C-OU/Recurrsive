@@ -7,9 +7,9 @@
  * @packageDocumentation
  */
 
-import { readFileSync } from 'node:fs';
 import { Command } from 'commander';
-import { PRODUCT, VERSION } from '#core';
+import { PRODUCT } from '#core';
+import { versionHere } from './version.js';
 import * as commands from './commands/index.js';
 import { registerAs, type CommandGroup } from './scope.js';
 
@@ -27,12 +27,6 @@ const GROUPS: readonly CommandGroup[] = [
   { title: 'Work with your coding agent', scope: 'local', register: [commands.registerMcpCommand] },
   { title: 'Work with your server', scope: 'server', register: [commands.registerLoginCommand, commands.registerProjectsCommand, commands.registerAskCommand, commands.registerAnalysesCommand, commands.registerWebhooksCommand, commands.registerAuditCommand] },
 ];
-
-/** The commit this copy was packed from, where whoever packed it wrote it down (`gitHead`, as npm calls it): a copy a server handed out says it, a checkout has git to ask. */
-function packedFrom(): string {
-  const { gitHead } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { gitHead?: string };
-  return gitHead ? ` (${gitHead.slice(0, 7)})` : '';
-}
 
 /**
  * Create the CLI program with all commands registered.
@@ -53,7 +47,7 @@ export function createProgram(): Command {
   program
     .name(PRODUCT.id)
     .description('Engineering intelligence for your codebase: analyze a repository, rank opportunities, and track what later analyses detect')
-    .version(`${VERSION}${packedFrom()}`)
+    .version(versionHere())
     .option('--project <id-or-slug>', `server commands: the project to read, by id or slug (default: the only one, or that of the repository you are in; or set ${PRODUCT.setting('PROJECT')})`)
     .hook('preAction', (command) => {
       const project = command.opts<{ project?: string }>().project;

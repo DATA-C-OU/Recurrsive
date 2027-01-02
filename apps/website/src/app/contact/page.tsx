@@ -7,10 +7,22 @@ export const metadata = pageMetadata('/contact');
 
 const CHANNELS = [
   {
-    title: 'Report a bug or request a feature',
-    says: 'Open a GitHub issue. Include the command you ran, the output, and your environment.',
-    href: `${PRODUCT.source}/issues/new/choose`,
-    does: 'Open an issue',
+    title: 'Report a wrong rule',
+    says: 'It found what is not there (a false positive), missed what is, or advised the wrong fix. Show it in a few lines made up for it: they become a case the rule is tested on.',
+    href: PRODUCT.tell('wrong-rule'),
+    does: 'Say which rule',
+  },
+  {
+    title: 'Report a bug',
+    says: 'A page, a command, an analysis or an installation that failed, or did not do what it says.',
+    href: PRODUCT.tell('problem'),
+    does: 'Say what happened',
+  },
+  {
+    title: 'Say what is missing',
+    says: 'What you wanted to get done, and could not.',
+    href: PRODUCT.tell('idea'),
+    does: 'Say what you wanted',
   },
   {
     title: 'Ask a question',
@@ -38,7 +50,7 @@ export default function ContactPage() {
       <AboutPage page={pageAt('/contact')} />
       <header className="band-head page-head">
         <h1>Contact</h1>
-        <p>{PRODUCT.name} is an open-source project in active development. All contact happens on GitHub, so nothing you send is lost.</p>
+        <p>{PRODUCT.name} is an open-source project in active development. All contact happens on GitHub, where nothing you send is lost and you are answered. Anybody can read it there, so leave out your own code and names.</p>
       </header>
       <Entries title="h2" of={CHANNELS.map((c) => ({ ...c, id: partAddress(c.title) }))} />
     </div>
