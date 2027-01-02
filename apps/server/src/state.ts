@@ -41,6 +41,7 @@ import type {
   ProjectInfo,
   ProjectFacts,
   OpportunityStatus,
+  Severity,
 } from '#core';
 import { createLogger, generateId, nowISO, plural, type CodeSource, counted, Laps } from '#core';
 import { emit, type WSEvent } from './events/bus.js';
@@ -134,6 +135,16 @@ interface AnalysisRun {
   includeReasoning: boolean;
 }
 
+/** Lightweight snapshot of one open opportunity at the end of a run, for run-to-run diffs. */
+export interface RunOpportunitySummary {
+  id: string;
+  title: string;
+  category: string;
+  severity: Severity;
+  occurrences: number;
+  files: number;
+}
+
 /** A run that completed: what it found, and the health it scored. */
 export interface SuccessfulRun extends AnalysisRun {
   status: 'success';
@@ -160,6 +171,8 @@ export interface SuccessfulRun extends AnalysisRun {
   coverage?: AnalysisCoverage;
   /** The code that made the run's findings (the engine's `engineVersion`); absent on a run from before it was recorded. */
   engineVersion?: string;
+  /** Open opportunities left by this run, for item-by-item comparison with another run; absent on runs recorded before this existed. */
+  opportunities?: RunOpportunitySummary[];
 }
 
 /** A run that did not complete, and why. */
@@ -786,6 +799,16 @@ export class ServerState {
       suppressed: run.suppressions.applied.length,
       coverage: run.coverage,
       engineVersion: run.engineVersion,
+      opportunities: cache.opportunities
+        .filter((o) => !CLOSED_STATUSES.has(o.status))
+        .map((o) => ({
+          id: o.id,
+          title: o.title,
+          category: o.category,
+          severity: o.severity,
+          occurrences: o.locations.length,
+          files: new Set(o.locations.map((l) => l.file)).size,
+        })),
       explanations: this.lastExplanation,
       includeReasoning,
       status: 'success',
