@@ -85,6 +85,7 @@ describe('what the site shows of the product', () => {
     expect(held + wrong + debatable).toBe(findings);
     const { container: read } = render(<Precision />);
     expect(read.querySelectorAll('.squares .square')).toHaveLength(findings);
+    for (const part of [`${held} true`, `${debatable} debatable`, `${wrong} false`]) expect(read).toHaveTextContent(part);
     cleanup();
     const { container: rank } = render(<Formula formula="severity 120 (3 locations) × confidence 90% ÷ 7 hours of effort = 15.43" />);
     expect([...rank.querySelectorAll('.term')].map((t) => t.textContent)).toEqual(['120severity (3 locations)', '×90%confidence', '÷7hours of effort', '=15.43puts it first']);

@@ -12,6 +12,11 @@ they remain in the git history.
 
 ### The product
 
+- The website's home page says less and shows more (1,064 words where it had 1,675, and
+  16 screens of a phone where it had 22). A table of short values stays a table on a
+  phone, on every page; the product's pictures are taken again, and a test fails once
+  the dashboard's menu is no longer the one they show. A rule's page gives the fix, and
+  the name the problem is known by, before its examples.
 - Whoever finds a rule wrong can tell its makers: on a rejected opportunity, a rule's
   page, the website, and after `opportunities --reject … --false-positive`. A bug is
   reported from the account menu, a page that failed and a command that failed. Each

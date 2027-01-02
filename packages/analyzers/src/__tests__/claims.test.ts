@@ -249,9 +249,13 @@ describe('what the product says was measured', () => {
   });
 
   it('the home page gives the figure of code the rules had never run on', () => {
-    const w = unseen.when_labelled;
+    const { true_positive: held, false_positive: wrong, debatable } = unseen.when_labelled;
+    const findings = held + wrong + debatable;
     const home = readable(join('apps', 'website', 'src', 'app', 'page.tsx'));
-    expect(home).toContain(`read ${w.true_positive + w.false_positive + w.debatable} findings against the code: ${w.true_positive} of the ${w.true_positive + w.false_positive} it could judge were true, and ${w.debatable} were debatable`);
+    expect(home).toContain(`A separate AI reviewer read ${findings} findings on three public projects the rules had never run on.`);
+    // what came of them is drawn beside it, from these numbers (the site's own test reads the picture)
+    expect(home).toContain('<Precision />');
+    expect(JSON.parse(readFileSync(join(ROOT, 'apps/website/src/data/results.json'), 'utf8')).reviewed).toEqual({ findings, held, wrong, debatable });
   });
 
   it('the page of limits says what came of the fixes that were asked for, as they were counted', () => {

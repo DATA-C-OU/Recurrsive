@@ -55,27 +55,40 @@ describe('Landing page', () => {
     const view = within(container);
     const rules = ANALYZER_DEFINITIONS.reduce((n, a) => n + a.rules.length, 0);
     expect(view.getByRole('heading', { level: 2, name: 'What it looks for' })).toBeInTheDocument();
-    expect(container.textContent).toContain(`${rules} rules in ${ANALYZER_DEFINITIONS.length} analyzers read the code`);
-    const rows = within(view.getByRole('group', { name: 'What each analyzer looks for' })).getAllByRole('row');
+    expect(container.textContent).toContain(`${rules} rules in ${ANALYZER_DEFINITIONS.length} areas`);
+    const areas = within(view.getByRole('list', { name: 'What each analyzer looks for' })).getAllByRole('listitem');
+    expect(areas).toHaveLength(ANALYZER_DEFINITIONS.length);
     for (const a of ANALYZER_DEFINITIONS) {
-      const row = rows.find((r) => r.textContent?.startsWith(a.name));
-      expect(within(row!).getAllByRole('cell')[1], a.name).toHaveTextContent(String(a.rules.length));
-      expect(within(row!).getAllByRole('cell')[2]!.textContent, a.name).not.toBe('');
+      const area = areas.find((r) => r.textContent?.startsWith(a.name))!;
+      expect(area.querySelector('.rule-count'), a.name).toHaveTextContent(String(a.rules.length));
+      expect(area.querySelector('p')!.textContent, a.name).toMatch(/\w/);
     }
   });
 
   it('opens each way in with a line of its own that is there', () => {
     const { container } = render(<HomePage />);
-    const lines = [...container.querySelectorAll('.hub-ways code')].map((c) => c.textContent);
+    const lines = [...container.querySelectorAll('.ways code')].map((c) => c.textContent);
     const [command, opens, tool, operation] = lines;
     expect(commands.commands.map((c) => `${PRODUCT.id} ${c.name}`)).toEqual(expect.arrayContaining([command, opens]));
     expect(mcp.tools.map((t) => t.name)).toContain(tool);
     expect(api.areas.flatMap((a) => a.operations.map((o) => `${o.method} ${o.path}`))).toContain(operation);
   });
 
+  /**
+   * What explains at length has a page of its own. This one had grown to 1,675
+   * words, the most of any tool it is compared with: what is added here takes
+   * the place of something.
+   */
+  it('shows more than it tells', () => {
+    const page = render(<HomePage />).container.cloneNode(true) as HTMLElement;
+    for (const shown of page.querySelectorAll('pre, code, script, table, .legend, .squares, .terms, .hero-show')) shown.remove();
+    const words = page.textContent!.replace(/([a-z.)])([A-Z“])/g, '$1 $2').split(/\s+/).length;
+    expect(words).toBeLessThanOrEqual(750);
+  });
+
   it('says what it does not do yet', () => {
     const { container } = render(<HomePage />);
-    expect(within(container).getByRole('link', { name: 'What it does not do yet' })).toHaveAttribute('href', '/docs/limits');
-    expect(container).toHaveTextContent('No team other than its makers uses it yet.');
+    expect(within(container).getByRole('link', { name: 'what it does not do yet' })).toHaveAttribute('href', '/docs/limits');
+    expect(container).toHaveTextContent('No team other than its makers uses it yet');
   });
 });

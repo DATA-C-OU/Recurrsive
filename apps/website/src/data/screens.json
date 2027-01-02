@@ -1,92 +1,109 @@
 {
- "overview": {
-  "wide": {
-   "width": 1440,
-   "height": 900
+ "menu": [
+  "All projects",
+  "NodeGoat",
+  "Overview",
+  "Opportunities",
+  "Findings",
+  "Understand",
+  "Health",
+  "History",
+  "System map",
+  "Production",
+  "Manage",
+  "Reports",
+  "Project settings"
+ ],
+ "pictures": {
+  "overview": {
+   "wide": {
+    "width": 1440,
+    "height": 900
+   },
+   "phone": {
+    "width": 390,
+    "height": 780
+   }
   },
-  "phone": {
-   "width": 390,
-   "height": 780
-  }
- },
- "opportunity": {
-  "wide": {
-   "width": 1032,
-   "height": 1165,
-   "points": [
-    [
-     2.33,
-     23
-    ],
-    [
-     2.33,
-     50.04
-    ],
-    [
-     5.91,
-     80.34
-    ],
-    [
-     5.91,
-     83.52
-    ],
-    [
-     5.91,
-     86.7
-    ],
-    [
-     5.91,
-     89.87
-    ],
-    [
-     5.91,
-     93.05
+  "opportunity": {
+   "wide": {
+    "width": 1032,
+    "height": 1193,
+    "points": [
+     [
+      2.33,
+      22.46
+     ],
+     [
+      2.33,
+      51.22
+     ],
+     [
+      5.91,
+      80.8
+     ],
+     [
+      5.91,
+      83.91
+     ],
+     [
+      5.91,
+      87.01
+     ],
+     [
+      5.91,
+      90.11
+     ],
+     [
+      5.91,
+      93.21
+     ]
     ]
-   ]
-  },
-  "phone": {
-   "width": 390,
-   "height": 1605,
-   "points": [
-    [
-     4.1,
-     21.18
-    ],
-    [
-     4.1,
-     42.8
-    ],
-    [
-     13.59,
-     78.75
-    ],
-    [
-     13.59,
-     82.31
-    ],
-    [
-     13.59,
-     85.86
-    ],
-    [
-     13.59,
-     89.41
-    ],
-    [
-     13.59,
-     92.96
+   },
+   "phone": {
+    "width": 390,
+    "height": 1653,
+    "points": [
+     [
+      4.1,
+      20.57
+     ],
+     [
+      4.1,
+      44.46
+     ],
+     [
+      13.59,
+      79.37
+     ],
+     [
+      13.59,
+      82.82
+     ],
+     [
+      13.59,
+      86.27
+     ],
+     [
+      13.59,
+      89.72
+     ],
+     [
+      13.59,
+      93.16
+     ]
     ]
-   ]
-  }
- },
- "map": {
-  "wide": {
-   "width": 1440,
-   "height": 640
+   }
   },
-  "phone": {
-   "width": 752,
-   "height": 398
+  "map": {
+   "wide": {
+    "width": 1440,
+    "height": 640
+   },
+   "phone": {
+    "width": 752,
+    "height": 398
+   }
   }
  }
 }
