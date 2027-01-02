@@ -351,7 +351,7 @@ describe('a project made to cost what joins its files', () => {
     const long = times(2000, (i) => `^${i + 1}.0.0`).join(' || ');
     const manifests = (a: string, b: string): Record<string, string> => ({
       'package.json': pkg({ workspaces: ['a', 'b'] }),
-      'a/package.json': JSON.stringify({ name: 'a', dependencies: { left: a } }),
+      'a/package.json': JSON.stringify({ name: 'a', dependencies: { left: a, b: '*' } }),
       'b/package.json': JSON.stringify({ name: 'b', dependencies: { left: b } }),
       'a/index.ts': 'export const a = 1;\n',
     });

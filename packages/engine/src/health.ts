@@ -15,6 +15,9 @@
  * - Per dimension (the rule categories grouped as below) = round(100 ×
  *   e^(−findings / (10 × size))), counting findings, not weights. A dimension
  *   none of whose rules ran has no score: it was not measured.
+ * - 100 says that nothing counts against it. What still weighs, however little
+ *   in a large project, leaves it at 99: rounded up, it would say all is well
+ *   beside the finding that says otherwise.
  *
  * The weights are a choice, not a measurement: the index is for comparing a
  * project with itself over time (did it improve?).
@@ -70,14 +73,17 @@ export function sameHealthScale(a: number | null | undefined, b: number | null |
   return sizeFactor(a ?? undefined) === 1 && sizeFactor(b ?? undefined) === 1;
 }
 
+/** A score out of 100 from what counts against it, a power of e: whole, and 100 only when nothing does. */
+const outOfHundred = (against: number, scale: number): number => (against > 0 ? Math.min(99, Math.round(100 * Math.exp(-against / scale))) : 100);
+
 /** Score of one dimension from its finding count, over the project's size (its product lines; undefined when not recorded: size 1). Required, so no surface scores without it. */
 export function dimensionScore(findings: number, productLines: number | undefined): number {
-  return Math.round(100 * Math.exp(-findings / (10 * sizeFactor(productLines))));
+  return outOfHundred(findings, 10 * sizeFactor(productLines));
 }
 
 /** The overall index a sum of severity weights gives, over the project's size: the index's formula, in one place. */
 export function healthOfWeight(weight: number, productLines: number | undefined): number {
-  return Math.round(100 * Math.exp(-weight / (200 * sizeFactor(productLines))));
+  return outOfHundred(weight, 200 * sizeFactor(productLines));
 }
 
 /** Overall index and findings per dimension of a set of findings, over the project's size. */
@@ -135,7 +141,7 @@ export function healthIndex(findings: readonly Pick<Finding, 'severity' | 'categ
 /** One sentence that says what the number is, for every surface that shows it. */
 export const HEALTH_INDEX_EXPLANATION =
   'Health index: 100 × e^(−weight / (200 × size)), where each finding adds a weight by its severity (critical 10, high 5, medium 2, low 0.5; '
-  + 'a weight goes into the formula, it is not points off the index) and size is the product code in units of 20,000 lines, at least 1: a large project is judged by how dense its findings are, not how many. '
+  + 'a weight goes into the formula, it is not points off the index) and size is the product code in units of 20,000 lines, at least 1: a large project is judged by how dense its findings are, not how many. 100 says that nothing weighs: what still does leaves it at 99 or less. '
   + 'The weights are a choice, not a measurement: use it to compare a project with itself over time. '
   + 'A dimension\'s score is 100 × e^(−findings / (10 × size)): it counts that dimension\'s findings whatever their severity, '
   + 'so it is a number of its own, not a part of the index, and the two are not on one scale.';

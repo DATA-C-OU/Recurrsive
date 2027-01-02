@@ -1,13 +1,16 @@
 {
  "reviewed": {
-  "findings": 116,
-  "held": 49,
-  "wrong": 26,
-  "debatable": 41
+  "projects": 4,
+  "findings": 171,
+  "held": 62,
+  "wrong": 69,
+  "debatable": 40,
+  "corrected": 39,
+  "lost": 7
  },
  "made": {
-  "on": "2026-12-31",
-  "by": "32e61b17bd",
+  "on": "2027-01-02",
+  "by": "3e153e2e96",
   "cores": 4
  },
  "example": {
@@ -18,7 +21,7 @@
    "repository": "https://github.com/OWASP/NodeGoat",
    "commit": "c5cb68a7084e4ae7dcc60e6a98768720a81841e8"
   },
-  "analyzed_at": "2026-12-31T17:54:37.673Z",
+  "analyzed_at": "2027-01-02T02:00:35.376Z",
   "findings": 8,
   "rules": 55,
   "left_out": [
@@ -1226,9 +1229,9 @@
     "rule": "dependency.unused-runtime-dependency",
     "severity": "low",
     "category": "developer_experience",
-    "confidence": 0.79,
+    "confidence": 0.7,
     "rank": 4,
-    "formula": "severity 4 (4 locations) × confidence 79% ÷ 1 hour of effort = 3.16",
+    "formula": "severity 4 (4 locations) × confidence 70% ÷ 1 hour of effort = 2.80",
     "hours": 0.4,
     "why": "Unused dependencies add install time, image size and supply-chain exposure (every package can run install scripts) for no benefit.",
     "fix": "Remove them (confirm with a clean install and test run), or move build-only tools to devDependencies.",
@@ -1813,7 +1816,7 @@
    "commit": "c5cb68a708",
    "files": 111,
    "lines": 1837,
-   "seconds": 1.7,
+   "seconds": 2.2,
    "findings": 8,
    "opportunities": 5,
    "holds": [
@@ -1852,8 +1855,8 @@
    "commit": "9244570082",
    "files": 162,
    "lines": 2858,
-   "seconds": 1.4,
-   "findings": 9,
+   "seconds": 1.8,
+   "findings": 11,
    "opportunities": 8,
    "holds": [
     {
@@ -1867,14 +1870,19 @@
      "findings": 2
     },
     {
+     "title": "Container base image not pinned (3 in 2 files)",
+     "severity": "low",
+     "findings": 2
+    },
+    {
      "title": "API description out of sync with the code (4 in 2 files)",
      "severity": "medium",
      "findings": 1
     },
     {
-     "title": "Third-party CI actions referenced by mutable tag",
+     "title": "Container image runs as root (2 in 2 files)",
      "severity": "medium",
-     "findings": 1
+     "findings": 2
     },
     {
      "title": "The same function written in several files (3 in 3 files)",
@@ -1882,13 +1890,8 @@
      "findings": 1
     },
     {
-     "title": "Container image runs as root",
+     "title": "Third-party CI actions referenced by mutable tag",
      "severity": "medium",
-     "findings": 1
-    },
-    {
-     "title": "Container base image not pinned",
-     "severity": "low",
      "findings": 1
     },
     {
@@ -1906,7 +1909,7 @@
    "commit": "ade9cd1f91",
    "files": 536,
    "lines": 7645,
-   "seconds": 2,
+   "seconds": 2.3,
    "findings": 84,
    "opportunities": 17,
    "holds": [
@@ -1971,13 +1974,13 @@
      "findings": 2
     },
     {
-     "title": "HTML injected from dynamic values",
-     "severity": "medium",
+     "title": "Complex code that changes often (hotspots)",
+     "severity": "high",
      "findings": 1
     },
     {
-     "title": "Complex code that changes often (hotspots)",
-     "severity": "high",
+     "title": "HTML injected from dynamic values",
+     "severity": "medium",
      "findings": 1
     },
     {
@@ -2005,9 +2008,9 @@
    "commit": "2ce4a9b3f6",
    "files": 1500,
    "lines": 71304,
-   "seconds": 7.6,
-   "findings": 122,
-   "opportunities": 29,
+   "seconds": 9.2,
+   "findings": 118,
+   "opportunities": 26,
    "holds": [
     {
      "title": "Packages imported but not declared (12 in 5 files)",
@@ -2040,12 +2043,12 @@
      "findings": 3
     },
     {
-     "title": "Work that holds the server's thread (5 in 2 files)",
+     "title": "Third-party CI actions referenced by mutable tag (3 in 2 files)",
      "severity": "medium",
      "findings": 2
     },
     {
-     "title": "Third-party CI actions referenced by mutable tag (3 in 2 files)",
+     "title": "Work that holds the server's thread (5 in 2 files)",
      "severity": "medium",
      "findings": 2
     },
@@ -2060,11 +2063,6 @@
      "findings": 1
     },
     {
-     "title": "Outbound HTTP calls without a timeout (5 in 3 files)",
-     "severity": "medium",
-     "findings": 3
-    },
-    {
      "title": "The same function written in several files (44 in 29 files)",
      "severity": "low",
      "findings": 12
@@ -2073,6 +2071,11 @@
      "title": "Dynamic code evaluation (2 in 2 files)",
      "severity": "high",
      "findings": 2
+    },
+    {
+     "title": "Outbound HTTP calls without a timeout (5 in 3 files)",
+     "severity": "medium",
+     "findings": 3
     },
     {
      "title": "Write endpoints without input validation (3 in 3 files)",
@@ -2085,28 +2088,13 @@
      "findings": 1
     },
     {
-     "title": "HTML injected from dynamic values (2 in 2 files)",
-     "severity": "medium",
-     "findings": 2
-    },
-    {
      "title": "LLM calls without an output token limit",
      "severity": "medium",
      "findings": 1
     },
     {
-     "title": "A fix that other copies of the code did not get",
+     "title": "HTML injected from dynamic values (2 in 2 files)",
      "severity": "medium",
-     "findings": 1
-    },
-    {
-     "title": "Same dependency at different versions across packages (2 in 2 files)",
-     "severity": "low",
-     "findings": 1
-    },
-    {
-     "title": "Container base image not pinned (2 in 2 files)",
-     "severity": "low",
      "findings": 2
     },
     {
@@ -2115,13 +2103,13 @@
      "findings": 5
     },
     {
-     "title": "Container image runs as root",
-     "severity": "medium",
+     "title": "Complex code that changes often (hotspots)",
+     "severity": "high",
      "findings": 1
     },
     {
-     "title": "Complex code that changes often (hotspots)",
-     "severity": "high",
+     "title": "Container base image not pinned",
+     "severity": "low",
      "findings": 1
     },
     {
@@ -2145,12 +2133,12 @@
      "findings": 1
     },
     {
-     "title": "Code only one person changes",
+     "title": "Oversized source files",
      "severity": "low",
      "findings": 1
     },
     {
-     "title": "Oversized source files",
+     "title": "Code only one person changes",
      "severity": "low",
      "findings": 1
     }
@@ -2161,10 +2149,10 @@
    "what": "this product, by itself",
    "language": "TypeScript",
    "repository": "https://github.com/DATA-C-OU/Recurrsive",
-   "commit": "32e61b17bd",
-   "files": 1375,
-   "lines": 106766,
-   "seconds": 12.4,
+   "commit": "3e153e2e96",
+   "files": 1479,
+   "lines": 112248,
+   "seconds": 14.7,
    "findings": 3,
    "opportunities": 2,
    "holds": [

@@ -15,6 +15,17 @@ describe('file roles', () => {
     ['samples/basic.py', 'python', 'example'],
     ['.examples/mtls/compose.yml', 'yaml', 'example'],
     ['demos/chat/Dockerfile', 'dockerfile', 'example'],
+    ['extra/push-examples/python/index.py', 'python', 'example'],
+    ['src/resamples/index.ts', 'typescript', 'source'],
+    // What changes a database, one step after another, by whose tool it is or all in one file
+    ['db/knex_migrations/2026-05-28-foreign-key.js', 'javascript', 'migration'],
+    ['internal/database/migrations.go', 'go', 'migration'],
+    ['src/immigrations/index.ts', 'typescript', 'source'],
+    // What fills one for whoever develops the product
+    ['packages/prisma/seed/initial-seed.ts', 'typescript', 'script'],
+    ['packages/prisma/seed-database.ts', 'typescript', 'script'],
+    ['db/seeds.rb', 'ruby', 'script'],
+    ['src/wallet/seed.ts', 'typescript', 'source'],
     ['examples/fixtures/data.ts', 'typescript', 'fixture'],
     ['test/app.router.js', 'javascript', 'test'],
     ['src/__tests__/x.test.ts', 'typescript', 'test'],
@@ -173,6 +184,37 @@ describe('scripts are scripts only at the root of the repository or of a package
     expect(roleOf('app/api/chat/tools/route.ts', 'typescript', '', { ...SINGLE_PACKAGE, packageRoots: roots })).toBe('source');
     expect(roleOf('apps/mcp/src/tools/analyze.ts', 'typescript', '', { ...SINGLE_PACKAGE, packageRoots: roots })).toBe('source');
     expect(roleOf('src/bin/main.ts', 'typescript', '', { ...SINGLE_PACKAGE, packageRoots: roots })).toBe('source');
+  });
+});
+
+describe('a directory beside the product, for whoever works on it', () => {
+  const roles = async (files: Record<string, string>): Promise<Record<string, string>> => {
+    const root = await mkdtemp(join(tmpdir(), 'inv-beside-'));
+    try {
+      for (const [path, text] of Object.entries(files)) {
+        await mkdir(join(root, path, '..'), { recursive: true });
+        await writeFile(join(root, path), text);
+      }
+      return Object.fromEntries((await inventory(root)).map((e) => [e.path, e.role]));
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  };
+
+  it('holds scripts where nothing of the product takes anything from it', async () => {
+    expect(await roles({
+      'package.json': '{}', 'server/index.js': "import './auth.js';\nconst names = require('../extra/names.json');\n// see extra/release.mjs", 'extra/names.json': '[]', 'extra/release/lib.mjs': 'export const a = 1;', 'extra/remove-2fa.mts': "import { a } from './release/lib.mjs';",
+      'dev/code-generation/gen.py': 'import json', 'src/extra/index.ts': 'export {};',
+    })).toMatchObject({ 'extra/release/lib.mjs': 'script', 'extra/remove-2fa.mts': 'script', 'dev/code-generation/gen.py': 'script', 'server/index.js': 'source', 'src/extra/index.ts': 'source' });
+  });
+
+  it.each([
+    ['a path', { 'src/index.ts': "import { more } from '../extra/more.js';", 'extra/more.ts': 'export const more = 1;' }, 'extra/more.ts'],
+    ['a module of Python', { 'app.py': 'from extra.more import more', 'extra/more.py': 'more = 1' }, 'extra/more.py'],
+    ['a package of Go', { 'main.go': 'package main\n\nimport (\n\t"example.com/app/tooling"\n)\n', 'tooling/t.go': 'package tooling' }, 'tooling/t.go'],
+    ['a package of its own', { 'extra/package.json': '{"name":"extra"}', 'extra/more.ts': 'export {};' }, 'extra/more.ts'],
+  ])('is a part of the product where it is taken by %s', async (_, files, path) => {
+    expect((await roles(files))[path]).toBe('source');
   });
 });
 

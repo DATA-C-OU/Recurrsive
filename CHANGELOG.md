@@ -12,6 +12,17 @@ they remain in the git history.
 
 ### The product
 
+- Findings were judged by an independent reviewer on four public projects the rules had
+  never run on: 62 true, 69 false, 40 debatable. Corrected by kind, so that 39 of the
+  false ones are no longer reported: Dockerfiles are read as Docker reads them (continued
+  lines, `ARG` defaults, stages on stages, what the image starts and whether its script
+  gives root up); samples, seeds, migrations and a developer's own directories (`extra/`,
+  `dev/`) are told from the product; versions of a library are compared among packages of
+  one program; a fix has not missed a copy in a file it changed too; a failed conversion
+  that is itself the answer is no swallowed error; a loop that goes through a list waits
+  for nothing, and one that warns when it gives up says so.
+- Health and its dimensions are 100 only when nothing counts against them.
+- Boxes to tick and choices of one are as large as a finger needs on a touch screen.
 - The website's home page says less and shows more (1,064 words where it had 1,675, and
   16 screens of a phone where it had 22). A table of short values stays a table on a
   phone, on every page; the product's pictures are taken again, and a test fails once

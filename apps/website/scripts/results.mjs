@@ -148,9 +148,11 @@ try {
   };
   // What reviewers said of findings on code the rules had never run on: the last audit, as its labels were given
   const audits = JSON.parse(readFileSync(join(ROOT, 'evaluation/precision/results.json'), 'utf8')).audits;
-  const { true_positive: held, false_positive: wrong, debatable } = audits.at(-1).when_labelled;
+  const last = audits.at(-1);
+  const { true_positive: held, false_positive: wrong, debatable } = last.when_labelled;
   const results = {
-    reviewed: { findings: held + wrong + debatable, held, wrong, debatable },
+    // and what became of them: the false ones the rules no longer report, and the true ones lost with them
+    reviewed: { projects: last.commits.length, findings: held + wrong + debatable, held, wrong, debatable, corrected: last.now.false_positives_removed, lost: last.now.true_positives_missed },
     made: { on: report.analyzed_at.slice(0, 10), by: PROJECTS.at(-1).commit.slice(0, 10), cores: cpus().length },
     example, projects: runs.map((r) => r.row).sort((a, b) => a.lines - b.lines),
   };

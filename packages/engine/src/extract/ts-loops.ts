@@ -206,6 +206,29 @@ export function countedBy(condition: ts.Expression): string | undefined {
   return found;
 }
 
+/**
+ * Whether a loop goes through a list, one item or some of them at a time
+ * (`for (let i = 0; i < rows.length; i += 50) { send(rows.slice(i, i + 50)) … }`),
+ * with a pause between them: it ends when the list does, and waits for
+ * nothing. A list of pauses alone (`await sleep(DELAYS[i])`) is a count of tries.
+ */
+export function goesThroughAList(condition: ts.Expression, counter: string, body: ts.Statement): boolean {
+  let list: string | undefined;
+  const look = (n: ts.Node): void => {
+    if (ts.isBinaryExpression(n) && ts.isIdentifier(n.left) && n.left.text === counter && ts.isPropertyAccessExpression(n.right) && n.right.name.text === 'length') list = n.right.expression.getText();
+    ts.forEachChild(n, look);
+  };
+  look(condition);
+  if (list === undefined) return false;
+  const takes = (n: ts.Node): boolean => {
+    if (ts.isCallExpression(n) && /(^|\.)(setTimeout|sleep|delay|wait|pause|backoff|waitForTimeout)$/.test(n.expression.getText())) return false;
+    if (ts.isElementAccessExpression(n) && n.expression.getText() === list && new RegExp(`\\b${counter}\\b`).test(n.argumentExpression.getText())) return true;
+    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'slice' && n.expression.expression.getText() === list) return true;
+    return ts.forEachChild(n, (child) => takes(child) || undefined) ?? false;
+  };
+  return takes(body);
+}
+
 /** Up to `count` statements that follow `node` in its block. */
 export function statementsAfter(node: ts.Statement, count: number): ts.Statement[] {
   const parent = node.parent;
@@ -222,6 +245,8 @@ export function statementsAfter(node: ts.Statement, count: number): ts.Statement
  * caller can tell; or checks (an assertion, a condition that throws or returns).
  */
 export function saysItRanOut(statement: ts.Statement, tested: string): boolean {
+  // A warning or an error written to a log is said, to whoever runs it
+  if (ts.isExpressionStatement(statement) && /^(?:[\w$]+\.)*(?:warn|warning|error|fatal)\(/.test(statement.expression.getText())) return true;
   if (ts.isThrowStatement(statement)) return true;
   if (ts.isReturnStatement(statement)) {
     const value = statement.expression;

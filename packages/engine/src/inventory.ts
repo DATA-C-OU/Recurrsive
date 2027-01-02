@@ -117,7 +117,8 @@ const FIXTURE_PATTERNS = [
   /[._-]fixtures?\.[a-z]+$/i,
 ];
 const EXAMPLE_PATTERNS = [
-  /(^|\/)\.?(examples?|samples?|demos?)\//i,
+  // By the word alone, or what they are examples of before it (`push-examples/`)
+  /(^|\/)\.?([a-z0-9.]+[-_])*(examples?|samples?|demos?)\//i,
   // A component shown in each of its states, for a person to look at: Storybook's and Ladle's stories, Histoire's
   /\.(stories|story)\.([cm]?[jt]sx?|mdx|svelte|vue)$/i,
   // Go builds nothing in a directory whose name starts with a line: what is there is to be read (`_examples/`)
@@ -135,7 +136,15 @@ const GENERATED_PATTERNS = [
   /\.d\.ts$/i,
 ];
 const VENDORED_PATTERNS = [/(^|\/)(vendor|third_party|third-party|external)\//i];
-const MIGRATION_PATTERNS = [/(^|\/)(migrations?|migrate|db\/migrate|alembic\/versions)\//i];
+const MIGRATION_PATTERNS = [
+  // By the word, or whose they are before it (`knex_migrations/`)
+  /(^|\/)(([\w.]+[-_])?migrations?|migrate|db\/migrate|alembic\/versions)\//i,
+  // All of them in one file, each added after the last and none changed again (`internal/database/migrations.go`)
+  /(^|\/)migrations\.(go|py|rb|[cm]?[jt]s)$/i,
+];
+/** What fills a database for whoever develops or tries the product: under its schema's directory, by the name the tools give it. */
+const SEED_PATTERN = /(^|\/)(prisma|db|database|supabase|drizzle|knex|typeorm|sequelize)\/(.+\/)?seed(s|er|ers|ing)?([-_.][^/]*)?(\/|\.[a-z]+$)/i;
+
 /** A tool's configuration, or a manifest, by its name. */
 export const CONFIG_FILE = /(^|\/)(package\.json|tsconfig[^/]*\.json|\.eslintrc[^/]*|eslint\.config\.[cm]?[jt]s|biome\.jsonc?|\.prettierrc[^/]*|[^/]+\.config\.[cm]?[jt]s|pyproject\.toml|setup\.cfg|go\.mod|turbo\.json|pnpm-workspace\.yaml|\.env[^/]*|docker-compose[^/]*\.ya?ml|vercel\.json|netlify\.toml)$/i;
 export const LOCKFILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|poetry\.lock|uv\.lock|pdm\.lock|Pipfile\.lock|go\.sum|Cargo\.lock|composer\.lock|Gemfile\.lock)$/;
@@ -219,6 +228,34 @@ function isScriptPath(path: string, packageRoots: ReadonlySet<string>): boolean 
     return packageRoots.has(segments.slice(0, i).join('/'));
   }
   return false;
+}
+
+/** Names of a directory beside the product, for whoever works on it. Less sure than `scripts`: one the product takes code from is a part of it. */
+const BESIDE_THE_PRODUCT = /^(extras?|dev|devtools|tooling|ci)$/;
+
+/**
+ * The directories at the root of the repository or of a package that hold
+ * what its developers run (`extra/release.mjs`, `dev/code-generation/`):
+ * named so, no package of their own, and no code outside them takes any
+ * code from them.
+ */
+function directoriesBesideTheProduct(entries: readonly InventoryEntry[], packageRoots: ReadonlySet<string>): Set<string> {
+  const found = new Map<string, string>();
+  for (const { path, role } of entries) {
+    if (role !== 'source') continue;
+    const segments = path.split('/');
+    for (let i = 0; i < segments.length - 1; i++) {
+      const name = segments[i]!;
+      const dir = segments.slice(0, i + 1).join('/');
+      if (BESIDE_THE_PRODUCT.test(name) && packageRoots.has(segments.slice(0, i).join('/')) && !packageRoots.has(dir)) found.set(dir, name);
+    }
+  }
+  for (const [dir, name] of found) {
+    // An import of any of the languages read: a path in quotes that goes through it (code, and no data kept there), or a module of Python's under it
+    const takes = new RegExp(`(?:from|import|require\\()\\s*\\(?["'\`](?:[^"'\`\\n]*/)?${name}/(?![^"'\`\\n]*\\.json["'\`])|^[ \\t]*(?:from|import)[ \\t]+${name}\\b|^[ \\t]*(?:[\\w.]+[ \\t]+)?"[^"\\n]+/${name}(?:/[^"\\n]*)?"[ \\t]*$`, 'm');
+    if (entries.some((e) => e.role === 'source' && e.content !== undefined && !e.path.startsWith(`${dir}/`) && takes.test(e.content))) found.delete(dir);
+  }
+  return new Set(found.keys());
 }
 
 /** What a repository's layout says about its files: its package roots, and the files its package scripts write. */
@@ -693,7 +730,7 @@ export function roleOf(path: string, language: Language, text = '', layout: Repo
   const tool = testToolOf(language, text);
   if (tool !== undefined && !madeWith(path, tool, layout)) return 'test';
   if (language === 'markdown' || /(^|\/)docs?\//i.test(path) && !isProgrammingLanguage(language)) return 'docs';
-  if (isProgrammingLanguage(language) && (isScriptPath(path, packageRoots) || layout.runByHand.has(path))) return 'script';
+  if (isProgrammingLanguage(language) && (isScriptPath(path, packageRoots) || layout.runByHand.has(path) || SEED_PATTERN.test(path))) return 'script';
   if (language === 'go' && RUN_BY_ITSELF.test(text.slice(0, BANNER_BYTES))) return 'script';
   if (language === 'shell') return 'script';
   // What would be the project's source, and its own linter is told to skip, is not its code to maintain
@@ -834,5 +871,7 @@ export async function inventory(root: string, reading: Reading = new Reading()):
     },
     { batchSize: 64 },
   );
+  const beside = [...directoriesBesideTheProduct(entries, layout.packageRoots)];
+  if (beside.length > 0) for (const e of entries) if (e.role === 'source' && isProgrammingLanguage(e.language) && beside.some((dir) => e.path.startsWith(`${dir}/`))) e.role = 'script';
   return entries.sort((a, b) => inTextOrder(a.path, b.path));
 }

@@ -89,7 +89,7 @@ export interface Holding {
   findings: number;
 }
 
-/** What a separate AI reviewer, not shown the rules, said of findings on three public projects the rules had never run on. */
+/** What a separate AI reviewer, not shown the rules, said of findings on public projects the rules had never run on, and how many of the false and the true ones are no longer reported since. */
 export const REVIEWED = results.reviewed;
 
 export const MADE = results.made;
@@ -108,3 +108,6 @@ export const dated = (day: string): string => new Intl.DateTimeFormat('en-GB', {
 /** "71,304". */
 export const counted = (n: number): string => n.toLocaleString('en-US');
 export const percent = (x: number): string => `${Math.round(x * 100)}%`;
+
+/** A small number as a text says it: "four public projects". */
+export const inWords = (n: number): string => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] ?? String(n);

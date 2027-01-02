@@ -6,7 +6,7 @@ import { Band } from '@/components/Band';
 import { Formula, Held, Precision, RuleCount, RuleSeverities, Shares } from '@/components/Figures';
 import { Art, Shot } from '@/components/Picture';
 import { Code, Table } from '@/components/DocPage';
-import { ANALYZERS, counted, dated, EXAMPLE, JUDGED, MADE, PROJECTS, REVIEWED, RULES } from '@/lib/results';
+import { ANALYZERS, counted, dated, EXAMPLE, inWords, JUDGED, MADE, PROJECTS, REVIEWED, RULES } from '@/lib/results';
 import { pageAt, pageMetadata } from '@/lib/pages';
 import { DESCRIPTION, INSTALL, INSTALL_ON_WINDOWS, NAME_AND_PROMISE, PROMISE } from '@/lib/site';
 import { LOOKS_FOR } from '@/lib/looks-for';
@@ -138,7 +138,7 @@ export default function HomePage() {
           <div>
             <Precision />
             <h3>Precision is measured, and said</h3>
-            <p>A separate AI reviewer read {REVIEWED.findings} findings on three public projects the rules had never run on. Findings of {JUDGED} of the {RULES.length} rules have been judged so far.</p>
+            <p>A separate AI reviewer read {REVIEWED.findings} findings on {inWords(REVIEWED.projects)} public projects the rules had never run on. Of the false ones, {REVIEWED.corrected} are no longer reported. Findings of {JUDGED} of the {RULES.length} rules have been judged so far.</p>
           </div>
           <div>
             <Shares of={[{ n: EXAMPLE.rules, is: 'full', says: 'rules ran on the example' }, { n: LEFT_OUT.length, is: 'empty', says: `left out: ${LEFT_OUT.map((r) => r.reason).join('; ')}` }]} />

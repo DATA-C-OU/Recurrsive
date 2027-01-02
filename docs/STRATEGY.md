@@ -108,19 +108,24 @@ attractive):
 
 Shown, by something that ran:
 
-- **About two in three findings hold up on code the rules have never seen.**
-  On three public projects chosen before any result (12 December 2026) a
-  separate AI reviewer (not a person, and not shown the rules' code) read a
-  sample of 116 findings against the code: 49 were true, 26 false and 41
-  debatable, so 49 of the 75 it could judge (weighted by how many locations
-  each rule reported, 67%). On the first corpus it was 39 of 66 when first
-  reviewed; the rules were then corrected on those very findings, and of what
-  they still flag there 39 of 41 are true: the corrections held, which is
-  not what to expect on new code
+- **Fewer than half of the findings hold up on code the rules have never
+  seen, and that is measured.** On four public projects chosen before any
+  result (2 January 2027; a Go one for the first time) a separate AI reviewer
+  (not a person, and not shown the rules' code) read a sample of 171 findings
+  against the code: 62 were true, 69 false and 40 debatable, so 62 of the 131
+  it could judge (weighted by how many locations each rule reported, 62%).
+  Three weeks earlier, on three other projects, it was 49 of 75. The rules
+  that read how code is built gave 46 true and 4 false; those that have to
+  know what a place is for (a build image, a seed, a sample, a step of a
+  migration) gave most of the rest. Since then 39 of the 69 false ones are no
+  longer reported, and 7 of the true ones with them. On the first corpus it
+  was 39 of 66 when first reviewed; the rules were then corrected on those
+  very findings, and of what they still flag there 39 of 41 are true: the
+  corrections held, which is not what to expect on new code
   (`node scripts/precision.mjs`, `evaluation/precision/results.json`).
-  For 25 of the 56 rules the precision a finding shows is its author's
+  For 31 of the 56 rules the precision a finding shows is its author's
   estimate brought to what reviewers judged of the rule's findings; for the
-  other 31 it is the author's estimate alone, and each finding says which. A third of what is
+  other 25 it is the author's estimate alone, and each finding says which. A quarter of what is
   reported is debatable: true as written, and a matter of judgement whether
   it is a problem. What it misses is not measured: of 10 known misses (8 in
   the first corpus, 2 that Recurrsive had in itself), 3 are still missed.

@@ -1088,8 +1088,8 @@ export interface CiFact {
 export interface ContainerFact {
   path: string;
   baseImages: Array<{ image: string; pinned: 'digest' | 'tag' | 'latest'; line: number }>;
-  /** Final stage switches to a non-root USER. */
-  nonRootUser: boolean;
+  /** The image it ships starts a program, and as root. Not so of one that starts nothing of its own, builds something and ends, or gives root up as it starts. */
+  startsAsRoot: boolean;
   healthcheck: boolean;
 }
 

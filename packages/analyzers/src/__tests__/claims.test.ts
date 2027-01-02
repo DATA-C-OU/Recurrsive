@@ -43,11 +43,12 @@ const LIMITS = join('apps', 'website', 'src', 'app', 'docs', 'limits', 'page.tsx
 
 /** A document as a visitor reads it: a number the page takes from the catalog of rules is the catalog's (the site's own test holds its copy to it). */
 function readable(doc: string): string {
-  const { reviewed } = JSON.parse(readFileSync(join(ROOT, 'apps/website/src/data/results.json'), 'utf8')) as { reviewed: Record<'findings' | 'held' | 'wrong' | 'debatable', number> };
+  const { reviewed } = JSON.parse(readFileSync(join(ROOT, 'apps/website/src/data/results.json'), 'utf8')) as { reviewed: Record<'projects' | 'findings' | 'held' | 'wrong' | 'debatable' | 'corrected' | 'lost', number> };
   const readCode = allRules().filter((rule) => rule.languages !== undefined);
-  const taken: Record<string, number> = {
+  const taken: Record<string, number | string> = {
     '{RULES.length - JUDGED}': RULES - Object.keys(JUDGED).length, '{RULES.length}': RULES, '{JUDGED}': Object.keys(JUDGED).length,
     ...Object.fromEntries(Object.entries(reviewed).map(([what, n]) => [`{REVIEWED.${what}}`, n])), '{REVIEWED.held + REVIEWED.wrong}': reviewed.held + reviewed.wrong,
+    '{inWords(REVIEWED.projects)}': ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][reviewed.projects] ?? reviewed.projects,
     '{READ_CODE.length}': readCode.length, '{READ_GO.length}': readCode.filter((rule) => rule.languages!.includes('go')).length,
   };
   const text = readFileSync(join(ROOT, doc), 'utf8').replace(/\{PRODUCT\.name\}/g, PRODUCT.name).replace(/\s+/g, ' ').replaceAll('&apos;', '\'');
@@ -146,7 +147,7 @@ describe('what the product says was measured', () => {
       labelled_at: string;
       commits: (Judged & { url: string; commit: string })[];
       when_labelled: Judged & { weighted_by_what_each_rule_reported?: { precision: number } };
-      now: Judged;
+      now: Judged & { false_positives_removed: number; true_positives_missed: number };
     }[];
     false_negatives: { total: number; caught: number; each: { file: string; line: number; expects: string[]; caught_by: string[] }[] };
   };
@@ -213,6 +214,8 @@ describe('what the product says was measured', () => {
     expect(text).toContain(`${w.true_positive} were true, ${w.false_positive} false and ${w.debatable} debatable`);
     expect(text).toContain(`${w.true_positive} of the ${w.true_positive + w.false_positive} it could judge`);
     expect(text).toContain(`a sample of ${w.true_positive + w.false_positive + w.debatable} findings`);
+    // and what became of them, the true ones lost as plainly as the false ones gone
+    expect(text).toContain(`${unseen.now.false_positives_removed} of the ${w.false_positive} false ones are no longer reported, and ${unseen.now.true_positives_missed} of the true ones with them`);
     // who judged: a reader must not take it for a person's audit
     expect(text).toContain('AI reviewer (not a person');
     // on the corpus the rules were corrected on: as first reviewed, and as it stands, each called what it is
@@ -252,10 +255,12 @@ describe('what the product says was measured', () => {
     const { true_positive: held, false_positive: wrong, debatable } = unseen.when_labelled;
     const findings = held + wrong + debatable;
     const home = readable(join('apps', 'website', 'src', 'app', 'page.tsx'));
-    expect(home).toContain(`A separate AI reviewer read ${findings} findings on three public projects the rules had never run on.`);
+    expect(home).toMatch(new RegExp(`A separate AI reviewer read ${findings} findings on \\w+ public projects the rules had never run on\\. Of the false ones, ${unseen.now.false_positives_removed} are no longer reported\\.`));
     // what came of them is drawn beside it, from these numbers (the site's own test reads the picture)
     expect(home).toContain('<Precision />');
-    expect(JSON.parse(readFileSync(join(ROOT, 'apps/website/src/data/results.json'), 'utf8')).reviewed).toEqual({ findings, held, wrong, debatable });
+    expect(JSON.parse(readFileSync(join(ROOT, 'apps/website/src/data/results.json'), 'utf8')).reviewed).toEqual({
+      projects: unseen.commits.length, findings, held, wrong, debatable, corrected: unseen.now.false_positives_removed, lost: unseen.now.true_positives_missed,
+    });
   });
 
   it('the page of limits says what came of the fixes that were asked for, as they were counted', () => {

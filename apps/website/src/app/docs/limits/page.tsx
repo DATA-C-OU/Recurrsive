@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { DocPage, Section } from '@/components/DocPage';
 import { Precision } from '@/components/Figures';
-import { JUDGED, REVIEWED, RULES } from '@/lib/results';
+import { inWords, JUDGED, REVIEWED, RULES } from '@/lib/results';
 import { pageAt, pageMetadata } from '@/lib/pages';
 import { PRODUCT } from '@/lib/product';
 import { teamSystems } from '@/lib/team-systems';
@@ -24,8 +24,14 @@ export default function LimitsPage() {
       <Section title="You cannot rely on its precision in advance">
         <Precision />
         <p>
-          On three public projects the rules had never been run on, a separate AI reviewer (not a person, and not shown the rules&apos; code) read a sample
-          of {REVIEWED.findings} findings against the code: {REVIEWED.held} were true, {REVIEWED.wrong} false and {REVIEWED.debatable} debatable, so {REVIEWED.held} of the {REVIEWED.held + REVIEWED.wrong} it could judge. On the first corpus it was
+          On {inWords(REVIEWED.projects)} public projects the rules had never been run on, a separate AI reviewer (not a person, and not shown the rules&apos; code) read a sample
+          of {REVIEWED.findings} findings against the code: {REVIEWED.held} were true, {REVIEWED.wrong} false and {REVIEWED.debatable} debatable, so {REVIEWED.held} of the {REVIEWED.held + REVIEWED.wrong} it could judge:
+          fewer than half. The rules that read how code is built (cycles, copies, complexity, what is imported) held; most of the false ones came from rules that
+          have to know what a place is for, and took a build image, a sample or a step of a migration for a part of the running product. Since then {REVIEWED.corrected} of
+          the {REVIEWED.wrong} false ones are no longer reported, and {REVIEWED.lost} of the true ones with them.
+        </p>
+        <p>
+          On the first corpus it was
           39 of 66 when first reviewed; the rules were then corrected on those very findings, and of what they still flag there 39 of 41 are true. That
           says the corrections held, not what to expect on your code.
         </p>

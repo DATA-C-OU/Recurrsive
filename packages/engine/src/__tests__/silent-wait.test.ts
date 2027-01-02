@@ -75,6 +75,26 @@ const SOURCE = [
   "    await sleep(100);",
   "  }",
   "}",
+  "export async function batches(rows: string[]) {",
+  "  for (let i = 0; i < rows.length; i += 50) {",                                          // 61: goes through a list, with a pause between its parts
+  "    const ok = await Promise.all(rows.slice(i, i + 50).map(async () => { const r = await send(); return r.ok; }));",
+  "    if (i + 50 < rows.length && ok.length > 0) await sleep(1000);",
+  "  }",
+  "}",
+  "const PAUSES = [100, 400, 900];",
+  "export async function tried() {",
+  "  for (let i = 0; i < PAUSES.length; i++) {",                                             // 68: silent (a list of pauses is a count of tries)
+  "    if ((await send()).ok) return;",
+  "    await sleep(PAUSES[i]!);",
+  "  }",
+  "}",
+  "export async function warned(most: number) {",
+  "  for (let attempt = 1; attempt <= most; attempt++) {",                                   // 74: a warning says so
+  "    if ((await send()).ok) return;",
+  "    await sleep(50);",
+  "  }",
+  "  console.warn(`given up after ${most} attempts`);",
+  "}",
 ];
 
 beforeAll(async () => {
@@ -96,14 +116,14 @@ afterAll(async () => {
 
 describe('a wait or retry that gives up without saying so', () => {
   it('is found where running out goes on as if what was waited for had happened', () => {
-    expect(silent.get('src/waits.ts')).toEqual([8, 11]);
+    expect(silent.get('src/waits.ts')).toEqual([8, 11, 68]);
   });
 
   it('is not one that says so: after the loop, on the last try, by what it returns, or after a cleanup; nor paced work', () => {
-    for (const line of [19, 26, 30, 35, 43, 50, 55]) expect(silent.get('src/waits.ts')).not.toContain(line);
+    for (const line of [19, 26, 30, 35, 43, 50, 55, 61, 74]) expect(silent.get('src/waits.ts')).not.toContain(line);
   });
 
   it('is read in tests as in product code', () => {
-    expect(silent.get('test/waits.test.ts')).toEqual([8, 11]);
+    expect(silent.get('test/waits.test.ts')).toEqual([8, 11, 68]);
   });
 });

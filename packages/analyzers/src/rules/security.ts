@@ -258,13 +258,13 @@ export const securityRules: Rule[] = [
     category: 'security',
     severity: 'medium',
     precision: 0.9,
-    basis: 'Dockerfile: the final stage sets no non-root USER',
+    basis: 'Dockerfile: the image it ships starts a program, and neither a USER (its own, or of a stage it is built on) nor the script it starts with (gosu, su-exec, setpriv) makes it anybody but root. An image that starts nothing of its own, or builds something and ends, is not one',
     rationale: 'A compromise of the process is then root inside the container, which makes container escapes and tampering with mounted volumes far easier.',
     fix: 'Create an unprivileged user in the final stage and switch to it with USER before CMD.',
     checkYourself: 'Give the volumes the container has already written to its new user: what root wrote, that user may not change.',
     effort: { baseHours: 1, perOccurrenceHours: 0.5 },
-    check: (facts) => facts.containers.filter((c) => !c.nonRootUser && c.baseImages.length > 0 && !/distroless.*nonroot/.test(c.baseImages.map((b) => b.image).join(' '))).map((c) => ({
-      key: c.path, message: `${c.path} has no non-root USER in its final stage.`, locations: [{ file: c.path, line: 1, column: 1 }],
+    check: (facts) => facts.containers.filter((c) => c.startsAsRoot).map((c) => ({
+      key: c.path, message: `${c.path} starts its program as root: no USER of its final stage, or of those it is built on, is anybody else.`, locations: [{ file: c.path, line: 1, column: 1 }],
     })),
   },
   {
@@ -275,7 +275,7 @@ export const securityRules: Rule[] = [
     category: 'security',
     severity: 'low',
     precision: 0.95,
-    basis: 'Dockerfile: FROM without a tag or with :latest',
+    basis: 'Dockerfile: FROM without a tag or with :latest, a name given by ARG read by its default, a stage of the same file not taken for an image',
     rationale: 'Builds silently pick up a different base image over time, which makes builds non-reproducible and can pull in breaking or compromised changes.',
     fix: 'Pin to a version tag, ideally with its digest (image:tag@sha256:…).',
     effort: { baseHours: 0.25, perOccurrenceHours: 0.1 },

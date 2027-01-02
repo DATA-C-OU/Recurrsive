@@ -77,6 +77,31 @@ function unreadSource(facts: Pick<ProjectFacts, 'files'>): FileFact[] {
   return facts.files.filter((f) => f.role === 'source' && !f.parsed && isProgrammingLanguage(f.language));
 }
 
+/**
+ * Whether two manifests' packages end up in one program, where two versions
+ * of a library are bundled twice and hand each other what the other does not
+ * know: one asks for the other (through any number of the project's own),
+ * another of the project's asks for both, or one is the root of the
+ * workspace that installs the other.
+ */
+function usedTogether(packages: readonly PackageFact[]): (a: string, b: string) => boolean {
+  const named = new Map(packages.flatMap((p) => (p.name ? [[p.name, p] as const] : [])));
+  /** By a package's manifest, those whose program it is in: its own, and of every package that asks for it. */
+  const programs = new Map<string, Set<string>>();
+  for (const program of packages) {
+    const waiting = [program];
+    for (let p = waiting.pop(); p; p = waiting.pop()) {
+      const its = programs.get(p.manifest) ?? new Set<string>();
+      if (its.has(program.manifest)) continue;
+      programs.set(p.manifest, its.add(program.manifest));
+      for (const name of Object.keys({ ...p.dependencies, ...p.devDependencies, ...p.peerDependencies })) { const own = named.get(name); if (own) waiting.push(own); }
+    }
+  }
+  const byManifest = new Map(packages.map((p) => [p.manifest, p]));
+  const installs = (root: PackageFact | undefined, p: PackageFact | undefined): boolean => root?.isWorkspaceRoot === true && root.lockfile !== undefined && root.lockfile === p?.lockfile;
+  return (a, b) => installs(byManifest.get(a), byManifest.get(b)) || installs(byManifest.get(b), byManifest.get(a)) || [...(programs.get(a) ?? [])].some((program) => programs.get(b)?.has(program));
+}
+
 /** A package published for others to depend on (a library), rather than an application that is deployed. */
 function isPublishedLibrary(p: PackageFact, facts: RepositoryFacts): boolean {
   if (p.private || !p.name || !p.version) return false;
@@ -505,13 +530,14 @@ export const dependencyRules: Rule[] = [
     category: 'developer_experience',
     severity: 'low',
     precision: 0.95,
-    basis: 'Declared version ranges across workspace manifests that no single version satisfies together (semver range intersection; ranges that are not semver compared exactly); information only when a package the lockfile installs accepts the dependency only in a range that leaves out the newest declared one (alignment waits on it)',
+    basis: 'Declared version ranges that no single version satisfies together (semver range intersection; ranges that are not semver compared exactly), in manifests of packages that end up in one program: one asks for the other, another asks for both, or one is the root of the workspace the other is in. Two programs installed apart, or that share no package, each have their own version; information only when a package the lockfile installs accepts the dependency only in a range that leaves out the newest declared one (alignment waits on it)',
     rationale: 'Different versions of one library in one repository mean duplicate bundles, inconsistent behavior between packages and upgrades done several times.',
     fix: 'Align on one range (pnpm catalogs, syncpack, or a root-level dependency) and let Renovate/Dependabot update it in one place.',
     effort: { baseHours: 0.5, perOccurrenceHours: 0.25 },
     check: (facts) => {
       const ranges = new Map<string, Map<string, string[]>>();
       const byManifest = new Map(facts.packages.map((p) => [p.manifest, p]));
+      const together = usedTogether(facts.packages.filter((x) => x.ecosystem === 'npm'));
       for (const p of facts.packages.filter((x) => x.ecosystem === 'npm')) {
         for (const [d, r] of Object.entries({ ...p.dependencies, ...p.devDependencies })) {
           if (/^(workspace:|catalog:|\*|link:|file:)/.test(r)) continue;
@@ -529,9 +555,11 @@ export const dependencyRules: Rule[] = [
         return ra && rb ? !ra.intersects(rb) : a !== b;
       };
       return [...ranges.entries()].flatMap(([dep, m]) => {
-        const declared = [...m.keys()];
-        const drifting = declared.filter((r) => declared.some((other) => other !== r && apart(r, other)));
+        // A manifest drifts where another it is used together with declares a range apart from its own
+        const drifts = new Map([...m].map(([r, manifests]) => [r, manifests.filter((mf) => [...m].some(([other, theirs]) => other !== r && apart(r, other) && theirs.some((their) => together(mf, their))))] as const));
+        const drifting = [...drifts].filter(([, manifests]) => manifests.length > 0).map(([r]) => r);
         if (drifting.length === 0) return [];
+        const declared = [...m.keys()];
         const message = `\`${dep}\` is declared as ${[...m.entries()].map(([r, ps]) => `${r} (${ps.length})`).join(', ')}: no version satisfies ${declared.length === 2 ? 'both' : 'all of them'}.`;
         const blockers = alignmentBlockers(dep, declared, (r) => (m.get(r) ?? []).map((mf) => byManifest.get(mf)));
         return [{
@@ -541,7 +569,7 @@ export const dependencyRules: Rule[] = [
             ? `${message} It cannot be aligned on ${blockers.newest} yet: ${blockers.by.map((b) => `${b.by} accepts ${dep} ${b.range}`).join('; ')}.`
             : message,
           // Each manifest whose range leaves out another's, on the line where it declares the dependency
-          locations: drifting.flatMap((r) => m.get(r) ?? []).map((mf) => dependencyLoc(byManifest.get(mf) ?? { manifest: mf }, dep)),
+          locations: drifting.flatMap((r) => drifts.get(r) ?? []).map((mf) => dependencyLoc(byManifest.get(mf) ?? { manifest: mf }, dep)),
           ...(blockers ? { severity: 'info' as const } : {}),
           data: { dependency: dep, ranges: Object.fromEntries(m), ...(blockers ? { blocked_by: blockers.by, newest: blockers.newest } : {}) },
         }];

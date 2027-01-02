@@ -75,6 +75,13 @@ describe('a fix that other copies of the code did not get', () => {
     expect((await missedIn()).found).toEqual([]);
   });
 
+  it('is not said of another file the fix changed too: whoever made it had it open', async () => {
+    const invoices = `// Invoices, as the orders are\n${total('invoices')}`;
+    commit('Orders and invoices', { 'src/orders.ts': total('orders'), 'src/invoices.ts': invoices });
+    commit('fix: archived orders were counted in the total', { 'src/orders.ts': total('orders', REPAIRED), 'src/invoices.ts': `${invoices}\nexport const ARCHIVED_ARE_LEFT_OUT = true;\n` });
+    expect((await missedIn()).found).toEqual([]);
+  });
+
   it('is said in a language no parser reads, of a file renamed since, and in the same file', async () => {
     const java = (name: string, limit: string): string => `package shop;\n\nclass ${name} {\n  int ${name.toLowerCase()}Within(List<Row> rows, int most) {\n    int found = 0;\n    for (Row row : rows) {\n      int price = row.price();\n      ${limit}\n      if (row.isPaid()) {\n        found = found + price;\n      }\n    }\n    return Math.min(found, most);\n  }\n}\n`;
     commit('Two reports', { 'src/Daily.java': java('Daily', 'if (price > most) break;'), 'src/Weekly.java': java('Weekly', 'if (price > most) break;') });
