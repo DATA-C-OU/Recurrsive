@@ -8,7 +8,7 @@ import { WithActions } from '../../components/with-actions';
 import OpportunityDetail, { impactLabel, splitAssumptions } from '../../components/opportunity-detail';
 import { fetchMock, jsonResponse, makeOpportunity } from '../fixtures';
 import type { Role } from '../../lib/auth-context';
-import type { OpportunityStatus, OpportunityStep } from '../../lib/api';
+import { ruleOf, type OpportunityStatus, type OpportunityStep } from '../../lib/api';
 import { PRODUCT } from '@/lib/product';
 
 const authState: { user: { userId: string; username: string; role: Role }; loading: boolean } = {
@@ -348,6 +348,14 @@ describe('OpportunityDetail', () => {
     expect(init.method).toBe('PATCH');
     expect(JSON.parse(init.body)).toEqual({ status: 'rejected', reason: 'generated code', false_positive: true });
     expect(onChanged.mock.calls[0]![0].status).toBe('rejected');
+  });
+
+  it('a finding that was wrong can be told to who makes the rule, by the rule alone', () => {
+    const { rerender } = render(<OpportunityDetail opportunity={makeOpportunity({ status: 'rejected', false_positive: false })} />);
+    expect(screen.queryByRole('link', { name: 'Tell its makers' })).toBeNull();
+    const wrong = makeOpportunity({ status: 'rejected', false_positive: true });
+    rerender(<OpportunityDetail opportunity={wrong} />);
+    expect(screen.getByRole('link', { name: 'Tell its makers' })).toHaveAttribute('href', PRODUCT.tell('wrong-rule', { rule: ruleOf(wrong) }));
   });
 
   it('offers one button for each move the server allows, never "validated", the expected one first in weight', () => {

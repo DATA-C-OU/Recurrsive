@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { PRODUCT, VERSION } from '#core';
 import { userConfigDir } from '#engine';
+import { packedFrom } from '../version.js';
 
 /** Only this computer is answered. */
 const HERE = '127.0.0.1';
@@ -85,11 +86,13 @@ function secrets(): { sessions: string; kept: string } {
 /** The settings the two are started with, over what the person's shell has that is meant for them (a language model's key, a proxy). */
 function settings(dashboard: string, server: string): NodeJS.ProcessEnv {
   const { sessions, kept } = secrets();
+  const commit = packedFrom();
   const mine = Object.fromEntries(Object.entries(process.env).filter(([name]) => !NOT_MEANT.includes(name)));
   return {
     ...mine,
     NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', LOG_LEVEL: 'warn',
     [PRODUCT.setting('PERSONAL')]: '1',
+    ...(commit ? { [PRODUCT.setting('BUILD_COMMIT')]: commit } : {}),
     JWT_SECRET: sessions, SECRETS_ENCRYPTION_KEY: kept,
     DATABASE_PATH: join(folder(), 'data', 'store.db'), [PRODUCT.setting('CLONE_DIR')]: join(folder(), 'repositories'),
     // What was decided is in each project's folder; what is here is made again from them

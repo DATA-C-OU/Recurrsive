@@ -62,6 +62,10 @@ export default function DataPage() {
           (<code>BACKUP_KEEP</code>), so something deleted today is in them until they are replaced. The dashboard sets only the cookies
           that sign a person in, and this website sets none.
         </p>
+        <p>
+          Nothing tells us that something went wrong but you. Where the product offers to <em>tell us</em>, it opens a form on our public tracker
+          with the rule or the kind of page, and the version, filled in. Nothing of your project is in it, and nothing is sent before you press there.
+        </p>
       </Section>
 
       <Section title="What this page is not">

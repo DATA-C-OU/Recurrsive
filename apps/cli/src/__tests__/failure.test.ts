@@ -10,7 +10,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { failureOf } from '../output/failure.js';
+import { failureOf, tellOf } from '../output/failure.js';
 import { writable } from '../local/project-dir.js';
 import { PRODUCT } from '#core';
 
@@ -53,6 +53,14 @@ describe('a failure, as the person meets it', () => {
     expect(defect.detail.join('\n')).toMatch(/^\s+at /m);
 
     expect(failureOf('a string thrown')).toEqual({ message: 'a string thrown', detail: [], defect: true });
+  });
+
+  it('says who to tell of a defect, with the command and nothing that was typed after it', () => {
+    const where = (...typed: string[]) => new URL(tellOf(['node', 'bin.js', ...typed]).split(': ').at(-1)!).searchParams;
+    expect(where('analyze', '/home/ana/secret-shop', '--output', 'x').get('where')).toBe(`${PRODUCT.command} analyze`);
+    expect(where('/home/ana/secret-shop').get('where')).toBe(PRODUCT.command);
+    expect(where('--project', 'secret-shop').toString()).not.toContain('secret');
+    expect(where('analyze').get('version')).toMatch(/^\d+\.\d+\.\d+/);
   });
 });
 

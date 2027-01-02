@@ -8,6 +8,7 @@
  */
 
 import { PRODUCT } from '#core';
+import { versionHere } from '../version.js';
 
 export interface Failure {
   /** The sentence that says what happened. */
@@ -49,4 +50,10 @@ export function failureOf(err: unknown): Failure {
   const message = err instanceof Error ? err.message : String(err);
   const trace = err instanceof Error && err.stack ? err.stack.split('\n') : [];
   return { message, detail: trace, defect: true };
+}
+
+/** Who to tell of a defect, and how: the command it was, and none of what was typed after it, which is the person's own. */
+export function tellOf([, , command]: readonly string[]): string {
+  const where = [PRODUCT.command, ...(command && /^[a-z-]+$/.test(command) && !command.startsWith('-') ? [command] : [])].join(' ');
+  return `This should not happen. Tell us, without what is yours in the lines above: ${PRODUCT.tell('problem', { where, version: versionHere() })}`;
 }

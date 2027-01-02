@@ -11629,7 +11629,7 @@
     },
     {
      "name": "stated_by",
-     "takes": "project, category or rule",
+     "takes": "project, rule or category",
      "required": true,
      "says": "Where that threshold is stated."
     },

@@ -30,6 +30,7 @@ import { useOpenIfAsked } from '@/components/opens';
 import { Inline } from '@/components/inline';
 import { FoundHere, foundInWords } from '@/components/found-here';
 import { Tag } from '@/components/callout';
+import { TellUs } from '@/components/tell-us';
 import { formatHours, formatPercent, humanize, plural } from "@/lib/format";
 
 /** What a rule can have found in the projects here. */
@@ -97,6 +98,7 @@ function RuleDetails({ rule: r, opened }: { rule: Rule; opened: boolean }) {
           ? `Impact can be quantified with: ${r.quantifiable_with.join("; ")}.`
           : "No data source is known that would quantify this rule's impact."}
       </p>
+      <p className="text-muted">Is it wrong about your code? Reject what it found as a false positive, and <TellUs rule={r.id}>tell its makers</TellUs>, so that it is right for everybody.</p>
     </div>
   );
 }

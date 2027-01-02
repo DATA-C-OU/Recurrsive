@@ -9,6 +9,7 @@ import Sidebar from "@/components/sidebar";
 import { Providers } from "@/components/providers";
 import { THEME_SCRIPT } from "../../../../packages/brand/theme";
 import { PRODUCT } from '@/lib/product';
+import { buildCommit } from '@/proxy';
 
 const inter = Inter({
   subsets: ["latin"],
@@ -50,7 +51,7 @@ export default async function RootLayout({
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body className="bg-canvas font-sans text-ink">
-        <Providers personal={process.env[PRODUCT.setting('PERSONAL')] === '1'}>
+        <Providers personal={process.env[PRODUCT.setting('PERSONAL')] === '1'} commit={buildCommit()}>
           <a href="#main-content" className="skip-nav">
             Skip to main content
           </a>

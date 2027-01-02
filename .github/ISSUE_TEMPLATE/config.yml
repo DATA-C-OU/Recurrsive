@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: A weakness an attacker could use
+    url: https://github.com/DATA-C-OU/Recurrsive/security/advisories/new
+    about: Told to us alone, never as a public issue.

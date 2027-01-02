@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Keyboard, MessageCircleQuestionMark, Search, LogOut, UserRound, ChevronRight } from "lucide-react";
+import { Keyboard, MessageCircleQuestionMark, MessageSquareWarning, Search, LogOut, UserRound, ChevronRight } from "lucide-react";
 import { useLiveStatus } from "@/lib/live";
 import { LiveIndicator } from "./LiveIndicator";
 import { useAskPanel } from "@/components/ask/panel";
@@ -12,6 +12,7 @@ import { useHeldKey, useOpen } from "@/components/with-actions";
 import { HowCurrent } from "@/components/how-current";
 import { Kbd } from "@/components/kbd";
 import { ThemeMenu } from "./theme-choice";
+import { useTellUs } from "@/components/tell-us";
 import { usePersonal } from "@/lib/personal";
 import { useProjects } from "@/lib/projects-context";
 import { TabTitle } from "./tab-title";
@@ -83,6 +84,7 @@ export default function Header({ title, tab, subtitle, actions }: HeaderProps) {
   const held = useHeldKey();
   const open = useOpen();
   const asking = useAskPanel();
+  const tellUs = useTellUs();
 
   // Close the user menu when clicking outside it.
   useEffect(() => {
@@ -220,6 +222,10 @@ export default function Header({ title, tab, subtitle, actions }: HeaderProps) {
                     <Keyboard className="h-4 w-4" aria-hidden="true" />
                     Keyboard shortcuts
                   </button>
+                  <a href={tellUs} target="_blank" rel="noopener noreferrer" onClick={() => setShowUserMenu(false)} className={MENU_ITEM} role="menuitem">
+                    <MessageSquareWarning className="h-4 w-4" aria-hidden="true" />
+                    Report a bug
+                  </a>
                   {!personal && (
                     <button
                       type="button"

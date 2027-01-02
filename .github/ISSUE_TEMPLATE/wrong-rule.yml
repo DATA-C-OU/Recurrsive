@@ -1,0 +1,34 @@
+name: Report a wrong rule
+description: It found something that is not there, missed something that is, or advised the wrong fix.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Anybody can read what you write here. Show the problem in a few lines made up for it, with nothing of your own code, names or addresses.
+
+        What you tell us becomes a case the rule is tested on, and you are answered here with the release that gets it right.
+  - type: input
+    id: rule
+    attributes:
+      label: Which rule
+      description: Its id, as it stands beside a finding.
+      placeholder: security.sql-built-from-input
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What it says, and why that is wrong
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: The shortest code that shows it
+      description: Made up, or changed so that it is nobody's.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Filled in for you where you came from the product.

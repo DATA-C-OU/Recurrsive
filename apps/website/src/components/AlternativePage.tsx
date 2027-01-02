@@ -33,7 +33,7 @@ export function HowItWasRead() {
     <p className="prose" style={{ maxWidth: 720 }}>
       Read on {dated(READ_ON)}, on each maker’s own public pages, by the makers of {PRODUCT.name}: we have a side in this. Every answer links to
       the page it was read on. &ldquo;Not stated&rdquo; means that we did not find it there, not that the tool cannot do it. Nothing here was measured by
-      running the other tools. <a href={`${PRODUCT.source}/issues/new/choose`} target="_blank" rel="noopener noreferrer">Tell us what is wrong or out of date</a>, and
+      running the other tools. <a href={PRODUCT.tell('problem', { where: 'Website, the alternatives' })} target="_blank" rel="noopener noreferrer">Tell us what is wrong or out of date</a>, and
       we will correct it. The names belong to their owners.
     </p>
   );
