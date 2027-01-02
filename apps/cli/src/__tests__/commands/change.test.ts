@@ -48,7 +48,7 @@ describe('change', () => {
     const markdown = await run(dir, 'change', dir, '--base', 'HEAD', '--markdown');
     expect(markdown.output).toMatch(/^## What this change does\n\n✅ This change introduces no finding/);
     expect(markdown.output).toContain('### Fixed (');
-  }, 120_000);
+  });
 
   it('fails with exit code 2 on a change that introduces what the gate fails on, and passes it under a looser threshold', async () => {
     await cp(join(dir, 'src/server.ts'), join(dir, 'src/server-copy.ts'));
@@ -57,7 +57,7 @@ describe('change', () => {
     expect(failing.output).toContain('fails the gate · high · ');
     expect(failing.output).toMatch(/It does not pass: It introduces \d+ findings the gate fails on\./);
     expect((await run(dir, 'change', dir, '--base', 'HEAD', '--fail-on', 'critical')).exitCode).toBe(0);
-  }, 120_000);
+  });
 
   it('says why it cannot judge, with exit code 1: a base the repository does not have, a path that is no directory', async () => {
     const missing = await run(dir, 'change', dir, '--base', 'no-such-branch');
@@ -65,7 +65,7 @@ describe('change', () => {
     expect(missing.output).toContain('No commit "no-such-branch" in this repository.');
     expect((await run(dir, 'change', join(dir, 'nowhere'))).output).toContain('Path does not exist');
     expect((await run(dir, 'change', dir, '--fail-on', 'urgent')).exitCode).toBe(1);
-  }, 60_000);
+  });
 
   it('says in words that a change needs a repository with a commit, never as git\'s own error', async () => {
     // A directory in no repository
@@ -87,5 +87,5 @@ describe('change', () => {
       expect(said).not.toMatch(/fatal:|Command failed|rev-parse/);
       expect(said).not.toContain('It passes');
     }
-  }, 60_000);
+  });
 });

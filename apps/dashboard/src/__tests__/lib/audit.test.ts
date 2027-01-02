@@ -17,6 +17,12 @@ describe('audit sentences', () => {
     expect(auditSentence({ method: 'POST', url: '/api/v1/analyze?project=shop' })).toBe('ran an analysis');
   });
 
+  it('names what was changed where the address does not, and nothing that was not', () => {
+    const saved = { method: 'PUT', url: '/api/v1/connections/accounts' };
+    expect(auditSentence({ ...saved, resourceId: 'dev.azure.com/acme' })).toBe('saved the token for dev.azure.com/acme');
+    expect(auditSentence({ ...saved, resourceId: 'accounts' })).toBe('saved the token for a system the team works in');
+  });
+
   it('names a project by its name when it knows it', () => {
     const names = { project: (id: string) => (id === 'p1' ? 'Shop (production)' : id) };
     expect(auditSentence({ method: 'DELETE', url: '/api/v1/projects/p1' }, names)).toBe('deleted the project Shop (production)');

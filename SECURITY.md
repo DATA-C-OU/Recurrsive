@@ -68,7 +68,7 @@ What the code does today:
   osv.dev. A metrics URL is read once per analysis. A server also asks a
   repository's git host for its code, and every 15 minutes which commit its
   branch is at (an admin can turn that off), and, where an admin connects them,
-  writes opportunities to their team's issues (GitHub issues, GitLab, Jira or Linear), opens a proven fix as
+  writes opportunities to their team's issues (in GitHub, GitLab, Azure DevOps, Jira or Linear), opens a proven fix as
   a pull or merge request when a person presses for it, and posts what happens
   to webhook addresses (a channel in Slack, Microsoft Teams, Google Chat or
   Discord, or a system of yours). The command line and the MCP tools

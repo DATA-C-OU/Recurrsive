@@ -28,6 +28,7 @@ import { generateApiKey } from '#server/dist/middleware/api-keys.js';
 import { createUser as createAccount } from '#server/dist/middleware/users.js';
 import { store } from '#server/dist/store.js';
 import * as api from '@/lib/api';
+import { auditLine, auditSentence } from '@/lib/audit';
 import { setProjectScope } from '@/lib/project-selection';
 import { scriptedModel } from '../../../../server/src/__tests__/helpers/scripted-model';
 import { startTeamSystem } from '../../../../server/src/__tests__/helpers/team-system';
@@ -147,7 +148,7 @@ beforeAll(async () => {
     for (const [k, v] of Object.entries(res.headers)) if (v !== undefined) answer.set(k, Array.isArray(v) ? v.join(', ') : String(v));
     return new Response(res.statusCode === 204 || res.body === '' ? null : res.body, { status: res.statusCode, headers: answer });
   }) as typeof fetch;
-}, 60_000);
+});
 
 afterAll(async () => {
   globalThis.fetch = realFetch;
@@ -387,6 +388,15 @@ describe('the dashboard\'s API client against the real server', () => {
     await call('getAuditLog', { limit: 50 });
   }, 300_000);
 
+  it('every change the server takes has its words in the audit trail, with what it was done to', async () => {
+    const { paths } = (await app.inject({ url: '/api/v1/openapi.json', headers: { authorization: `Bearer ${token}` } })).json() as { paths: Record<string, Record<string, unknown>> };
+    const unsaid = Object.entries(paths).flatMap(([path, its]) => Object.keys(its).filter((method) => method !== 'get' && method !== 'parameters').map((method) => ({ method: method.toUpperCase(), url: path.replace(/\{[^}]+\}/g, 'x') })))
+      .filter((request) => auditSentence(request).endsWith(request.url)).map(({ method, url }) => `${method} ${url}`);
+    expect(unsaid).toEqual([]);
+    const { data } = await api.getAuditLog({ limit: 200, kind: 'changes' });
+    expect(data.map((e) => auditLine(e).what)).toEqual(expect.arrayContaining(['saved the token for team.example.test', 'removed the token for team.example.test']));
+  });
+
   it('every answer is what the function says it returns', () => {
     const checker = program().getTypeChecker();
     const types = resolvedTypes(program(), ENTRY);
@@ -397,7 +407,7 @@ describe('the dashboard\'s API client against the real server', () => {
       for (const m of mismatches(checker, type!, value)) found.push({ fn: name, ...m });
     }
     expect(found.map((m) => `${m.fn}: ${m.path} is ${m.actual}, the type says ${m.expected}`)).toEqual([]);
-  }, 60_000);
+  });
 
   it('every function of the client is called above, or says why it is not', () => {
     const names = [...resolvedTypes(program(), ENTRY).keys()];
@@ -405,7 +415,7 @@ describe('the dashboard\'s API client against the real server', () => {
     expect(unaccounted).toEqual([]);
     // A function listed as not called that is called after all, or no longer exists, is a stale reason
     expect(Object.keys(NOT_CALLED).filter((n) => n in answers || !names.includes(n))).toEqual([]);
-  }, 60_000);
+  });
 
   it('the lists the checks rest on are not empty: an empty list checks nothing in it', () => {
     const empty = Object.entries(answers).filter(([name, value]) => {

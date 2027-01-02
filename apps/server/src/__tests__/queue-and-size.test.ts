@@ -97,7 +97,7 @@ describe('the analysis queue', () => {
     await expect(running).rejects.toMatchObject({ statusCode: 422 });
     await (await waiting).done;
     expect(projects.queued()).toBe(0);
-  }, 60_000);
+  });
 });
 
 describe('a person\'s request while another analysis runs', () => {
@@ -151,7 +151,7 @@ describe('a person\'s request while another analysis runs', () => {
     expect([ranFirst?.status, ranSecond?.status]).toEqual(['success', 'success']);
     expect(Date.parse(ranFirst!.startedAt)).toBeLessThanOrEqual(Date.parse(ranSecond!.startedAt));
     expect(await statusOf(one.json().project.id)).toMatchObject({ phase: 'complete', waiting: null, queued: 0 });
-  }, 90_000);
+  });
 
   it('refuses a second analysis of the project being analyzed now, naming it', async () => {
     const only = join(base, 'analyzed-now');
@@ -162,7 +162,7 @@ describe('a person\'s request while another analysis runs', () => {
     const again = await ask({ path: only });
     expect(again.statusCode).toBe(409);
     expect(again.json()).toMatchObject({ code: 'ANALYSIS_RUNNING', message: 'analyzed-now is being analyzed now; its results follow when it finishes.' });
-  }, 60_000);
+  });
 
   it('says what is wrong with an address when it is given, not when its turn comes', async () => {
     const turn = await holdTheTurn();
@@ -177,7 +177,7 @@ describe('a person\'s request while another analysis runs', () => {
     expect(projects.queued()).toBe(0);
     turn.let();
     await expect(turn.running).rejects.toMatchObject({ statusCode: 422 });
-  }, 60_000);
+  });
 
   it('records in the project\'s history an analysis whose repository could not be fetched when its turn came', async () => {
     const turn = await holdTheTurn();
@@ -195,7 +195,7 @@ describe('a person\'s request while another analysis runs', () => {
     expect(history[0]!.error).toContain('more than 2 files (without .git), the most this server analyzes');
     expect(await statusOf(queued.json().project.id)).toMatchObject({ phase: 'error', waiting: null });
     expect(await exists(analysedPathOf(git.url))).toBe(false);
-  }, 90_000);
+  });
 
   it('from the request to its end, a project\'s status is that analysis\'s: never the one before it', async () => {
     const turn = await holdTheTurn();
@@ -227,7 +227,7 @@ describe('a person\'s request while another analysis runs', () => {
     expect([...seen]).toContain('collecting: Fetching the repository…');
     expect(await statusOf(id)).toMatchObject({ phase: 'complete', waiting: null });
     expect((await historyOf(id))[0]).toMatchObject({ status: 'success' });
-  }, 90_000);
+  });
 });
 
 describe('the size of a cloned repository', () => {

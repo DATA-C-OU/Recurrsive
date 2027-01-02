@@ -83,24 +83,24 @@ describe('GitHub Actions', () => {
     expect(stdout).toContain(main.slice(0, 10));
     expect(readFileSync(summary, 'utf8')).toMatch(/^what was there\n## What this change does\n/);
     expect(status).toBe(commands[0]!.startsWith('::error') ? 2 : 0);
-  }, 60_000);
+  });
 
   it('judges a branch checked out as it is against where it left the other, fetching as much as that takes', () => {
     const { stdout } = change(checkout('feature'), { GITHUB_ACTIONS: 'true', GITHUB_SHA: merged, GITHUB_BASE_REF: 'main', GITHUB_EVENT_PATH: event({ pull_request: { base: { sha: main } } }) });
     expect(stdout).toContain(`Judged against ${forked}`);
     expect(stdout.match(/^::/gm)).toHaveLength(1);
-  }, 60_000);
+  });
 
   it('judges a push against what the branch was', () => {
     const { stdout } = change(checkout('main'), { GITHUB_ACTIONS: 'true', GITHUB_SHA: main, GITHUB_EVENT_PATH: event({ before: forked }) });
     expect(stdout).toContain(`Judged against ${forked}`);
     expect(stdout).toMatch(/^::\w+ file=web\/others\.py/m);
-  }, 60_000);
+  });
 
   it('asked for a format, prints that and nothing else', () => {
     const { stdout } = change(checkout('refs/pull/7/merge'), { GITHUB_ACTIONS: 'true', GITHUB_SHA: merged, GITHUB_EVENT_PATH: event({ pull_request: { base: { sha: main } } }) }, '--json');
     expect(JSON.parse(stdout)).toMatchObject({ base: { commit: main }, introduced: [{ locations: [{ file: 'web/new.py' }] }] });
-  }, 60_000);
+  });
 
   it('prints code that commands nothing, whoever wrote it', () => {
     const dir = checkout('refs/pull/7/merge');
@@ -108,7 +108,7 @@ describe('GitHub Actions', () => {
     const { stdout } = change(dir, { GITHUB_ACTIONS: 'true', GITHUB_SHA: merged, GITHUB_EVENT_PATH: event({ pull_request: { base: { sha: main } } }) });
     expect(stdout).toContain('# #vso[task.setvariable variable=a]b # #[command]c');
     expect(stdout).not.toMatch(/##(?:vso)?\[/);
-  }, 60_000);
+  });
 
   it('says what to do when the base cannot be had', () => {
     const dir = checkout('refs/pull/7/merge');
@@ -116,7 +116,7 @@ describe('GitHub Actions', () => {
     const { stderr, stdout, status } = change(dir, { GITHUB_ACTIONS: 'true', GITHUB_SHA: merged, GITHUB_EVENT_PATH: event({ pull_request: { base: { sha: main } } }) });
     expect(`${stdout}${stderr}`).toContain('is not in this checkout and could not be fetched');
     expect(status).toBe(1);
-  }, 60_000);
+  });
 });
 
 describe('the others', () => {
@@ -125,7 +125,7 @@ describe('the others', () => {
     const { stdout } = change(dir, { GITLAB_CI: 'true', CI_PROJECT_DIR: dir, CI_MERGE_REQUEST_DIFF_BASE_SHA: forked, CI_MERGE_REQUEST_TARGET_BRANCH_SHA: '', CI_COMMIT_BEFORE_SHA: '0'.repeat(40) });
     expect(JSON.parse(readFileSync(join(dir, 'gl-code-quality-report.json'), 'utf8'))).toEqual([expect.objectContaining({ check_name: expect.stringContaining('.'), location: { path: 'web/new.py', lines: { begin: 9 } } })]);
     expect(stdout).toContain('codequality: gl-code-quality-report.json');
-  }, 60_000);
+  });
 
   it('Azure Pipelines: names the branch alone, and is answered from the merge it made', () => {
     const temp = mkdtempSync(join(work, 'temp-'));
@@ -135,16 +135,16 @@ describe('the others', () => {
     expect(stdout.match(/^##vso\[task\.logissue type=\w+;sourcepath=web\/new\.py;linenumber=9;.*$/gm)).toHaveLength(1);
     const [, file] = /^##vso\[task\.uploadsummary\](.+)$/m.exec(stdout) ?? [];
     expect(readFileSync(file!, 'utf8')).toContain('## What this change does');
-  }, 60_000);
+  });
 
   it('Bitbucket Pipelines: judges against the branch the pull request goes to', () => {
     const { stdout } = change(checkout('feature'), { BITBUCKET_BUILD_NUMBER: '3', BITBUCKET_PR_DESTINATION_BRANCH: 'main' });
     expect(stdout).toContain(`Judged against ${forked}`);
-  }, 60_000);
+  });
 
   it('in a directory of the repository, names a place from its root', () => {
     const dir = checkout('refs/pull/7/merge');
     const { stdout } = change(join(dir, 'web'), { GITHUB_ACTIONS: 'true', GITHUB_SHA: merged, GITHUB_EVENT_PATH: event({ pull_request: { base: { sha: main } } }) }, '.');
     expect(stdout).toMatch(/^::\w+ file=web\/new\.py,/m);
-  }, 60_000);
+  });
 });

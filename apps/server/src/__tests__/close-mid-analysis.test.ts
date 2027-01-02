@@ -65,7 +65,7 @@ describe('a server that closes while an analysis runs', () => {
     expect(atClose?.waiting).toEqual([expect.objectContaining({ request: { path: dir, trigger: 'manual' }, analysedPath, at: 0 })]);
     expect(projects.runningAnalysis()).toBeNull();
     expect(logged.filter((line) => /not open|syncSnapshot|of null/.test(line))).toEqual([]);
-  }, 60_000);
+  });
 });
 
 describe('background work', () => {

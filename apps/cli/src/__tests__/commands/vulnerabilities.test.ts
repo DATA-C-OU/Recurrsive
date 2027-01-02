@@ -57,7 +57,7 @@ beforeAll(async () => {
   execFileSync('git', ['init', '--quiet', '--initial-branch=main'], { cwd: dir });
   execFileSync('git', ['add', '--all'], { cwd: dir });
   execFileSync('git', ['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'test: a shop'], { cwd: dir, env });
-}, 60_000);
+});
 
 afterAll(async () => rm(dir, { recursive: true, force: true }));
 

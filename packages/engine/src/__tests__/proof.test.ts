@@ -73,14 +73,14 @@ describe('a fix', () => {
     // The project itself is as it was
     expect(await readFile(join(root, 'src/index.ts'), 'utf8')).toBe(FILES['src/index.ts']);
     expect(execFileSync('git', ['worktree', 'list'], { cwd: root, encoding: 'utf8' }).trim().split('\n')).toHaveLength(1);
-  }, 60_000);
+  });
 
   it('is not one that leaves the finding, or brings another', async () => {
     const other = await prove({ ...FIX, text: '  const found = await db.query(`SELECT * FROM orders WHERE title = \'${req.query.title}\'`);' });
     expect(other).toMatchObject({ proven: false, because: [expect.stringMatching(/^The rule still finds it/)] });
     const worse = await prove({ ...FIX, text: `${FIX.text}\n  eval(String(req.query.name));` });
     expect(worse).toMatchObject({ proven: false, because: [expect.stringMatching(/^It introduces 1 finding: .*security\.dynamic-code-evaluation/)] });
-  }, 60_000);
+  });
 
   it('is not what only makes the rule silent', async () => {
     expect(await prove({ ...FIX, text: '  const found = await db.query(' })).toMatchObject({ proven: false, because: ['src/index.ts no longer parses.'], report: null });
@@ -88,7 +88,7 @@ describe('a fix', () => {
     expect(await prove({ ...FIX, text: excused })).toMatchObject({ proven: false, because: ['src/index.ts suppresses the finding: that is a decision, and no fix.'] });
     expect(await prove()).toMatchObject({ proven: false, because: ['It changes nothing.'] });
     expect(await prove({ ...FIX, text: FILES['src/index.ts']!.split('\n')[5]! })).toMatchObject({ proven: false, because: ['It changes nothing.'] });
-  }, 60_000);
+  });
 
   it('is shown and kept without the credentials that stand in its lines or beside them, and applies with them', async () => {
     // One the change takes out, one that stands beside it, and a private key whose header is far above
@@ -114,7 +114,7 @@ describe('a fix', () => {
     } finally {
       await rm(secret, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it('that takes the last line of a file deletes it, and one that something still imports is no fix', async () => {
     const lines = (file: string) => FILES[file]!.split('\n').length;
@@ -131,7 +131,7 @@ describe('a fix', () => {
     // And one that was never there, which a model can make up
     const invented = await prove({ ...FIX, text: `${FIX.text}\n  (await import('./helpers/log.js')).log(found);` });
     expect(invented).toMatchObject({ proven: false, because: ['1 import leads to no file: src/index.ts imports `./helpers/log.js`.'] });
-  }, 60_000);
+  });
 
   it('leaves a file whose being there says something', () => {
     for (const file of ['app/__init__.py', 'app/py.typed', 'data/.gitkeep']) expect(isGone(file, 'x\n', ''), file).toBe(false);
@@ -150,7 +150,7 @@ describe('a fix', () => {
     for (const file of ['src/none.ts', '../elsewhere.ts', '.git/config', 'outside.ts']) {
       expect(await prove({ file, from: 1, to: 1, text: 'x' }), file).toMatchObject({ proven: false, because: [`${file} is not a file of this commit.`] });
     }
-  }, 60_000);
+  });
 });
 
 describe('edits by line', () => {

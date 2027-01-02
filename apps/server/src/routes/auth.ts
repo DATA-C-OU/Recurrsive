@@ -400,6 +400,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
   // POST /api/v1/auth/ws-ticket — a one-time ticket for the event stream (`/ws?ticket=`), for whoever asks:
   // a browser cannot send a header with a WebSocket, and a session token does not belong in an address
   app.post('/api/v1/auth/ws-ticket', {
+    config: { changes: false },
     preHandler: authMiddleware,
   }, async (request, reply) => {
     const user = (request as typeof request & { user: AuthUser }).user;

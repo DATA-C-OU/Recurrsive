@@ -60,7 +60,7 @@ beforeAll(async () => {
   await writeFile(join(repo, 'src/new.ts'), 'new');
   const present = new Set(execFileSync('git', ['-C', repo, 'ls-files', '--cached', '--others', '--exclude-standard']).toString().split('\n').filter(Boolean));
   history = await readHistory(repo, present);
-}, 60_000);
+});
 
 afterAll(() => rm(repo, { recursive: true, force: true }));
 
@@ -351,5 +351,5 @@ describe('what history says about fixes and people', () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 });

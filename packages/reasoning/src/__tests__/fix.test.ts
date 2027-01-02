@@ -85,7 +85,7 @@ describe('a fix the model writes', () => {
     // The whole file by its lines, and no credential in it
     expect(user!.content).toContain("6|   const found = await db.query(`SELECT * FROM orders WHERE name = '${req.query.name}'`);");
     expect(JSON.stringify(asked)).not.toContain(PASSWORD);
-  }, 60_000);
+  });
 
   it('is asked for again with what the rules said of it', async () => {
     const { adapter, asked } = model(answer('  const found = await db.query(`SELECT * FROM orders WHERE id = ${req.query.id}`);'), answer(BOUND));
@@ -93,14 +93,14 @@ describe('a fix the model writes', () => {
     expect(await write(adapter, undefined, stages)).toMatchObject({ fix: { proven: true, answers: 2 } });
     expect(asked[1]!.at(-1)!.content).toMatch(/^That answer was rejected: The rule still finds it/);
     expect(stages.map((s) => `${s.is} ${s.answer}`)).toEqual(['reading 0', 'looking 0', 'writing 1', 'proving 1', 'writing 2', 'proving 2']);
-  }, 60_000);
+  });
 
   it('is asked for again when it edits what was not shown, or writes a redacted credential, before anything is analyzed', async () => {
     const { adapter, asked } = model(answer('x', { file: 'package.json' }), answer("const db = new Pool({ password: 'Vq8-… (15 chars)' });", { from: 4, to: 4 }), answer(BOUND));
     expect(await write(adapter)).toMatchObject({ fix: { proven: true, answers: 3 } });
     expect(asked[1]!.at(-1)!.content).toContain('package.json is not one of the files shown');
     expect(asked[2]!.at(-1)!.content).toContain('stands for a line or a credential that is not shown');
-  }, 60_000);
+  });
 
   it('is written after what the project has: what the model asks to see is shown, takes none of its answers, and is named', async () => {
     const { adapter, asked } = model(looks({ kind: 'definition', term: 'LIMITS' }, { kind: 'mentions', term: 'LIMITS.rows' }), answer(BOUND));
@@ -112,7 +112,7 @@ describe('a fix the model writes', () => {
     expect(shown).toContain('Math.min(take, LIMITS.rows)');
     expect(shown).toContain('These lines are to read, not to edit.');
     expect(stages.map((s) => `${s.is} ${s.answer}`)).toEqual(['reading 0', 'looking 0', 'writing 1', 'looking 0', 'writing 1', 'proving 1']);
-  }, 60_000);
+  });
 
   it('looks twice at most, and an answer that neither looks nor writes is asked for again', async () => {
     const more = looks({ kind: 'mentions', term: 'LIMITS' });
@@ -120,20 +120,20 @@ describe('a fix the model writes', () => {
     expect((await write(adapter)).fix).toMatchObject({ proven: true, answers: 3 });
     expect(asked[3]!.at(-1)!.content).toContain('nothing more is looked up');
     expect(asked[4]!.at(-1)!.content).toContain('it changes nothing, and asks to see nothing');
-  }, 60_000);
+  });
 
   it('is read from a model that leaves out what it has nothing for', async () => {
     const { look: _look, leaves: _leaves, ...wrote } = JSON.parse(answer(BOUND)) as Record<string, unknown>;
     const { adapter } = model(JSON.stringify({ look: [{ kind: 'definition', term: 'LIMITS' }] }), JSON.stringify(wrote));
     expect((await write(adapter)).fix).toMatchObject({ proven: true, answers: 1, leaves: [], seen: ['src/limits.ts:1'] });
-  }, 60_000);
+  });
 
   it('that never holds is given back unproven, with why', async () => {
     const silent = answer(`  // ${PRODUCT.ignoreMarker} security.sql-built-from-input -- fine\n` + SOURCE.split('\n')[5]!);
     const { fix } = await write(model(silent, silent, silent).adapter);
     expect(fix).toMatchObject({ proven: false, because: ['src/index.ts suppresses the finding: that is a decision, and no fix.'], verdict: null, answers: 3 });
     expect(fix.diff).toContain(PRODUCT.ignoreMarker);
-  }, 60_000);
+  });
 });
 
 describe('a case that is not in the commit', () => {
@@ -141,7 +141,7 @@ describe('a case that is not in the commit', () => {
     const { adapter, asked } = model();
     await expect(write(adapter, 'a-finding-of-another-day')).rejects.toThrow(NotThere);
     expect(asked).toEqual([]);
-  }, 60_000);
+  });
 });
 
 describe('what the model is shown', () => {
@@ -222,7 +222,7 @@ describe('what a fix is offered of', () => {
     } finally {
       await rm(app, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 });
 
 describe('no fix is written', () => {

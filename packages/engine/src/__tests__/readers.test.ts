@@ -45,7 +45,7 @@ describe('reading with several readers', () => {
     expect(await facts(4)).toEqual(alone);
     const { stats } = alone as { stats: { parseErrors: Array<{ file: string }> } };
     expect(stats.parseErrors.map((e) => e.file)).toEqual(['svc/deep.ts']);
-  }, 60_000);
+  });
 
   it('keeps the same facts for the next analysis, which then reads nothing', async () => {
     const file = join(root, '..', `${root.split('/').pop()}.facts`);
@@ -61,7 +61,7 @@ describe('reading with several readers', () => {
     } finally {
       await rm(file, { force: true });
     }
-  }, 60_000);
+  });
 
   it('gives nothing for a file it cannot read, and for every file once its readers are gone', async () => {
     const readers = Readers.forReading(0, 2)!;
@@ -73,7 +73,7 @@ describe('reading with several readers', () => {
     await readers.close();
     expect((await under).length).toBe(1); // answered, with facts or without: nothing waits for a reader that ended
     expect(await readers.read([asked('d.ts', 'export const d = 1;')])).toEqual([null]);
-  }, 30_000);
+  });
 });
 
 describe('how many readers', () => {

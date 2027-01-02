@@ -50,7 +50,7 @@ beforeAll(async () => {
   const second = await run(dir, 'analyze', dir);
   expect(second.exitCode).toBe(0);
   analysisSaid = second.output;
-}, 60_000);
+});
 
 afterAll(async () => {
   await rm(root, { recursive: true, force: true });
@@ -142,7 +142,7 @@ describe('commands on real analyze output', () => {
     expect(detail).toMatch(/^ {2}Fix risk {5}(low|medium|high)\. /m);
     expect(detail).not.toMatch(/^\s*(Type|Risk):/m);
     expect(detail).not.toContain('Risk Assessment');
-  }, 60_000);
+  });
 
   it('health fails clearly when there is no analysis output', async () => {
     const empty = join(root, 'empty');
@@ -333,7 +333,7 @@ describe('commands on real analyze output', () => {
     expect(without).toContain('No code is kept: the repository’s configuration says so');
     expect(without).toContain(`     ${file}:${line}`);
     expect(without).not.toContain('▌');
-  }, 90_000);
+  });
 
   it('accepts an opportunity by the 8-character ID shown in the list', async () => {
     const opps = await readJson<Opportunity[]>(join(dir, PRODUCT.folder, 'opportunities.json'));

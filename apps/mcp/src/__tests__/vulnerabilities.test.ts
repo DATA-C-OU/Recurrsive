@@ -55,7 +55,7 @@ beforeAll(async () => {
   await server.connect(serverTransport);
   client = new Client({ name: 'vulnerabilities-test', version: '1.0.0' });
   await client.connect(clientTransport);
-}, 30_000);
+});
 
 afterAll(async () => {
   await client.close();
@@ -71,7 +71,7 @@ describe('analyze_here and known vulnerabilities', () => {
     expect(asked).toEqual([]);
     expect(text).not.toContain('**Asked:**');
     expect(text).not.toContain('osv.dev');
-  }, 60_000);
+  });
 
   it('asks when told to, says what was asked and ranks what is found', async () => {
     const { text, isError } = await callTool('analyze_here', { path: dir, lookup_vulnerabilities: true });
@@ -81,7 +81,7 @@ describe('analyze_here and known vulnerabilities', () => {
     expect(text).toContain('Installed packages with known vulnerabilities');
     const list = await callTool('list_opportunities_here', { limit: 20 });
     expect(list.text).toContain('`lodash` 4.17.20 has 1 known vulnerability: GHSA-35jh-r3h4-6jhm (high): Command Injection in lodash. Version 4.17.21 is the first that fixes it.');
-  }, 60_000);
+  });
 
   it('refuses a value that is not yes or no', async () => {
     const { isError } = await callTool('analyze_here', { path: dir, lookup_vulnerabilities: 'please' }).catch(() => ({ text: '', isError: true }));

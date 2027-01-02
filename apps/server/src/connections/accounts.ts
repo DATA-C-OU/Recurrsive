@@ -7,7 +7,7 @@
  * redirects followed).
  */
 
-import { PRODUCT, hostedRepository, inTextOrder, nowISO, type HostedRepository } from '#core';
+import { PRODUCT, cloneAddress, hostedRepository, inTextOrder, nowISO, type HostedRepository } from '#core';
 import { decryptSecret, encryptSecret } from '../secret-box.js';
 import { safeFetch } from '../security/outbound.js';
 import { store } from '../store.js';
@@ -60,8 +60,13 @@ const asListed = (stored: Stored): AccountListed => ({
 
 // ── Asking ───────────────────────────────────────────────────────────────
 
+/** A page where an answer should be, or the way to one: Azure DevOps sends whoever it does not know to sign in. */
+const aPage = (system: System, host: string): string =>
+  `${host} answered with a page and not as ${system.name}'s API does: it does not take the token (wrong, expired or revoked?), or this is not its address.`;
+
 /** Why a system said no, in words: what the use lacks where that is it, and what the system itself says. */
 function refusal(system: System, host: string, status: number, answer: unknown, use: Use | null, place: Pick<Place, 'name'> | undefined): string {
+  if (status >= 300 && status < 400) return aPage(system, host);
   const said = reasonIn(answer).join('; ');
   const needs = use && system.needs[use];
   const why = status === 401 ? `it does not take the token${system.asksEmail ? ' with this e-mail address' : ''} (wrong, expired or revoked?)`
@@ -87,7 +92,7 @@ export function asking(account: Omit<Account, 'person'>, use: Use | null = null,
   return Object.assign(async (method: string, path: string, body?: unknown): Promise<unknown> => {
     const res = await send(system, api, path, {
       method,
-      headers: { ...system.signs(account.token, account.email), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      headers: { ...system.signs(account.token, account.email), ...(body === undefined ? {} : { 'Content-Type': Array.isArray(body) ? 'application/json-patch+json' : 'application/json' }) }, // a list is a JSON Patch: nothing else is sent as one
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const text = await res.text();
@@ -95,7 +100,7 @@ export function asking(account: Omit<Account, 'person'>, use: Use | null = null,
     try {
       answer = text ? JSON.parse(text) : null;
     } catch {
-      if (res.ok) throw new ConnectionError(422, `${api} does not answer as ${system.name}'s API does. Is this its address?`, 'CONNECTION_REFUSED');
+      if (res.ok) throw new ConnectionError(422, aPage(system, account.host), 'CONNECTION_REFUSED');
     }
     if (!res.ok) throw new ConnectionError(422, refusal(system, account.host, res.status, answer, use, place), 'CONNECTION_REFUSED');
     return answer;
@@ -117,7 +122,9 @@ export async function listAccounts(): Promise<AccountListed[]> {
 /** Save a token: the system is asked whose it is first, so one that is not taken is not kept. */
 export async function saveAccount(asked: Omit<Account, 'person'>, by: string): Promise<AccountListed> {
   const { system, host, token, email, apiUrl } = asked;
-  const person = await systemOf(system).who(asking(asked), host);
+  const its = await systemOf(system).who(asking(asked), host);
+  // Where a system does not say the address of its account, the one it signs in with is it
+  const person: Person = { name: its.name, email: its.email ?? email ?? null };
   const stored: Stored = { system, host, token: encryptSecret(token), ...(email ? { email } : {}), ...(apiUrl ? { apiUrl } : {}), person, createdAt: nowISO(), createdBy: by };
   // One host is one system: a token of another kind for the same host was a mistake, and this is its correction
   for (const other of SYSTEMS) if (other.id !== system) await store.delete(ACCOUNTS, keyOf(other.id, host));
@@ -151,7 +158,11 @@ const ADDRESS = /^(?:https?:\/\/(?:[^/@\s]+@)?([^/\s]+)\/|git@([^:\s]+):)([\w.~-
  * `gitlab.example.com`). Null for an address of no such system.
  */
 export function repositoryAt(address: string, accounts: ReadonlyArray<Pick<Place, 'system' | 'host'>>): Place | null {
-  const m = ADDRESS.exec(address.trim());
+  for (const system of SYSTEMS) {
+    const its = system.reads?.(address);
+    if (its) return { system: system.id, ...its, name: its.at };
+  }
+  const m = ADDRESS.exec(cloneAddress(address));
   const host = (m?.[1] ?? m?.[2])?.toLowerCase();
   const path = m?.[3]?.replace(/\.git$/i, '');
   if (!host || !path) return null;

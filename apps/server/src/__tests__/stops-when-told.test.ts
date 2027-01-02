@@ -75,7 +75,7 @@ describe('a server told to stop', () => {
     child.stdout?.destroy();
     child.stderr?.destroy();
     expect(await toldToStop(child, signal, 15_000)).toEqual({ code: 0, signal: null });
-  }, 60_000);
+  });
 
   it('exits, its log written to the end, when its log is read', async () => {
     const child = await serverAsAnOperatorStartsIt();
@@ -87,5 +87,5 @@ describe('a server told to stop', () => {
       return lines.at(-1) === 'Server closed' ? lines : undefined;
     }, 'the last line of the log');
     expect(said).toContain('Received SIGTERM, shutting down gracefully…');
-  }, 60_000);
+  });
 });

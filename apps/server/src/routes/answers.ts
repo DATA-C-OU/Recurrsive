@@ -63,7 +63,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
   "204": {},
   "404": {}
  },
- "DELETE /api/v1/connections/accounts/:system/:host": {
+ "DELETE /api/v1/connections/accounts": {
   "204": {},
   "400": {
    "codes": [
@@ -1393,7 +1393,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
    }
   }
  },
- "GET /api/v1/connections/accounts/:system/:host/places": {
+ "GET /api/v1/connections/places": {
   "200": {
    "media": [
     "application/json"
@@ -6553,7 +6553,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
    ]
   }
  },
- "PUT /api/v1/connections/accounts/:system/:host": {
+ "PUT /api/v1/connections/accounts": {
   "200": {
    "media": [
     "application/json"
@@ -7019,6 +7019,8 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     "enum": [
      "github",
      "gitlab",
+     "bitbucket",
+     "azure",
      "jira",
      "linear"
     ]
@@ -7595,7 +7597,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    },
    "resourceId": {
     "type": "string",
-    "description": "Extracted resource ID from the URL, if applicable."
+    "description": "What it was done to: from the address, or what the route said it changed."
    }
   },
   "required": [
@@ -10203,6 +10205,17 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     ],
     "description": "Where they go; null while nothing was chosen and its repository has no tracker that is connected."
    },
+   "own": {
+    "anyOf": [
+     {
+      "$ref": "#/components/schemas/Place"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "description": "Where its repository's own system tracks its work; null for one in none, and for a system that tracks none."
+   },
    "last_error": {
     "type": [
      "object",
@@ -10265,6 +10278,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   },
   "required": [
    "place",
+   "own",
    "last_error",
    "to_open",
    "to_close",
@@ -11564,6 +11578,8 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     "enum": [
      "github",
      "gitlab",
+     "bitbucket",
+     "azure",
      "jira",
      "linear"
     ]
@@ -14290,6 +14306,8 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
     "enum": [
      "github",
      "gitlab",
+     "bitbucket",
+     "azure",
      "jira",
      "linear"
     ]
@@ -14310,6 +14328,10 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
      "null"
     ],
     "description": "What a customer's own host is called, for one to be told how to write it."
+   },
+   "is_one_host": {
+    "type": "boolean",
+    "description": "Nobody has a host of their own of it: there is none to ask for."
    },
    "asks_email": {
     "type": "boolean"
@@ -14362,6 +14384,7 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "name",
    "home",
    "example",
+   "is_one_host",
    "asks_email",
    "token_page",
    "needs",

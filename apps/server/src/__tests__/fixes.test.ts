@@ -84,7 +84,7 @@ beforeAll(async () => {
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
   ({ project, id } = await analyze({ gitUrl: git.url }));
-}, 60_000);
+});
 
 afterAll(async () => {
   await app.close();
@@ -112,7 +112,7 @@ describe('a fix asked for on the server', () => {
     expect(model.asked[1]!.messages.at(-1)!.content).toContain('The rule still finds it');
     // What it was written in is gone
     expect(await readdir(clones)).toEqual([]);
-  }, 90_000);
+  });
 
   it('is kept without the password that stands beside it, and says that it is then no patch', async () => {
     expect((await page()).fixes.asked[0].fix.applies).toBe(false);
@@ -156,7 +156,7 @@ describe('a fix asked for on the server', () => {
     model.says(...Array.from({ length: 3 }, () => answer('  const found = await db.query(')));
     expect((await ask()).statusCode).toBe(202);
     expect(await ended()).toMatchObject({ state: 'written', fix: { proven: false, because: ['src/index.ts no longer parses.'], answers: 3 } });
-  }, 60_000);
+  });
 
   it('that the model cannot be asked for has failed, saying so', async () => {
     model.says({ status: 401 });
@@ -164,7 +164,7 @@ describe('a fix asked for on the server', () => {
     const its = await ended();
     expect(its).toMatchObject({ state: 'failed', fix: null });
     expect(its.why).toMatch(/refused by the script\.$/);
-  }, 60_000);
+  });
 
   it('ends when it is told to, and one a stopped server left is closed', async () => {
     model.says('nothing yet');
@@ -179,7 +179,7 @@ describe('a fix asked for on the server', () => {
     expect(await closeInterruptedFixes(() => true, 'Interrupted.')).toBe(0);
     expect(await closeInterruptedFixes(() => false, 'Interrupted.')).toBe(1);
     expect((await page()).fixes.asked[0]).toMatchObject({ state: 'failed', why: 'Interrupted.' });
-  }, 60_000);
+  });
 });
 
 describe('a coding agent', () => {
@@ -194,7 +194,7 @@ describe('a coding agent', () => {
     await ended();
     const { cases: [after] } = await call('get_opportunity', { id });
     expect(after.fix).toMatchObject({ state: 'written', fix: { proven: true, says: 'Binds the name.' } });
-  }, 60_000);
+  });
 });
 
 describe('no fix is written', () => {
@@ -236,7 +236,7 @@ describe('a project in a directory of this machine', () => {
       const local = await analyze({ path: join(repo, 'apps/shop') });
       model.says(answer(BOUND));
       expect((await ask(admin, {}, local.project, local.id)).statusCode).toBe(202);
-      const its = await eventually(async () => (await page(local.project, local.id)).fixes.asked.find((f: { state: string }) => f.state !== 'writing'), 'the fix', 60_000);
+      const its = await eventually(async () => (await page(local.project, local.id)).fixes.asked.find((f: { state: string }) => f.state !== 'writing'), 'the fix');
       expect(its).toMatchObject({ state: 'written', fix: { proven: true } });
       expect(its.fix.diff).toContain('+++ b/src/index.ts');
       expect(run('status', '--porcelain')).toBe('');
@@ -246,5 +246,5 @@ describe('a project in a directory of this machine', () => {
     } finally {
       await rm(top, { recursive: true, force: true });
     }
-  }, 90_000);
+  });
 });

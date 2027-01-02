@@ -410,7 +410,7 @@ Microsoft Teams, Google Chat or Discord what needs somebody, or a system of
 yours everything that happens. With a language model of yours, chosen in the settings, people ask in
 their own words: it looks things up with the rights of whoever asks, links to
 what it read, and proposes changes that happen only when they are pressed. A
-project is worked where its team already works, in GitHub, GitLab, Jira or Linear: an accepted
+project is worked where its team already works, in GitHub, GitLab, Bitbucket, Azure DevOps, Jira or Linear: an accepted
 opportunity opens an issue, the analysis that verifies the fix closes it with
 the evidence, a regression reopens it, and a rejection closes it as not
 planned; and a fix the rules proved is opened as a pull request by whoever

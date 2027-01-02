@@ -2,7 +2,7 @@
  "since": "2026-12-31",
  "pages": {
   "/": {"hash":"923e5420787627ad","on":"2027-01-01"},
-  "/changelog": {"hash":"e88d89e1aaacca48","on":"2027-01-01"},
+  "/changelog": {"hash":"34d2f9f4e6fd1b4a","on":"2027-01-01"},
   "/compare": {"hash":"33f444507e78bfd2","on":"2026-12-31"},
   "/compare/coderabbit": {"hash":"bad1afa02093f5d0","on":"2027-01-01"},
   "/compare/codescene": {"hash":"3f2dea1f1d899b56","on":"2027-01-01"},
@@ -12,13 +12,13 @@
   "/compare/sonarqube": {"hash":"c5b5c8fc9b3b5510","on":"2027-01-01"},
   "/contact": {"hash":"f6880a0f319b2eeb","on":"2026-12-31"},
   "/docs": {"hash":"1595a8ad0adbf5e7","on":"2027-01-01"},
-  "/docs/api-reference": {"hash":"2d8bfe5148053a04","on":"2027-01-01"},
-  "/docs/api-shapes": {"hash":"51ab11e52712aa84","on":"2027-01-01"},
+  "/docs/api-reference": {"hash":"246700bb5694d74a","on":"2027-01-01"},
+  "/docs/api-shapes": {"hash":"d23dc5abb67996b6","on":"2027-01-01"},
   "/docs/architecture": {"hash":"f2315ef2ecda91b0","on":"2027-01-01"},
   "/docs/cli-reference": {"hash":"6702f778ec50343a","on":"2027-01-01"},
   "/docs/deployment": {"hash":"f25ea4cd1afb72cd","on":"2027-01-01"},
-  "/docs/getting-started": {"hash":"bb45df7c16ae6e39","on":"2027-01-01"},
-  "/docs/limits": {"hash":"89bc82c31666f2f6","on":"2027-01-01"},
+  "/docs/getting-started": {"hash":"d500a52f2ca2a532","on":"2027-01-01"},
+  "/docs/limits": {"hash":"bd8ba6748b36cf30","on":"2027-01-01"},
   "/docs/mcp": {"hash":"e4367443a6e04c99","on":"2027-01-01"},
   "/docs/pull-requests": {"hash":"00e397337863282d","on":"2027-01-01"},
   "/docs/rules": {"hash":"5c54276d0463a236","on":"2026-12-31"},
@@ -78,8 +78,8 @@
   "/docs/rules/ux/anchor-without-href": {"hash":"edb1c940196e39c6","on":"2026-12-31"},
   "/docs/rules/ux/click-handler-not-keyboard-accessible": {"hash":"5bf3a76401abe67e","on":"2026-12-31"},
   "/docs/rules/ux/image-without-alt": {"hash":"f43f397cae2ae858","on":"2026-12-31"},
-  "/docs/your-data": {"hash":"1f766ce79f8c8a8d","on":"2027-01-01"},
+  "/docs/your-data": {"hash":"5f439c0eed3c898d","on":"2027-01-01"},
   "/example": {"hash":"53361795f85b76f9","on":"2027-01-01"},
-  "/product": {"hash":"8aeda75c99e1d3a1","on":"2027-01-01"}
+  "/product": {"hash":"1842d0285c21d837","on":"2027-01-01"}
  }
 }

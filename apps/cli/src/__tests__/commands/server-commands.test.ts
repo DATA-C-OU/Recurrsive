@@ -111,7 +111,7 @@ describe('projects', () => {
     }
     const { output } = await run('projects', 'analyze', 'sample', 'other', '--json');
     expect((JSON.parse(output) as Array<{ project: { slug: string } }>).map((r) => r.project.slug)).toEqual(['sample', 'other']);
-  }, 30_000);
+  });
 
   it('analyze takes a git URL or a directory of the server, and refuses a path of this machine', async () => {
     api.on('POST /api/v1/analyze', { status: 202, body: { message: 'Analysis started', project, status: { phase: 'collecting', progress: 0, message: '', startedAt: null, completedAt: null, error: null, waiting: null } } });
@@ -183,7 +183,7 @@ describe('projects', () => {
     expect(output.match(/collecting: Fetching the repository… \(0%\)/g)).toHaveLength(1);
     expect(output).toContain('Analysis complete: 34 findings, 12 open opportunities, health 62 (commit 0123456)');
     expect(output).toContain(`${PRODUCT.command} projects report sample`);
-  }, 20_000);
+  });
 
   it('analyze --wait waits for the analysis already running, and exits 1 when it fails', async () => {
     api.on('POST /api/v1/analyze', { status: 409, body: { error: 'Conflict', message: 'sample is being analyzed now; its results follow when it finishes.', code: 'ANALYSIS_RUNNING' } });
@@ -199,7 +199,7 @@ describe('projects', () => {
     const refused = await run('projects', 'analyze', 'sample');
     expect(refused.exitCode).toBe(1);
     expect(refused.output).toContain('sample is being analyzed now');
-  }, 20_000);
+  });
 
   it('analyze --wait --json prints the project and how its analysis ended, and nothing else', async () => {
     api.on('POST /api/v1/analyze', { status: 202, body: { message: 'Analysis started', project: named, status: status('collecting') } });
@@ -208,7 +208,7 @@ describe('projects', () => {
     expect(exitCode).toBe(0);
     // What it found could not be read (no such route here): the analysis completed all the same
     expect(JSON.parse(output)).toEqual({ project: named, status: expect.objectContaining({ phase: 'complete', completedAt: '2026-12-24T20:00:09.000Z' }) });
-  }, 20_000);
+  });
 });
 
 

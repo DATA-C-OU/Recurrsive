@@ -15,6 +15,8 @@ export interface TeamSystem {
   /** Its host, when it is the same for everybody; null where each customer has their own. */
   home: string | null;
   example: string | null;
+  /** Nobody has a host of their own of it. */
+  is_one_host: boolean;
   asks_email: boolean;
   /** Where a token is made, with `{host}` for the host. */
   token_page: string;
@@ -63,6 +65,8 @@ export interface ConnectedProject {
   issues: TurnedOn & {
     /** Where they go; null while nothing was chosen and its repository has no tracker that can be connected. */
     place: Place | null;
+    /** Where its repository's own system tracks its work; null where that is none. */
+    own: Place | null;
     /** The last call to the tracker that failed, kept until one works. */
     last_error: { at: string; message: string } | null;
     /** What the tracker does not say yet: issues to open or reopen, and to close (done when issues are turned on). */
@@ -101,21 +105,21 @@ export function getConnections(): Promise<Connections> {
   return apiFetch<Connections>('/api/v1/connections');
 }
 
-const accountAt = ({ system, host }: Pick<TeamAccount, 'system' | 'host'>): string => `/api/v1/connections/accounts/${seg(system)}/${seg(host)}`;
+const at = ({ system, host }: Pick<TeamAccount, 'system' | 'host'>): string => `system=${encodeURIComponent(system)}&host=${encodeURIComponent(host)}`;
 
-/** `PUT /api/v1/connections/accounts/:system/:host`: kept once the system said whose the token is. */
-export function connectAccount({ system, host, ...body }: { system: string; host: string; token: string; email?: string; api_url?: string }): Promise<TeamAccount> {
-  return apiFetch<TeamAccount>(accountAt({ system, host }), { method: 'PUT', body });
+/** `PUT /api/v1/connections/accounts`: kept once the system said whose the token is. */
+export function connectAccount(account: { system: string; host: string; token: string; email?: string; api_url?: string }): Promise<TeamAccount> {
+  return apiFetch<TeamAccount>('/api/v1/connections/accounts', { method: 'PUT', body: account });
 }
 
-/** `DELETE /api/v1/connections/accounts/:system/:host` */
+/** `DELETE /api/v1/connections/accounts` */
 export function disconnectAccount(account: Pick<TeamAccount, 'system' | 'host'>): Promise<void> {
-  return apiSend(accountAt(account), { method: 'DELETE' });
+  return apiSend(`/api/v1/connections/accounts?${at(account)}`, { method: 'DELETE' });
 }
 
-/** `GET /api/v1/connections/accounts/:system/:host/places` */
+/** `GET /api/v1/connections/places` */
 export function getPlaces(account: Pick<TeamAccount, 'system' | 'host'>): Promise<Place[]> {
-  return apiFetch<Place[]>(`${accountAt(account)}/places`);
+  return apiFetch<Place[]>(`/api/v1/connections/places?${at(account)}`);
 }
 
 /** `PUT /api/v1/connections/projects/:project`: the project as it is then; with issues turned on, how many were brought up to date (`changed`), or the `error` that stopped it. */

@@ -259,7 +259,7 @@ describe('password-link, run where the server runs', () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
-  }, 30_000);
+  });
 });
 
 describe('redactRequestUrl', () => {

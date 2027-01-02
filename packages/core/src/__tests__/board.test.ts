@@ -134,7 +134,7 @@ describe('node scripts/board.mjs', { timeout: 60_000 }, () => {
     push('verify/other-project');
 
     result = JSON.parse(board(other, '--json')) as Board;
-  }, 60_000);
+  });
   afterAll(() => {
     rmSync(dir, { recursive: true, force: true });
   });

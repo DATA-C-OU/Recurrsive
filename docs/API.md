@@ -493,12 +493,15 @@ Private repositories: `PUT /api/v1/git-credentials/:host` with
 cloning `https://<host>/…`; `GET /api/v1/git-credentials` lists hosts, user
 names and dates, never tokens; `DELETE` removes one.
 
-Where a team works (admins): what Recurrsive does in GitHub, GitLab, Jira and
-Linear. `PUT /api/v1/connections/accounts/:system/:host` with `{ token,
-email?, api_url? }` asks the system whose the token is and stores it encrypted
-(`email` of its account for Jira; `api_url` only for an API that is not at its
-usual address); `DELETE` removes it. `GET` of its `/places` lists where issues
-can go in a tracker beside the repository: a Jira's projects, a Linear's teams.
+Where a team works (admins): what Recurrsive does in GitHub, GitLab, Bitbucket,
+Azure DevOps, Jira and Linear. `PUT /api/v1/connections/accounts` with `{ system,
+host, token, email?, api_url? }` asks the system whose the token is and stores it
+encrypted (`host` is `dev.azure.com/<organization>` for Azure DevOps; `email` of
+its account for Jira and Bitbucket; `api_url` only for an API that is not at its
+usual address); `DELETE` with `?system=&host=` removes it.
+`GET /api/v1/connections/places?system=&host=` lists where issues can go in a
+tracker beside the repository: a Jira's or an Azure DevOps organization's
+projects, a Linear's teams.
 `PUT /api/v1/connections/projects/:project` with `{ issues?, issues_in?,
 pull_requests? }` turns either on or off, and answers the project as it is
 then; `issues_in` (`system`, `host`, `at`) is where its issues go from then on,

@@ -24,7 +24,7 @@ beforeAll(async () => {
   dir = join(root, 'sample-app');
   await cp(FIXTURE, dir, { recursive: true });
   expect((await run(dir, 'analyze', dir)).exitCode).toBe(0);
-}, 60_000);
+});
 
 afterAll(async () => {
   await rm(root, { recursive: true, force: true });
@@ -101,7 +101,7 @@ describe('without deciding anything first', () => {
     app = join(own, 'sample-app');
     await cp(FIXTURE, app, { recursive: true });
     expect((await run(app, 'analyze', app)).exitCode).toBe(0);
-  }, 60_000);
+  });
   afterAll(async () => rm(own, { recursive: true, force: true }));
 
   it('fixing what the analysis showed and analyzing again is a fix', async () => {

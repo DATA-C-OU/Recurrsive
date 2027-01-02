@@ -11,6 +11,7 @@
 import { z } from 'zod';
 import type { PlaceBeside, SourceLocation, WayStep } from './types/opportunities.js';
 import { largest } from './utils/lists.js';
+import { cloneAddress } from './utils/repository.js';
 import { counted, plural } from './words.js';
 import { redactSecrets } from './utils/secrets.js';
 
@@ -453,31 +454,58 @@ export interface HostedRepository {
   web: string;
 }
 
-/** How each kind of host addresses a commit, and lines of a file in it. */
-const HOSTS = {
-  github: { named: /^(?:github\.com$|github\.)/, commit: 'commit', file: 'blob', lines: (a: number, b: number) => (a === b ? `#L${a}` : `#L${a}-L${b}`) },
-  gitlab: { named: /^(?:gitlab\.com$|gitlab\.)/, commit: '-/commit', file: '-/blob', lines: (a: number, b: number) => (a === b ? `#L${a}` : `#L${a}-${b}`) },
-  bitbucket: { named: /^bitbucket\.org$/, commit: 'commits', file: 'src', lines: (a: number, b: number) => (a === b ? `#lines-${a}` : `#lines-${a}:${b}`) },
-  gitea: { named: /^(?:codeberg\.org$|gitea\.|forgejo\.)/, commit: 'commit', file: 'src/commit', lines: (a: number, b: number) => (a === b ? `#L${a}` : `#L${a}-L${b}`) },
-} as const;
+/** What a repository is called on most hosts. */
+const OWNER_NAME = /^[^/]+\/[^/]+$/;
 
-const KINDS = ['github', 'gitlab', 'bitbucket', 'gitea'] as const satisfies ReadonlyArray<keyof typeof HOSTS>;
+/** How a kind of host addresses a commit, and lines of a file in it. */
+interface HostAddresses {
+  /** Its host names: the maker's own, and an install of one's own that is named after it. */
+  named: RegExp;
+  /** What follows the host in a repository's address, where it is not `owner/name`. */
+  path?: RegExp;
+  commit: (web: string, commit: string) => string;
+  place: (web: string, commit: string, file: string, lines: Lines | null) => string;
+}
+
+/** One that has a commit's files under its own address, and the lines after a sign. */
+const filesUnder = (commit: string, files: string, lines: (from: number, to: number) => string): Pick<HostAddresses, 'commit' | 'place'> => ({
+  commit: (web, at) => `${web}/${commit}/${at}`,
+  place: (web, at, file, its) => `${web}/${files}/${at}/${inAddress(file)}${its ? lines(its.from, its.to) : ''}`,
+});
+
+const HOSTS = {
+  github: { named: /^(?:github\.com$|github\.)/, ...filesUnder('commit', 'blob', (a, b) => (a === b ? `#L${a}` : `#L${a}-L${b}`)) },
+  gitlab: { named: /^(?:gitlab\.com$|gitlab\.)/, path: /^[^/]+(?:\/[^/]+)+$/, ...filesUnder('-/commit', '-/blob', (a, b) => (a === b ? `#L${a}` : `#L${a}-${b}`)) },
+  bitbucket: { named: /^bitbucket\.org$/, ...filesUnder('commits', 'src', (a, b) => (a === b ? `#lines-${a}` : `#lines-${a}:${b}`)) },
+  azure: {
+    named: /^dev\.azure\.com$/,
+    path: /^[^/]+\/[^/]+\/_git\/[^/]+$/,
+    commit: (web, at) => `${web}/commit/${at}`,
+    // The end is the line after the last, before its first character
+    place: (web, at, file, its) => `${web}?path=/${inAddress(file)}&version=GC${at}${its ? `&line=${its.from}&lineEnd=${its.to + 1}&lineStartColumn=1&lineEndColumn=1` : ''}`,
+  },
+  gitea: { named: /^(?:codeberg\.org$|gitea\.|forgejo\.)/, ...filesUnder('commit', 'src/commit', (a, b) => (a === b ? `#L${a}` : `#L${a}-L${b}`)) },
+} as const satisfies Record<string, HostAddresses>;
+
+const KINDS = ['github', 'gitlab', 'bitbucket', 'azure', 'gitea'] as const satisfies ReadonlyArray<keyof typeof HOSTS>;
 
 /**
  * The page of the repository an address names (`https://host/owner/name.git`,
  * `git@host:owner/name.git`), when its host is one whose addresses are known:
- * GitHub, GitLab, Bitbucket, Codeberg, or an own install named after its
+ * GitHub, GitLab, Bitbucket, Azure DevOps, Codeberg, or an own install named after its
  * software (`gitlab.example.com`). Null for anything else, a directory and an
  * address that carries credentials among them.
  */
 export function hostedRepository(address: string): HostedRepository | null {
   if (address.length > 2_000) return null;
-  const m = /^(?:(https?):\/\/|ssh:\/\/git@|git@)([a-z0-9.-]+(?::\d+)?)[/:]([\w.~/-]+)$/i.exec(address.trim());
+  const m = /^(?:(https?):\/\/|ssh:\/\/git@|git@)([a-z0-9.-]+(?::\d+)?)[/:]((?:[\w.~/-]|%[0-9a-f]{2})+)$/i.exec(cloneAddress(address));
   if (!m) return null;
   const [, scheme, host = '', path = ''] = m;
   const kind = KINDS.find((k) => HOSTS[k].named.test(host.toLowerCase()));
   const parts = path.replace(/\/$/, '').replace(/\.git$/, '').split('/');
-  if (!kind || parts.length < 2 || (parts.length > 2 && kind !== 'gitlab') || parts.some((p) => p === '' || p === '.' || p === '..')) return null;
+  if (!kind || parts.some((p) => p === '' || p === '.' || p === '..')) return null;
+  const { path: shape = OWNER_NAME }: HostAddresses = HOSTS[kind];
+  if (!shape.test(parts.join('/'))) return null;
   // An address to clone over ssh names a port of ssh's, never of the web page's
   return { kind, web: `${scheme?.toLowerCase() ?? 'https'}://${(scheme ? host : host.replace(/:\d+$/, '')).toLowerCase()}/${parts.join('/')}` };
 }
@@ -493,12 +521,11 @@ const inAddress = (path: string): string => path.split('/').map((s) => encodeURI
 
 /** Where a place is on the repository's host, in the commit analyzed: its lines, or its file when it names none. */
 export function sourceUrl(repository: HostedRepository, commit: string, { file, start_line, end_line }: CodePlace): string {
-  const host = HOSTS[repository.kind];
-  const lines = start_line == null ? '' : host.lines(start_line, end_line != null && end_line > start_line ? end_line : start_line);
-  return `${repository.web}/${host.file}/${encodeURIComponent(commit)}/${inAddress(file)}${lines}`;
+  const lines = start_line == null ? null : { from: start_line, to: end_line != null && end_line > start_line ? end_line : start_line };
+  return HOSTS[repository.kind].place(repository.web, encodeURIComponent(commit), file, lines);
 }
 
 /** Where a commit is on the repository's host. */
 export function commitUrl(repository: HostedRepository, commit: string): string {
-  return `${repository.web}/${HOSTS[repository.kind].commit}/${encodeURIComponent(commit)}`;
+  return HOSTS[repository.kind].commit(repository.web, encodeURIComponent(commit));
 }

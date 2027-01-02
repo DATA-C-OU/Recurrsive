@@ -87,7 +87,7 @@ describe('what a change does', () => {
 
     // The base's worktree is gone
     expect(git('worktree', 'list').split('\n')).toHaveLength(1);
-  }, 120_000);
+  });
 
   it('passes a change that only fixes, and answers an unchanged tree without analyzing a base', async () => {
     const unchanged = await analyzeChange(dir, { base: 'HEAD' });
@@ -99,7 +99,7 @@ describe('what a change does', () => {
     expect(fixes.fixed.length).toBeGreaterThan(0);
     expect(fixes.verdict).toBe('pass');
     expect(fixes.summary).toMatch(/^This change introduces no finding and fixes \d+ findings\. It passes\.$/);
-  }, 120_000);
+  });
 
   it('judges a branch against where it leaves the default branch, and analyzes a base commit once', async () => {
     git('checkout', '--quiet', '-b', 'feature');
@@ -120,7 +120,7 @@ describe('what a change does', () => {
     expect(analyses).toBe(1);
 
     await expect(analyzeChange(dir, { base: 'no-such-branch' })).rejects.toThrow('No commit "no-such-branch" in this repository.');
-  }, 120_000);
+  });
 
   it('says what it introduces in full: what is wrong, the code on the lines the change wrote, and the fix', async () => {
     const lines = (await readFile(join(dir, 'src/server.ts'), 'utf8')).split('\n');
@@ -166,7 +166,7 @@ describe('what a change does', () => {
     const report = await analyzeChange(dir, { base: 'HEAD' });
     expect(report.leadsNowhere).toEqual([{ file: 'src/server.ts', specifier: './made-up.js' }]);
     expect(leadsNowhereLine(report)).toBe('1 import leads to no file: src/server.ts imports `./made-up.js`.');
-  }, 120_000);
+  });
 
   it('runs no program a repository names for its diffs', async () => {
     const ran = join(root, 'ran');
@@ -179,7 +179,7 @@ describe('what a change does', () => {
     // A file git does not track yet is written whole
     expect(report.introduced.find((c) => c.rule === 'security.sql-built-from-input')!.detail!.on_written_lines).toBe(true);
     await expect(readFile(ran)).rejects.toThrow('ENOENT');
-  }, 120_000);
+  });
 
   it('judges what it introduces by the rules in force: a project that fails on critical only warns on high', async () => {
     await cp(join(dir, 'src/server.ts'), join(dir, 'src/server-copy.ts'));
@@ -187,7 +187,7 @@ describe('what a change does', () => {
     const report = await analyzeChange(dir, { base: 'HEAD', analyze: { gate: rules } });
     expect(report.introduced.find((c) => c.rule === 'security.sql-built-from-input')?.gate).toBe('warn');
     expect(report.verdict).toBe('pass');
-  }, 120_000);
+  });
 
   it('an analysis says which files a rule ran over and could not judge, and why, wherever its coverage is said', async () => {
     await rm(join(dir, 'Dockerfile'));
@@ -203,6 +203,6 @@ describe('what a change does', () => {
     git('checkout', '--', 'Dockerfile');
     const whole = coverageReport((await analyzeProject(dir, { gitHistory: false, vulnerabilities: false })).coverage);
     expect(whole.not_assessed).toEqual([]);
-  }, 120_000);
+  });
 });
 

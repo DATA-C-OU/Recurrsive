@@ -72,7 +72,7 @@ beforeAll(async () => {
   git(join(root, 'first'), 'commit', '-q', '-m', 'The application');
   process.env[PRODUCT.setting('ALLOWED_PATHS')] = tmpdir();
   app = await createServer({ logger: false, rateLimitMax: 0 });
-}, 60_000);
+});
 
 afterAll(async () => {
   await app.close();
@@ -108,7 +108,7 @@ describe('a project whose repository moved', () => {
     const after = await recorded(project.slug);
     expect(after).toMatchObject({ findings: kept.findings, decided: [one.id], analyses: 2, verified: 1 });
     expect((await read<{ data: unknown[] }>('/api/v1/projects')).data).toHaveLength(1);
-  }, 120_000);
+  });
 
   it('refuses another repository, and anyone but an admin', async () => {
     const project = (await read<{ data: Array<{ id: string; slug: string; repository: string }> }>('/api/v1/projects')).data[0]!;
@@ -130,7 +130,7 @@ describe('a project whose repository moved', () => {
     expect((await moveTo(project.id, third, analyst)).statusCode).toBe(403);
     // nothing changed
     expect((await read<{ data: Array<{ repository: string }> }>('/api/v1/projects')).data[0]!.repository).toBe(project.repository);
-  }, 60_000);
+  });
 
   it('follows it when the old address no longer answers, by the commit last analyzed', async () => {
     const project = (await read<{ data: Array<{ id: string; slug: string; repository: string }> }>('/api/v1/projects')).data[0]!;
@@ -143,5 +143,5 @@ describe('a project whose repository moved', () => {
     expect(moved.statusCode, moved.body).toBe(200);
     expect(moved.json().data.repository).toBe(now);
     expect(await recorded(project.slug)).toEqual(kept);
-  }, 60_000);
+  });
 });

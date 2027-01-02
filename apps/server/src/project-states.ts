@@ -18,7 +18,7 @@
 
 import * as path from 'node:path';
 import type { FastifyRequest } from 'fastify';
-import { PRODUCT, createLogger, generateId, nowISO, plural } from '#core';
+import { cloneAddress, PRODUCT, createLogger, generateId, nowISO, plural } from '#core';
 import { forgetConversationsAbout } from './ask/conversations.js';
 import { store } from './store.js';
 import { rename, rm } from 'node:fs/promises';
@@ -130,11 +130,12 @@ type RequestedRepository = { gitUrl: string; branch: string | null } | { path: s
 /** The repository a request names, checked as written: 400 when it names none, a malformed URL or a malformed branch. */
 function checkedRepository(request: AnalysisRequest): RequestedRepository {
   if (request.gitUrl) {
-    const urlProblem = gitUrlProblem(request.gitUrl);
+    const gitUrl = cloneAddress(request.gitUrl);
+    const urlProblem = gitUrlProblem(gitUrl);
     if (urlProblem) throw new HttpError(400, `"gitUrl" ${urlProblem}.`);
     const branch = request.branch || null;
     if (branch && !isValidBranch(branch)) throw new HttpError(400, `"${branch}" is not a branch name.`);
-    return { gitUrl: request.gitUrl, branch };
+    return { gitUrl, branch };
   }
   if (!request.path) throw new HttpError(400, 'Say what to analyze: "gitUrl" (a git repository URL), "path" (an allowed local directory), or ?project=<id or slug> for a project this server has.');
   return { path: request.path };

@@ -36,7 +36,7 @@ beforeAll(async () => {
   git = await startGitServer({ 'package.json': '{ "name": "app" }', 'src/index.ts': 'export const one = 1;\n' }, undefined, 'Team/App.git');
   app = await createServer({ logger: false, rateLimitMax: 0 });
   await app.ready();
-}, 60_000);
+});
 
 afterAll(async () => {
   await app.close();
@@ -57,7 +57,7 @@ describe('a repository under another spelling of its address', () => {
     expect((await listed()).map((p) => p.repository)).toEqual([git.url]);
     const runs = (await app.inject({ method: 'GET', url: `/api/v1/timeline?project=${first.project!.slug}`, headers: admin })).json().data.snapshots as unknown[];
     expect(runs).toHaveLength(1 + other.length);
-  }, 120_000);
+  });
 
   it('is refused as a new project, by the name of the one it is; another branch of it is its own project', async () => {
     const [existing] = await listed();

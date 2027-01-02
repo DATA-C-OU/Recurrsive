@@ -58,7 +58,7 @@ beforeAll(async () => {
   git('add', '--all');
   git('commit', '--quiet', '-m', 'base');
   run = await analyzeProject(root, { gitHistory: false });
-}, 120_000);
+});
 afterAll(async () => { await rm(root, { recursive: true, force: true }); });
 
 const of = (rule: string): Finding[] => run.findings.filter((f) => f.metadata?.['rule_id'] === rule);
@@ -120,7 +120,7 @@ describe('how a place is reached', () => {
     } finally {
       await writeFile(join(root, 'src/app.ts'), `${FILES['src/app.ts']!.join('\n')}\n`);
     }
-  }, 120_000);
+  });
 
   it('a change that leads a request into code that was there is shown with the way it opened', async () => {
     await writeFile(join(root, 'src/old.ts'), ["import { pool } from './db.js';", 'export const byColor = (color: string) => pool.query(`select * from cats where color = ${color}`);', ''].join('\n'));
@@ -134,5 +134,5 @@ describe('how a place is reached', () => {
     expect(place).toMatchObject({ file: 'src/old.ts', start_line: 2 });
     expect(place!.way!.map((s) => `${s.says} ${s.file}:${s.start_line}`)).toEqual(['GET /colors src/app.ts:17', 'byColor() src/app.ts:17']);
     expect(place!.way![0]!.text).toContain('byColor(String(req.query.color))');
-  }, 120_000);
+  });
 });

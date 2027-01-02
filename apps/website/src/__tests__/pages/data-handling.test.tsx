@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
 import DataPage from '@/app/docs/your-data/page';
 import { KEPT, SENT } from '@/lib/data-handling';
 import { PRODUCT } from '@/lib/product';
+import { teamSystems } from '@/lib/team-systems';
 
 const ROOT = resolve(__dirname, '../../../../..');
 const read = (file: string): string => readFileSync(join(ROOT, file), 'utf8');
@@ -65,7 +66,7 @@ describe('what the product sends', () => {
   it('SECURITY.md names every receiver', () => {
     const policy = read('SECURITY.md').replace(/\s+/g, ' ');
     const section = policy.slice(policy.indexOf('**What leaves the machine**'), policy.indexOf('### The server'));
-    for (const named of ['git host', 'language model', 'osv.dev', 'metrics', 'GitHub issues', 'webhook', 'Slack', 'your own server']) expect(section, named).toContain(named);
+    for (const named of ['git host', 'language model', 'osv.dev', 'metrics', `in ${teamSystems('or', 'issues')}`, 'webhook', 'Slack', 'your own server']) expect(section, named).toContain(named);
   });
 });
 

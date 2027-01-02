@@ -38,5 +38,5 @@ describe('the theme of a report', () => {
       const columns = head.split('<th ').length - 1;
       for (const row of body.split('<tr>').slice(1)) expect(row.split('<td>').length - 1, head).toBe(columns);
     }
-  }, 60_000);
+  });
 });

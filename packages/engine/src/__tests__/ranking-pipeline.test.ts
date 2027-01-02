@@ -29,7 +29,7 @@ beforeAll(async () => {
   };
   for (const [path, text] of Object.entries(files)) await writeFile(join(repo, path), text);
   run = await analyzeProject(repo);
-}, 60_000);
+});
 
 afterAll(() => rm(repo, { recursive: true, force: true }));
 

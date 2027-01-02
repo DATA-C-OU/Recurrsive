@@ -244,11 +244,13 @@ export {
   namesOf,
   type KnownName,
   canonicalRepository,
+  cloneAddress,
 } from './utils/index.js';
 
 // ─── The product's name ──────────────────────────────────────────────────────
 
 export { PRODUCT, productOf, type Said } from './product.js';
+export { TEAM_SYSTEMS, teamSystems, type TeamSystemId, type TeamUse } from './team-systems.js';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 

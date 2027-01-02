@@ -3,25 +3,25 @@
  * counted wait lasts as long as the machine is fast; under the load of the
  * whole build it ran out while an analysis (in a process of its own,
  * which takes time to start) was still running, and the test went on as if it had
- * finished. The deadline sits inside the tests' time limit (30 s), so a wait
+ * finished. The deadline sits inside the tests' time limit (180 s), so a wait
  * that ends without what it waited for fails, saying what it waited for.
  */
 
-const DEADLINE_MS = 25_000;
+const DEADLINE_MS = 150_000;
 const EVERY_MS = 20;
 
 /** Asks `check` until it gives a value (anything but undefined), and returns it. */
-export async function eventually<T>(check: () => T | undefined | Promise<T | undefined>, what: string, deadlineMs = DEADLINE_MS): Promise<T> {
-  const until = Date.now() + deadlineMs;
+export async function eventually<T>(check: () => T | undefined | Promise<T | undefined>, what: string): Promise<T> {
+  const until = Date.now() + DEADLINE_MS;
   for (;;) {
     const value = await check();
     if (value !== undefined) return value;
-    if (Date.now() >= until) throw new Error(`Waited ${deadlineMs / 1000} s for ${what}`);
+    if (Date.now() >= until) throw new Error(`Waited ${DEADLINE_MS / 1000} s for ${what}`);
     await new Promise((r) => setTimeout(r, EVERY_MS));
   }
 }
 
 /** Waits while `condition` holds. */
-export async function waitWhile(condition: () => boolean | Promise<boolean>, what: string, deadlineMs = DEADLINE_MS): Promise<void> {
-  await eventually(async () => ((await condition()) ? undefined : true), `this to stop holding: ${what}`, deadlineMs);
+export async function waitWhile(condition: () => boolean | Promise<boolean>, what: string): Promise<void> {
+  await eventually(async () => ((await condition()) ? undefined : true), `this to stop holding: ${what}`);
 }

@@ -30,3 +30,14 @@ export function canonicalRepository(url: string): string | null {
   const clean = path.replace(/^\/+/, '').replace(/\/+$/, '').replace(/\.git$/i, '');
   return clean ? `${host.toLowerCase()}/${clean.toLowerCase()}` : null;
 }
+
+/** `https://acme@dev.azure.com/acme/…`, with its organization before the host, and `https://ana@bitbucket.org/…`, with whoever is signed in. */
+const WITH_A_NAME = [/^(https:\/\/)([^/:@\s]+)@(dev\.azure\.com\/\2\/)/i, /^(https:\/\/)([\w.-]{1,30})@(bitbucket\.org\/)/i];
+
+/**
+ * An address as it is kept: Azure DevOps and Bitbucket give one to clone with
+ * that has a name before the host, which is no credential and is left out.
+ * Anything else before a host stays, for whoever takes the address to refuse:
+ * it may be a token.
+ */
+export const cloneAddress = (address: string): string => WITH_A_NAME.reduce((text, named) => text.replace(named, '$1$3'), address.trim());

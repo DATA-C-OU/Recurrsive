@@ -33,7 +33,7 @@ export const AUDIT_STATUS_GROUPS = ['2xx', '3xx', '4xx', '5xx'] as const;
 
 declare module 'fastify' {
   interface FastifyRequest {
-    /** What a request that changes several things changed, by id: the trail then has an event for each, as if each had been changed alone. */
+    /** What a request changed, by what a person knows it as, where its address does not say: the trail has an event for each of several, as if each had been changed alone. */
     changedResources?: readonly string[];
   }
 }
@@ -66,7 +66,7 @@ export interface AuditEvent {
   userAgent: string;
   /** Extracted resource type from the URL, if applicable. */
   resourceType?: string;
-  /** Extracted resource ID from the URL, if applicable. */
+  /** What it was done to: from the address, or what the route said it changed. */
   resourceId?: string;
 }
 
@@ -304,7 +304,7 @@ export function registerAuditMiddleware(app: FastifyInstance): void {
     }
 
     // Reads and changes are kept apart, each with its own limit
-    const table = isRead(event.method, event.url) ? READS_TABLE : AUDIT_TABLE;
+    const table = isRead(event.method, request.routeOptions.config.changes) ? READS_TABLE : AUDIT_TABLE;
     const events = request.changedResources?.length ? request.changedResources.map((id) => ({ ...event, id: generateId(), resourceId: id })) : [event];
     for (const e of events) await store.set(table, e.id, e);
 
@@ -339,13 +339,10 @@ function statusGroup(statusCode: number): string {
   return `${group}xx`;
 }
 
-/** Requests that change nothing although they are not GETs: a ticket for the event stream is asked for by every open page. */
-const READ_ONLY_POSTS = new Set(['/api/v1/auth/ws-ticket']);
-
-/** A request that changes nothing. */
-function isRead(method: string, url = ''): boolean {
+/** A request that changes nothing: a GET, or one whose route says so (a question, a tool an agent uses, a ticket every open page asks for). */
+function isRead(method: string, changes?: false): boolean {
   const m = method.toUpperCase();
-  return m === 'GET' || m === 'HEAD' || m === 'OPTIONS' || READ_ONLY_POSTS.has(url.split('?')[0] ?? '');
+  return changes === false || m === 'GET' || m === 'HEAD' || m === 'OPTIONS';
 }
 
 /**

@@ -21,7 +21,7 @@ beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'next-'));
   dir = join(root, 'sample-app');
   await cp(FIXTURE, dir, { recursive: true });
-}, 60_000);
+});
 
 afterAll(async () => rm(root, { recursive: true, force: true }));
 
