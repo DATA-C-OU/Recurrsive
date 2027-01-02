@@ -222,6 +222,28 @@ function isMiddleware(method: TSNode, cls: TSNode): boolean {
   if (name === 'dispatch') return /\bBaseHTTPMiddleware\b/.test(cls.childForFieldName('superclasses')?.text ?? '');
   return name === '__call__' && handedParameters(method).map((p) => p.name).join() === 'scope,receive,send';
 }
+/** What reads a value out of a text, and fails when it is not one; and what may be made of it in the same line. */
+const READS_A_VALUE = /^(int|float|complex|Decimal|decimal\.Decimal|Fraction|UUID|uuid\.UUID|(ipaddress\.)?ip_(address|network|interface)|(datetime\.)*(strptime|fromisoformat)|(datetime\.)?(date|time)\.fromisoformat)$/;
+const MAKES_OF_IT = /^(min|max|abs|round|str|len)$|\.(strip|lower|upper|replace)$/;
+
+/**
+ * Whether all that is tried is one question that fails to say no: whether a
+ * text is a number, a date, an id (`except ValueError`), or a package is
+ * installed that need not be (`except ImportError`). The code goes on with
+ * the answer, and no failure is lost.
+ */
+function onlyAsks(body: TSNode | null, clause: TSNode): boolean {
+  const tried = body?.namedChildren.filter((x) => x.type !== 'comment') ?? [];
+  if (tried.length !== 1) return false;
+  const caught = /^except\s*\(?([\w.,\s]+?)\)?\s*(?:as\s+\w+\s*)?:/.exec(clause.text)?.[1]?.split(',').map((name) => name.trim()).filter(Boolean) ?? [];
+  if (caught.length === 0) return false;
+  if (/^import_(from_)?statement$/.test(tried[0]!.type)) return caught.every((name) => /^(ImportError|ModuleNotFoundError)$/.test(name));
+  if (!caught.every((name) => /^(ValueError|TypeError|OverflowError|InvalidOperation|decimal\.InvalidOperation)$/.test(name)) || !caught.some((name) => name !== 'TypeError')) return false;
+  const callsIn = (n: TSNode): string[] => [...(n.type === 'call' ? [n.childForFieldName('function')?.text ?? ''] : []), ...n.namedChildren.flatMap(callsIn)];
+  const called = callsIn(tried[0]!);
+  return called.some((name) => READS_A_VALUE.test(name)) && called.every((name) => READS_A_VALUE.test(name) || MAKES_OF_IT.test(name));
+}
+
 /**
  * One Python file read for its facts: the syntax tree walked once, each kind
  * of node read by its own method. Cognitive complexity (Campbell, 2017) is
@@ -548,7 +570,7 @@ class PythonFile {
     this.top().tryDepth--;
     for (const c of n.namedChildren) {
       if (c === body) continue;
-      if (c.type === 'except_clause' && this.swallows(c)) this.out.errorHandling.push({ kind: 'empty_catch', loc: this.loc(c), ...this.enclosing() });
+      if (c.type === 'except_clause' && this.swallows(c) && !onlyAsks(body, c)) this.out.errorHandling.push({ kind: 'empty_catch', loc: this.loc(c), ...this.enclosing() });
       this.visit(c);
     }
   }

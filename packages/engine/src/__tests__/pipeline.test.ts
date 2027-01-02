@@ -72,7 +72,7 @@ describe('fact extraction', () => {
   it('reads OpenAPI operations, CI and container facts', () => {
     expect(run.facts.apiSpecs[0]?.operations).toEqual([{ method: 'POST', path: '/users' }, { method: 'GET', path: '/legacy' }]);
     expect(run.facts.ci[0]).toMatchObject({ provider: 'github_actions', runsTests: false, unpinnedActions: [{ ref: 'some-org/setup-thing@v2', line: 8 }] });
-    expect(run.facts.containers[0]).toMatchObject({ nonRootUser: false, baseImages: [{ image: 'node:latest', pinned: 'latest', line: 1 }] });
+    expect(run.facts.containers[0]).toMatchObject({ startsAsRoot: true, baseImages: [{ image: 'node:latest', pinned: 'latest', line: 1 }] });
   });
 });
 

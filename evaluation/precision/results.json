@@ -1,14 +1,14 @@
 {
-  "measured_at": "2026-12-31",
-  "product_commit": "6c16161d81694c279f751ccdfb69b3fbbc14fbdf",
+  "measured_at": "2027-01-02",
+  "product_commit": "894e6a5b7c73565a44981f13ba8f8cff1e1a80da",
   "overall": {
-    "true_positive": 85,
-    "false_positive": 8,
-    "debatable": 58,
-    "precision": 0.9139784946236559,
-    "rules_measured": 25,
-    "true_positives_missed": 3,
-    "false_positives_removed": 45
+    "true_positive": 140,
+    "false_positive": 38,
+    "debatable": 88,
+    "precision": 0.7865168539325843,
+    "rules_measured": 31,
+    "true_positives_missed": 10,
+    "false_positives_removed": 84
   },
   "audits": [
     {
@@ -106,10 +106,67 @@
       "now": {
         "true_positive": 46,
         "false_positive": 6,
-        "debatable": 36,
+        "debatable": 35,
         "precision": 0.8846153846153846,
         "true_positives_missed": 3,
         "false_positives_removed": 20
+      }
+    },
+    {
+      "labelled_at": "2027-01-02",
+      "commits": [
+        {
+          "url": "https://github.com/miniflux/v2",
+          "commit": "562ae5fbe89db3f1e292eaa4bc56510857022a6d",
+          "true_positive": 3,
+          "false_positive": 9,
+          "debatable": 8,
+          "precision": 0.25
+        },
+        {
+          "url": "https://github.com/mealie-recipes/mealie",
+          "commit": "cc2962f8aa7cf02e79c799af4fcafab26e027a8e",
+          "true_positive": 12,
+          "false_positive": 13,
+          "debatable": 8,
+          "precision": 0.48
+        },
+        {
+          "url": "https://github.com/louislam/uptime-kuma",
+          "commit": "f890e8941de7c53c782f225b5ed4012b097bd699",
+          "true_positive": 24,
+          "false_positive": 23,
+          "debatable": 9,
+          "precision": 0.5106382978723404
+        },
+        {
+          "url": "https://github.com/documenso/documenso",
+          "commit": "1af80278910157ec04783552cfeafd2ce017fbad",
+          "true_positive": 23,
+          "false_positive": 24,
+          "debatable": 15,
+          "precision": 0.48936170212765956
+        }
+      ],
+      "rules_judged": 29,
+      "when_labelled": {
+        "true_positive": 62,
+        "false_positive": 69,
+        "debatable": 40,
+        "precision": 0.4732824427480916,
+        "weighted_by_what_each_rule_reported": {
+          "precision": 0.6200671704450041,
+          "locations_reported": 827,
+          "locations_of_judged_rules": 794
+        }
+      },
+      "now": {
+        "true_positive": 55,
+        "false_positive": 30,
+        "debatable": 31,
+        "precision": 0.6470588235294118,
+        "true_positives_missed": 7,
+        "false_positives_removed": 39
       }
     }
   ],
@@ -127,24 +184,24 @@
         "missed": 0
       },
       "false_positive": {
-        "flagged": 0,
+        "flagged": 2,
         "missed": 0
       },
       "debatable": {
         "flagged": 1,
         "missed": 0
       },
-      "precision": null,
+      "precision": 0,
       "judged_now": {
         "true_positive": 0,
-        "false_positive": 0,
+        "false_positive": 2,
         "debatable": 1
       },
       "when_labelled": {
         "true_positive": 0,
-        "false_positive": 0,
+        "false_positive": 2,
         "debatable": 1,
-        "precision": null
+        "precision": 0
       }
     },
     {
@@ -158,19 +215,19 @@
         "missed": 0
       },
       "debatable": {
-        "flagged": 7,
+        "flagged": 9,
         "missed": 0
       },
       "precision": null,
       "judged_now": {
         "true_positive": 0,
         "false_positive": 0,
-        "debatable": 7
+        "debatable": 9
       },
       "when_labelled": {
         "true_positive": 0,
         "false_positive": 0,
-        "debatable": 7,
+        "debatable": 9,
         "precision": null
       }
     },
@@ -235,132 +292,35 @@
         "missed": 0
       },
       "false_positive": {
-        "flagged": 0,
+        "flagged": 2,
         "missed": 0
       },
       "debatable": {
         "flagged": 4,
         "missed": 0
       },
-      "precision": 1,
+      "precision": 0.6,
       "judged_now": {
         "true_positive": 3,
-        "false_positive": 0,
+        "false_positive": 2,
         "debatable": 4
       },
       "when_labelled": {
         "true_positive": 3,
-        "false_positive": 0,
+        "false_positive": 2,
         "debatable": 4,
-        "precision": 1
+        "precision": 0.6
       }
     },
     {
       "rule": "architecture.change-coupling",
       "true_positive": {
-        "flagged": 0,
-        "missed": 0
-      },
-      "false_positive": {
-        "flagged": 0,
-        "missed": 0
-      },
-      "debatable": {
-        "flagged": 5,
-        "missed": 0
-      },
-      "precision": null,
-      "judged_now": {
-        "true_positive": 0,
-        "false_positive": 0,
-        "debatable": 5
-      },
-      "when_labelled": {
-        "true_positive": 0,
-        "false_positive": 0,
-        "debatable": 5,
-        "precision": null
-      }
-    },
-    {
-      "rule": "architecture.complex-function",
-      "true_positive": {
-        "flagged": 8,
-        "missed": 0
-      },
-      "false_positive": {
-        "flagged": 0,
-        "missed": 2
-      },
-      "debatable": {
-        "flagged": 4,
-        "missed": 0
-      },
-      "precision": 1,
-      "judged_now": {
-        "true_positive": 8,
-        "false_positive": 0,
-        "debatable": 4
-      },
-      "when_labelled": {
-        "true_positive": 8,
-        "false_positive": 2,
-        "debatable": 4,
-        "precision": 0.8
-      }
-    },
-    {
-      "rule": "architecture.copied-function",
-      "true_positive": {
         "flagged": 5,
         "missed": 0
       },
       "false_positive": {
         "flagged": 0,
         "missed": 0
-      },
-      "debatable": {
-        "flagged": 0,
-        "missed": 0
-      },
-      "precision": 1
-    },
-    {
-      "rule": "architecture.hotspot",
-      "true_positive": {
-        "flagged": 3,
-        "missed": 1
-      },
-      "false_positive": {
-        "flagged": 0,
-        "missed": 0
-      },
-      "debatable": {
-        "flagged": 1,
-        "missed": 0
-      },
-      "precision": 1,
-      "judged_now": {
-        "true_positive": 3,
-        "false_positive": 0,
-        "debatable": 1
-      },
-      "when_labelled": {
-        "true_positive": 4,
-        "false_positive": 0,
-        "debatable": 1,
-        "precision": 1
-      }
-    },
-    {
-      "rule": "architecture.import-cycle",
-      "true_positive": {
-        "flagged": 13,
-        "missed": 0
-      },
-      "false_positive": {
-        "flagged": 0,
-        "missed": 3
       },
       "debatable": {
         "flagged": 7,
@@ -368,15 +328,123 @@
       },
       "precision": 1,
       "judged_now": {
-        "true_positive": 13,
+        "true_positive": 5,
         "false_positive": 0,
         "debatable": 7
       },
       "when_labelled": {
-        "true_positive": 13,
-        "false_positive": 3,
+        "true_positive": 5,
+        "false_positive": 0,
         "debatable": 7,
-        "precision": 0.8125
+        "precision": 1
+      }
+    },
+    {
+      "rule": "architecture.complex-function",
+      "true_positive": {
+        "flagged": 13,
+        "missed": 1
+      },
+      "false_positive": {
+        "flagged": 1,
+        "missed": 2
+      },
+      "debatable": {
+        "flagged": 8,
+        "missed": 1
+      },
+      "precision": 0.9285714285714286,
+      "judged_now": {
+        "true_positive": 13,
+        "false_positive": 1,
+        "debatable": 8
+      },
+      "when_labelled": {
+        "true_positive": 14,
+        "false_positive": 3,
+        "debatable": 9,
+        "precision": 0.8235294117647058
+      }
+    },
+    {
+      "rule": "architecture.copied-function",
+      "true_positive": {
+        "flagged": 12,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "debatable": {
+        "flagged": 2,
+        "missed": 0
+      },
+      "precision": 1,
+      "judged_now": {
+        "true_positive": 7,
+        "false_positive": 0,
+        "debatable": 2
+      },
+      "when_labelled": {
+        "true_positive": 7,
+        "false_positive": 0,
+        "debatable": 2,
+        "precision": 1
+      }
+    },
+    {
+      "rule": "architecture.hotspot",
+      "true_positive": {
+        "flagged": 11,
+        "missed": 2
+      },
+      "false_positive": {
+        "flagged": 2,
+        "missed": 0
+      },
+      "debatable": {
+        "flagged": 2,
+        "missed": 0
+      },
+      "precision": 0.8461538461538461,
+      "judged_now": {
+        "true_positive": 11,
+        "false_positive": 2,
+        "debatable": 2
+      },
+      "when_labelled": {
+        "true_positive": 13,
+        "false_positive": 2,
+        "debatable": 2,
+        "precision": 0.8666666666666667
+      }
+    },
+    {
+      "rule": "architecture.import-cycle",
+      "true_positive": {
+        "flagged": 20,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 3
+      },
+      "debatable": {
+        "flagged": 8,
+        "missed": 0
+      },
+      "precision": 1,
+      "judged_now": {
+        "true_positive": 20,
+        "false_positive": 0,
+        "debatable": 8
+      },
+      "when_labelled": {
+        "true_positive": 20,
+        "false_positive": 3,
+        "debatable": 8,
+        "precision": 0.8695652173913043
       }
     },
     {
@@ -386,52 +454,57 @@
         "missed": 0
       },
       "false_positive": {
-        "flagged": 0,
+        "flagged": 2,
         "missed": 0
       },
       "debatable": {
-        "flagged": 1,
+        "flagged": 4,
         "missed": 0
       },
-      "precision": null,
+      "precision": 0,
       "judged_now": {
         "true_positive": 0,
-        "false_positive": 0,
-        "debatable": 1
+        "false_positive": 2,
+        "debatable": 4
       },
       "when_labelled": {
         "true_positive": 0,
-        "false_positive": 0,
-        "debatable": 1,
-        "precision": null
+        "false_positive": 2,
+        "debatable": 4,
+        "precision": 0
       }
     },
     {
       "rule": "architecture.oversized-module",
       "true_positive": {
-        "flagged": 0,
+        "flagged": 3,
         "missed": 0
       },
       "false_positive": {
         "flagged": 0,
-        "missed": 1
+        "missed": 2
       },
       "debatable": {
-        "flagged": 0,
+        "flagged": 1,
         "missed": 0
       },
-      "precision": null,
+      "precision": 1,
+      "judged_now": {
+        "true_positive": 3,
+        "false_positive": 0,
+        "debatable": 1
+      },
       "when_labelled": {
-        "true_positive": 0,
-        "false_positive": 1,
-        "debatable": 0,
-        "precision": 0
+        "true_positive": 3,
+        "false_positive": 2,
+        "debatable": 1,
+        "precision": 0.6
       }
     },
     {
       "rule": "architecture.unused-export",
       "true_positive": {
-        "flagged": 82,
+        "flagged": 85,
         "missed": 3
       },
       "false_positive": {
@@ -444,15 +517,15 @@
       },
       "precision": 1,
       "judged_now": {
-        "true_positive": 5,
+        "true_positive": 8,
         "false_positive": 0,
         "debatable": 0
       },
       "when_labelled": {
-        "true_positive": 5,
+        "true_positive": 8,
         "false_positive": 7,
         "debatable": 3,
-        "precision": 0.4166666666666667
+        "precision": 0.5333333333333333
       }
     },
     {
@@ -483,14 +556,14 @@
       }
     },
     {
-      "rule": "dependency.unused-runtime-dependency",
+      "rule": "dependency.undeclared-import",
       "true_positive": {
-        "flagged": 9,
-        "missed": 0
+        "flagged": 3,
+        "missed": 3
       },
       "false_positive": {
         "flagged": 0,
-        "missed": 3
+        "missed": 0
       },
       "debatable": {
         "flagged": 0,
@@ -498,15 +571,42 @@
       },
       "precision": 1,
       "judged_now": {
-        "true_positive": 9,
+        "true_positive": 3,
         "false_positive": 0,
         "debatable": 0
       },
       "when_labelled": {
-        "true_positive": 9,
-        "false_positive": 3,
+        "true_positive": 6,
+        "false_positive": 0,
         "debatable": 0,
-        "precision": 0.75
+        "precision": 1
+      }
+    },
+    {
+      "rule": "dependency.unused-runtime-dependency",
+      "true_positive": {
+        "flagged": 10,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 3,
+        "missed": 3
+      },
+      "debatable": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "precision": 0.7692307692307693,
+      "judged_now": {
+        "true_positive": 10,
+        "false_positive": 3,
+        "debatable": 0
+      },
+      "when_labelled": {
+        "true_positive": 10,
+        "false_positive": 6,
+        "debatable": 0,
+        "precision": 0.625
       }
     },
     {
@@ -517,11 +617,11 @@
       },
       "false_positive": {
         "flagged": 0,
-        "missed": 7
+        "missed": 13
       },
       "debatable": {
         "flagged": 0,
-        "missed": 0
+        "missed": 2
       },
       "precision": 1,
       "judged_now": {
@@ -531,9 +631,9 @@
       },
       "when_labelled": {
         "true_positive": 3,
-        "false_positive": 7,
-        "debatable": 0,
-        "precision": 0.3
+        "false_positive": 13,
+        "debatable": 2,
+        "precision": 0.1875
       }
     },
     {
@@ -593,28 +693,28 @@
     {
       "rule": "docs.undocumented-env-vars",
       "true_positive": {
-        "flagged": 6,
+        "flagged": 8,
         "missed": 0
       },
       "false_positive": {
         "flagged": 0,
-        "missed": 5
+        "missed": 8
       },
       "debatable": {
-        "flagged": 0,
+        "flagged": 1,
         "missed": 0
       },
       "precision": 1,
       "judged_now": {
-        "true_positive": 6,
+        "true_positive": 8,
         "false_positive": 0,
-        "debatable": 0
+        "debatable": 1
       },
       "when_labelled": {
-        "true_positive": 6,
-        "false_positive": 5,
-        "debatable": 0,
-        "precision": 0.5454545454545454
+        "true_positive": 8,
+        "false_positive": 8,
+        "debatable": 1,
+        "precision": 0.5
       }
     },
     {
@@ -634,111 +734,187 @@
       "precision": 1
     },
     {
-      "rule": "performance.sequential-await-in-loop",
+      "rule": "performance.blocking-work",
       "true_positive": {
-        "flagged": 6,
+        "flagged": 1,
         "missed": 0
       },
       "false_positive": {
-        "flagged": 4,
-        "missed": 3
+        "flagged": 5,
+        "missed": 0
       },
       "debatable": {
         "flagged": 2,
         "missed": 0
       },
-      "precision": 0.6,
+      "precision": 0.16666666666666666,
       "judged_now": {
-        "true_positive": 6,
-        "false_positive": 4,
+        "true_positive": 1,
+        "false_positive": 5,
         "debatable": 2
       },
       "when_labelled": {
-        "true_positive": 6,
-        "false_positive": 7,
+        "true_positive": 1,
+        "false_positive": 5,
         "debatable": 2,
-        "precision": 0.46153846153846156
+        "precision": 0.16666666666666666
+      }
+    },
+    {
+      "rule": "performance.sequential-await-in-loop",
+      "true_positive": {
+        "flagged": 7,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 7,
+        "missed": 6
+      },
+      "debatable": {
+        "flagged": 4,
+        "missed": 0
+      },
+      "precision": 0.5,
+      "judged_now": {
+        "true_positive": 7,
+        "false_positive": 7,
+        "debatable": 4
+      },
+      "when_labelled": {
+        "true_positive": 7,
+        "false_positive": 13,
+        "debatable": 4,
+        "precision": 0.35
       }
     },
     {
       "rule": "reliability.defect-prone-file",
       "true_positive": {
-        "flagged": 2,
-        "missed": 2
-      },
-      "false_positive": {
-        "flagged": 0,
-        "missed": 0
-      },
-      "debatable": {
-        "flagged": 1,
-        "missed": 2
-      },
-      "precision": 1,
-      "judged_now": {
-        "true_positive": 2,
-        "false_positive": 0,
-        "debatable": 1
-      },
-      "when_labelled": {
-        "true_positive": 4,
-        "false_positive": 0,
-        "debatable": 3,
-        "precision": 1
-      }
-    },
-    {
-      "rule": "reliability.http-call-without-timeout",
-      "true_positive": {
-        "flagged": 3,
-        "missed": 0
+        "flagged": 5,
+        "missed": 3
       },
       "false_positive": {
         "flagged": 1,
-        "missed": 2
-      },
-      "debatable": {
-        "flagged": 9,
         "missed": 0
       },
-      "precision": 0.75,
+      "debatable": {
+        "flagged": 8,
+        "missed": 2
+      },
+      "precision": 0.8333333333333334,
       "judged_now": {
-        "true_positive": 3,
+        "true_positive": 5,
         "false_positive": 1,
-        "debatable": 9
+        "debatable": 8
       },
       "when_labelled": {
-        "true_positive": 3,
-        "false_positive": 3,
-        "debatable": 9,
-        "precision": 0.5
+        "true_positive": 8,
+        "false_positive": 1,
+        "debatable": 10,
+        "precision": 0.8888888888888888
       }
     },
     {
-      "rule": "reliability.swallowed-error",
+      "rule": "reliability.fix-missed-copy",
       "true_positive": {
         "flagged": 0,
         "missed": 0
       },
       "false_positive": {
-        "flagged": 2,
-        "missed": 0
+        "flagged": 1,
+        "missed": 2
       },
       "debatable": {
-        "flagged": 2,
+        "flagged": 0,
         "missed": 0
       },
       "precision": 0,
       "judged_now": {
         "true_positive": 0,
+        "false_positive": 1,
+        "debatable": 0
+      },
+      "when_labelled": {
+        "true_positive": 0,
+        "false_positive": 3,
+        "debatable": 0,
+        "precision": 0
+      }
+    },
+    {
+      "rule": "reliability.http-call-without-timeout",
+      "true_positive": {
+        "flagged": 5,
+        "missed": 1
+      },
+      "false_positive": {
+        "flagged": 3,
+        "missed": 3
+      },
+      "debatable": {
+        "flagged": 10,
+        "missed": 4
+      },
+      "precision": 0.625,
+      "judged_now": {
+        "true_positive": 5,
+        "false_positive": 3,
+        "debatable": 10
+      },
+      "when_labelled": {
+        "true_positive": 6,
+        "false_positive": 6,
+        "debatable": 14,
+        "precision": 0.5
+      }
+    },
+    {
+      "rule": "reliability.silent-wait",
+      "true_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 2
+      },
+      "debatable": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "precision": null,
+      "when_labelled": {
+        "true_positive": 0,
+        "false_positive": 2,
+        "debatable": 0,
+        "precision": 0
+      }
+    },
+    {
+      "rule": "reliability.swallowed-error",
+      "true_positive": {
+        "flagged": 1,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 2,
+        "missed": 5
+      },
+      "debatable": {
+        "flagged": 2,
+        "missed": 0
+      },
+      "precision": 0.3333333333333333,
+      "judged_now": {
+        "true_positive": 1,
         "false_positive": 2,
         "debatable": 2
       },
       "when_labelled": {
-        "true_positive": 0,
-        "false_positive": 2,
+        "true_positive": 1,
+        "false_positive": 7,
         "debatable": 2,
-        "precision": 0
+        "precision": 0.125
       }
     },
     {
@@ -749,23 +925,23 @@
       },
       "false_positive": {
         "flagged": 0,
-        "missed": 0
+        "missed": 5
       },
       "debatable": {
-        "flagged": 1,
-        "missed": 0
+        "flagged": 0,
+        "missed": 2
       },
       "precision": 1,
       "judged_now": {
         "true_positive": 1,
         "false_positive": 0,
-        "debatable": 1
+        "debatable": 0
       },
       "when_labelled": {
         "true_positive": 1,
-        "false_positive": 0,
-        "debatable": 1,
-        "precision": 1
+        "false_positive": 5,
+        "debatable": 2,
+        "precision": 0.16666666666666666
       }
     },
     {
@@ -775,23 +951,50 @@
         "missed": 0
       },
       "false_positive": {
-        "flagged": 0,
+        "flagged": 4,
         "missed": 1
       },
       "debatable": {
         "flagged": 3,
         "missed": 0
       },
-      "precision": null,
+      "precision": 0,
       "judged_now": {
         "true_positive": 0,
-        "false_positive": 0,
+        "false_positive": 4,
         "debatable": 3
       },
       "when_labelled": {
         "true_positive": 0,
-        "false_positive": 1,
+        "false_positive": 5,
         "debatable": 3,
+        "precision": 0
+      }
+    },
+    {
+      "rule": "security.insecure-random-token",
+      "true_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 1,
+        "missed": 3
+      },
+      "debatable": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "precision": 0,
+      "judged_now": {
+        "true_positive": 0,
+        "false_positive": 1,
+        "debatable": 0
+      },
+      "when_labelled": {
+        "true_positive": 0,
+        "false_positive": 4,
+        "debatable": 0,
         "precision": 0
       }
     },
@@ -818,34 +1021,73 @@
       }
     },
     {
-      "rule": "security.unpinned-ci-actions",
+      "rule": "security.shell-command-from-input",
       "true_positive": {
-        "flagged": 8,
+        "flagged": 0,
         "missed": 0
       },
       "false_positive": {
         "flagged": 0,
-        "missed": 0
+        "missed": 3
       },
       "debatable": {
-        "flagged": 5,
+        "flagged": 0,
         "missed": 0
       },
-      "precision": 1,
-      "judged_now": {
-        "true_positive": 8,
-        "false_positive": 0,
-        "debatable": 5
-      },
+      "precision": null,
       "when_labelled": {
-        "true_positive": 8,
-        "false_positive": 0,
-        "debatable": 5,
-        "precision": 1
+        "true_positive": 0,
+        "false_positive": 3,
+        "debatable": 0,
+        "precision": 0
       }
     },
     {
-      "rule": "ux.click-handler-not-keyboard-accessible",
+      "rule": "security.tls-verification-disabled",
+      "true_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 1
+      },
+      "debatable": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "precision": null,
+      "when_labelled": {
+        "true_positive": 0,
+        "false_positive": 1,
+        "debatable": 0,
+        "precision": 0
+      }
+    },
+    {
+      "rule": "security.unpinned-base-image",
+      "true_positive": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 0,
+        "missed": 4
+      },
+      "debatable": {
+        "flagged": 0,
+        "missed": 1
+      },
+      "precision": null,
+      "when_labelled": {
+        "true_positive": 0,
+        "false_positive": 4,
+        "debatable": 1,
+        "precision": 0
+      }
+    },
+    {
+      "rule": "security.unpinned-ci-actions",
       "true_positive": {
         "flagged": 9,
         "missed": 0
@@ -855,20 +1097,47 @@
         "missed": 0
       },
       "debatable": {
-        "flagged": 0,
+        "flagged": 7,
         "missed": 0
       },
       "precision": 1,
       "judged_now": {
         "true_positive": 9,
         "false_positive": 0,
-        "debatable": 0
+        "debatable": 7
       },
       "when_labelled": {
         "true_positive": 9,
         "false_positive": 0,
-        "debatable": 0,
+        "debatable": 7,
         "precision": 1
+      }
+    },
+    {
+      "rule": "ux.click-handler-not-keyboard-accessible",
+      "true_positive": {
+        "flagged": 11,
+        "missed": 0
+      },
+      "false_positive": {
+        "flagged": 1,
+        "missed": 0
+      },
+      "debatable": {
+        "flagged": 0,
+        "missed": 0
+      },
+      "precision": 0.9166666666666666,
+      "judged_now": {
+        "true_positive": 11,
+        "false_positive": 1,
+        "debatable": 0
+      },
+      "when_labelled": {
+        "true_positive": 11,
+        "false_positive": 1,
+        "debatable": 0,
+        "precision": 0.9166666666666666
       }
     }
   ],

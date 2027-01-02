@@ -563,7 +563,7 @@ describe('FactIndex', () => {
       file: from, specifier: `./${to}`, kind: 'relative' as const, resolved: to, typeOnly: false, dynamic: false, loc: { file: from, line, column: 1 }, ...extra,
     });
     const pkg = (dir: string, dependencies: Record<string, string>, dependencyLines?: Record<string, number>) => ({
-      manifest: `${dir}/package.json`, dir, ecosystem: 'npm' as const, private: true, isWorkspaceRoot: false, lockfile: 'pnpm-lock.yaml',
+      manifest: `${dir}/package.json`, dir, name: dir, ecosystem: 'npm' as const, private: true, isWorkspaceRoot: false, lockfile: 'pnpm-lock.yaml',
       dependencies, devDependencies: {}, peerDependencies: {}, scripts: {}, ...(dependencyLines ? { dependencyLines } : {}),
     });
     const f = facts({
@@ -579,7 +579,7 @@ describe('FactIndex', () => {
       ],
       packages: [
         pkg('web', { zod: '^3.23.0', lodash: '^4.17.21', 'left-pad': '^1.3.0' }, { zod: 12, lodash: 13, 'left-pad': 14 }),
-        pkg('api', { zod: '^4.0.0' }), // written on one line: no declaration line known
+        pkg('api', { zod: '^4.0.0', web: 'workspace:*' }), // written on one line: no declaration line known
       ],
     });
     const ix = new FactIndex(f);
@@ -773,12 +773,12 @@ describe('project configuration and calibration', () => {
 describe('dependency.version-drift', () => {
   it('flags ranges that no single version satisfies, never ranges that share versions', async () => {
     const pkg = (dir: string, dependencies: Record<string, string>) => ({
-      manifest: `${dir}/package.json`, dir, ecosystem: 'npm' as const, private: true, isWorkspaceRoot: false, lockfile: 'pnpm-lock.yaml',
+      manifest: `${dir}/package.json`, dir, name: `@shop/${dir}`, ecosystem: 'npm' as const, private: true, isWorkspaceRoot: false, lockfile: 'pnpm-lock.yaml',
       dependencies, devDependencies: {}, peerDependencies: {}, scripts: {},
     });
     const f = facts({
       packages: [
-        pkg('web', { zod: '^3.23.0', eslint: '^9', '@vitejs/plugin-react': '^4' }),
+        pkg('web', { zod: '^3.23.0', eslint: '^9', '@vitejs/plugin-react': '^4', '@shop/api': 'workspace:*' }),
         pkg('api', { zod: '^3.24.0', eslint: '^10.6.0', '@vitejs/plugin-react': '^4.7.0' }),
       ],
     });
@@ -791,15 +791,36 @@ describe('dependency.version-drift', () => {
     expect(drift[0]!.locations.map((l) => l.file).sort()).toEqual(['api/package.json', 'web/package.json']);
   });
 
+  it('is of packages that end up in one program, and not of two installed or shipped apart', async () => {
+    const pkg = (dir: string, dependencies: Record<string, string>, more: Partial<ProjectFacts['packages'][number]> = {}) => ({
+      manifest: dir ? `${dir}/package.json` : 'package.json', dir, name: dir || 'root', ecosystem: 'npm' as const, private: true, isWorkspaceRoot: false, lockfile: 'pnpm-lock.yaml',
+      dependencies, devDependencies: {}, peerDependencies: {}, scripts: {}, ...more,
+    });
+    const drift = (packages: ProjectFacts['packages']) => {
+      const f = facts({ packages });
+      return allRules().find((r) => r.id === 'dependency.version-drift')!.check(f, new FactIndex(f)).map((hit) => hit.locations.map((l) => l.file).sort());
+    };
+    const [docs, ui] = [pkg('docs', { icons: '^2' }), pkg('ui', { icons: '^1' })];
+    // A site of documents and the product: one workspace, and nothing of either in the other
+    expect(drift([docs, ui, pkg('app', { ui: 'workspace:*' })])).toEqual([]);
+    // One program has both: it asks for the one that asks for the other, or a third asks for both
+    expect(drift([docs, ui, pkg('app', { ui: '*', docs: '*' })])).toEqual([['docs/package.json', 'ui/package.json']]);
+    expect(drift([pkg('app', { icons: '^2', kit: '*' }), pkg('kit', { ui: '*' }), ui, pkg('site', { icons: '^3' })])).toEqual([['app/package.json', 'ui/package.json']]);
+    // The root of a workspace installs its tools for all of it, and for nothing with an install of its own
+    const root = pkg('', { icons: '^3' }, { isWorkspaceRoot: true });
+    expect(drift([root, ui])).toEqual([['package.json', 'ui/package.json']]);
+    expect(drift([root, { ...ui, lockfile: 'ui/pnpm-lock.yaml' }])).toEqual([]);
+  });
+
   it('says what holds a package on the older range, and leaves it as information: there is nothing to do yet', async () => {
     const plugin = { by: 'eslint-plugin-react@7.37.5', range: '^3 || ^4 || ^5 || ^6 || ^7 || ^8 || ^9.7' };
     const pkg = (dir: string, dependencies: Record<string, string>, peerConstraints?: Record<string, Array<{ by: string; range: string }>>) => ({
-      manifest: `${dir}/package.json`, dir, ecosystem: 'npm' as const, private: true, isWorkspaceRoot: false, lockfile: 'pnpm-lock.yaml',
+      manifest: `${dir}/package.json`, dir, name: dir, ecosystem: 'npm' as const, private: true, isWorkspaceRoot: false, lockfile: 'pnpm-lock.yaml',
       dependencies, devDependencies: {}, peerDependencies: {}, scripts: {}, ...(peerConstraints ? { peerConstraints } : {}),
     });
     const run = async (constraints?: Record<string, Array<{ by: string; range: string }>>) => {
       const findings: Finding[] = [];
-      const f = facts({ packages: [pkg('web', { eslint: '^9' }, constraints), pkg('root', { eslint: '^10.6.0' }, constraints)] });
+      const f = facts({ packages: [pkg('web', { eslint: '^9' }, constraints), pkg('root', { eslint: '^10.6.0', web: '*' }, constraints)] });
       for (const a of createDefaultAnalyzers()) findings.push(...(await a.analyze(ctx(f))));
       return findings.filter((x) => x.metadata?.['rule_id'] === 'dependency.version-drift');
     };

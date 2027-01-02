@@ -5,23 +5,23 @@
 As found, in `apps/web/package.json`:
 
 ```json
-{ "name": "web", "version": "1.0.0", "private": true, "dependencies": { "zod": "^3.25.0" } }
+{ "name": "web", "version": "1.0.0", "private": true, "dependencies": { "@shop/orders": "*", "zod": "^3.25.0" } }
 ```
 
-As found, in `apps/api/package.json`:
+As found, in `packages/orders/package.json`:
 
 ```json
-{ "name": "api", "version": "1.0.0", "private": true, "dependencies": { "zod": "^4.1.0" } }
+{ "name": "@shop/orders", "version": "1.0.0", "private": true, "dependencies": { "zod": "^4.1.0" } }
 ```
 
 As advised, in `apps/web/package.json`:
 
 ```json
-{ "name": "web", "version": "1.0.0", "private": true, "dependencies": { "zod": "^4.1.0" } }
+{ "name": "web", "version": "1.0.0", "private": true, "dependencies": { "@shop/orders": "*", "zod": "^4.1.0" } }
 ```
 
 Beside it, `package.json`:
 
 ```json
-{ "name": "shop", "private": true, "workspaces": ["apps/*"] }
+{ "name": "shop", "private": true, "workspaces": ["apps/*", "packages/*"] }
 ```

@@ -28,7 +28,7 @@ import { defaultHandlerOf, routeConfigOf, routeModuleOf } from './placed-routes.
 import { asksForUnchecked, MOST_BEFORE, offersUnchecked } from './tls-choice.js';
 import { noFacts, type FileFacts } from './file-facts.js';
 import { assignsSecret, redact, settleSecrets } from './secrets.js';
-import { asksAPerson, awaitsIterationWork, countedBy, endsOnLastTry, iterationsIndependent, saysItRanOut, statementsAfter } from './ts-loops.js';
+import { asksAPerson, awaitsIterationWork, countedBy, endsOnLastTry, goesThroughAList, iterationsIndependent, saysItRanOut, statementsAfter } from './ts-loops.js';
 import { erasedImports, exportsOf, importBindings, importedNames, loadBindings, reexportedNames, takenFrom } from './ts-module.js';
 import { CallRecorder, calleeRef, resultIsKept } from './ts-calls.js';
 import { Carried, HANDS_ITEMS } from './ts-carried.js';
@@ -857,10 +857,24 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     }
   };
 
+  /**
+   * Whether all that is tried is one question that fails to say no: whether
+   * a text is an address, a number, a pattern, or a file of settings is
+   * there that need not be (`loadEnvFile()`). The code goes on with the answer.
+   */
+  const onlyAsks = (block: ts.Block): boolean => {
+    const [only, ...more] = block.statements;
+    if (!only || more.length > 0) return false;
+    let asked = ts.isExpressionStatement(only) ? only.expression : ts.isVariableStatement(only) ? only.declarationList.declarations[0]?.initializer : undefined;
+    while (asked && (ts.isAwaitExpression(asked) || ts.isParenthesizedExpression(asked) || (ts.isBinaryExpression(asked) && asked.operatorToken.kind === ts.SyntaxKind.EqualsToken))) asked = ts.isBinaryExpression(asked) ? asked.right : asked.expression;
+    if (!asked || !(ts.isCallExpression(asked) || ts.isNewExpression(asked))) return false;
+    return /^((process\.)?loadEnvFile|BigInt|URL|RegExp|decodeURI(Component)?|atob)$/.test(asked.expression.getText(sf));
+  };
+
   const catchClause = (clause: ts.CatchClause, qualifier: string): void => {
     // An empty catch that carries a comment is a documented, deliberate choice.
     const commented = /\/\/|\/\*/.test(clause.block.getText(sf));
-    if (clause.block.statements.length === 0 && !commented) {
+    if (clause.block.statements.length === 0 && !commented && !(ts.isTryStatement(clause.parent) && onlyAsks(clause.parent.tryBlock))) {
       out.errorHandling.push({ kind: 'empty_catch', loc: loc(clause), ...enclosing() });
     }
     const handles = handlesCaughtError(clause, sf);
@@ -901,7 +915,7 @@ export function extractTypeScript(path: string, content: string, kind: ts.Script
     if (!/\bawait\b/.test(body) || !/\bsetTimeout\b|\b(sleep|delay|wait|pause|backoff|waitForTimeout)\s*\(/.test(body)) return;
     // It is a wait, not paced work: it can stop before the count (a condition beside the count, or a way out of the body)
     const stopsEarly = /&&|\|\|/.test(condition.getText(sf)) || /\b(break|return)\b/.test(body);
-    if (!stopsEarly) return;
+    if (!stopsEarly || goesThroughAList(condition, counter, node.statement)) return;
     // Running out can say so inside (an exit on a condition of the count: the last try throws or returns its result), or after the loop
     if (endsOnLastTry(node.statement, counter)) return;
     // What it waited for is checked within the next few statements (a cleanup can come first)

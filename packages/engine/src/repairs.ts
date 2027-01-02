@@ -270,12 +270,16 @@ class Written {
 
 const meet = (a: Place, b: Place): boolean => a.file === b.file && a.from < b.from + b.count && b.from < a.from + a.count;
 
-/** The change in the shape it is found elsewhere in, with where it stands and where the code from before it is left. */
-function missedBy(shapes: readonly Change[], written: Written): Omit<MissedRepairFact, 'commit'> | undefined {
+/**
+ * The change in the shape it is found elsewhere in, with where it stands and where the code from before it is left.
+ *
+ * @param open - The files the repairing commit changed: whoever made it had them open, and another of them that kept its lines was left so, or repaired in its own way.
+ */
+function missedBy(shapes: readonly Change[], written: Written, open: ReadonlySet<string>): Omit<MissedRepairFact, 'commit'> | undefined {
   for (const { file, before, since, wrong, right } of shapes) {
     const repaired = written.placesOf(since).find((place) => place.file === file.now);
     if (!repaired) continue; // what it repaired has changed again: what the repair says of today's code is not known
-    const left = written.placesOf(before).filter((place) => !meet(place, repaired) && written.writtenFor(place, wrong[0]!) === written.writtenFor(repaired, right[0]!)
+    const left = written.placesOf(before).filter((place) => !meet(place, repaired) && (place.file === repaired.file || !open.has(place.file)) && written.writtenFor(place, wrong[0]!) === written.writtenFor(repaired, right[0]!)
       && !isAdapted(repaired.file, right.map((i) => since[i]!), place.file, wrong.map((i) => before[i]!))
       && written.isCode(place, wrong) && before.length - wrong.length + written.alikeAround(place, repaired) >= ALIKE_AT_LEAST && written.sharedAround(repaired, place) >= SHARED_AT_LEAST);
     if (left.length === 0 || left.length > LEFT_AT_MOST) continue;
@@ -338,7 +342,9 @@ export async function missedRepairs(root: string, repaired: readonly RepairedFil
   const changes = hunks.flatMap(({ file, lines }) => changesIn(lines, file, added.get(file.commit)!));
   if (changes.length === 0) return [];
   const written = new Written(files, new Set(changes.flat().flatMap((c) => [...c.before, ...c.since])));
-  const missed = changes.flatMap((shapes) => { const found = missedBy(shapes, written); return found ? [{ commit: shapes[0]!.file.commit, ...found }] : []; });
+  const open = new Map<number, Set<string>>();
+  for (const { commit, now } of repaired) open.set(commit, (open.get(commit) ?? new Set()).add(now));
+  const missed = changes.flatMap((shapes) => { const found = missedBy(shapes, written, open.get(shapes[0]!.file.commit)!); return found ? [{ commit: shapes[0]!.file.commit, ...found }] : []; });
   // The same change made in several places of a file is one repair
   return [...new Map(missed.map((m) => [JSON.stringify([m.commit, m.left]), m])).values()];
 }

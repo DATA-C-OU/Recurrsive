@@ -26,7 +26,7 @@ export function Switch({
   saving?: boolean;
 }) {
   return (
-    <label className={clsx("inline-flex shrink-0 items-center gap-2 text-xs", disabled || saving ? "cursor-not-allowed" : "cursor-pointer")}>
+    <label className={clsx("inline-flex min-h-6 shrink-0 items-center gap-2 text-xs", disabled || saving ? "cursor-not-allowed" : "cursor-pointer")}>
       <input
         type="checkbox"
         role="switch"

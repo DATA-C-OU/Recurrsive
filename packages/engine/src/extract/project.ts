@@ -8,6 +8,7 @@ import yaml from 'js-yaml';
 import { parseConfigText } from './ts-parse.js';
 import type { ApiSpecFact, CiFact, ContainerFact, DocFact, EnvVarFact, LockedPackageFact, MigrationFact, PackageFact } from '#core';
 import type { InventoryEntry } from '../inventory.js';
+import { shippedStages, stagesOf, startsAsRoot, type Instruction } from './dockerfile.js';
 import { lockedPackages, lockfileEcosystem, overridesIn, packageManagerOf, record, type LockedPackage } from './lockfiles.js';
 import { addUnder, inTextOrder, appendAll, isProgrammingLanguage } from '#core';
 import { Reading } from '../reading.js';
@@ -563,31 +564,25 @@ export function extractCi(files: InventoryEntry[], rootScripts: Record<string, s
   return out;
 }
 
-export function extractContainers(files: InventoryEntry[]): ContainerFact[] {
+/** The shell scripts of a project by their file name: what a Dockerfile copies in and starts by another path. */
+export const shellScripts = (files: readonly InventoryEntry[]): ReadonlyMap<string, string> =>
+  new Map(files.flatMap((f) => (f.language === 'shell' && f.content !== undefined ? [[posix.basename(f.path), f.content] as const] : [])));
+
+/** The Dockerfiles of the project: the images each is built on, and what the one it ships starts, as whom. */
+export function extractContainers(files: InventoryEntry[], scripts: ReadonlyMap<string, string>): ContainerFact[] {
   const out: ContainerFact[] = [];
   for (const f of files) {
-    if (f.language !== 'dockerfile' || f.content === undefined || f.role === 'fixture' || f.role === 'example') continue;
-    const lines = f.content.split('\n');
+    if (f.language !== 'dockerfile' || f.content === undefined || f.role !== 'build') continue;
+    const stages = stagesOf(f.content);
     const baseImages: ContainerFact['baseImages'] = [];
-    let lastStageStart = 0;
-    const stageAliases = new Set<string>();
-    lines.forEach((raw, i) => {
-      const line = raw.trim();
-      const m = /^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?/i.exec(line);
-      if (!m) return;
-      lastStageStart = i;
-      const image = m[1]!;
-      if (m[2]) stageAliases.add(m[2].toLowerCase());
-      if (stageAliases.has(image.toLowerCase()) || image === 'scratch' || image.includes('${')) return;
+    for (const { image, on, line } of stages) {
+      // An earlier stage is no image, and one whose name is given when it is built is not known here
+      if (image === undefined || on || image === 'scratch') continue;
       const pinned = image.includes('@sha256:') ? 'digest' : /:[^/]+$/.test(image) && !image.endsWith(':latest') ? 'tag' : 'latest';
-      baseImages.push({ image, pinned, line: i + 1 });
-    });
-    const finalStage = lines.slice(lastStageStart);
-    const users = finalStage.map((l) => /^\s*USER\s+(\S+)/i.exec(l)?.[1]).filter((u): u is string => !!u);
-    const lastUser = users[users.length - 1];
+      baseImages.push({ image, pinned, line });
+    }
     out.push({
-      path: f.path, baseImages,
-      nonRootUser: !!lastUser && !/^(root|0)(:|$)/.test(lastUser),
+      path: f.path, baseImages, startsAsRoot: startsAsRoot(stages, (name) => scripts.get(name)),
       healthcheck: /^[ \t]*HEALTHCHECK[ \t]+(?!NONE)/im.test(f.content),
     });
   }
@@ -770,46 +765,13 @@ const PASSES_ON = /^\$\{?[A-Za-z_][A-Za-z0-9_]*(:?[-?][^}]*)?\}?$/;
 
 /** The `ENV` instructions of a Dockerfile's final stage and the stages it is built from: what the image it ships sets. */
 function dockerfileSets(f: InventoryEntry & { content: string }): EnvVarFact[] {
-  // A continued instruction is one instruction: its parts keep the line it starts on
-  const instructions: Array<{ text: string; line: number }> = [];
-  let open: { text: string; line: number } | undefined;
-  f.content.split('\n').forEach((raw, i) => {
-    const line = raw.replace(/\r$/, '');
-    if (!open && /^\s*(#|$)/.test(line)) return;
-    const part = line.replace(/\\\s*$/, '');
-    open = open ? { text: `${open.text} ${part.trim()}`, line: open.line } : { text: part.trim(), line: i + 1 };
-    if (!/\\\s*$/.test(line)) {
-      instructions.push(open);
-      open = undefined;
-    }
-  });
-  const stages: Array<{ alias?: string; from: string; env: EnvVarFact[] }> = [];
-  for (const { text, line } of instructions) {
-    const from = /^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?/i.exec(text);
-    if (from) {
-      stages.push({ from: from[1]!.toLowerCase(), ...(from[2] ? { alias: from[2].toLowerCase() } : {}), env: [] });
-      continue;
-    }
-    const env = /^ENV\s+(.+)$/i.exec(text);
-    const stage = stages.at(-1);
-    if (!env || !stage) continue;
-    const body = env[1]!.trim();
-    const pairs = /^[A-Za-z_][A-Za-z0-9_]*=/.test(body)
-      ? [...body.matchAll(/(?<![A-Za-z0-9_])([A-Za-z_][A-Za-z0-9_]*)=("[^"]*"|'[^']*'|\S*)/g)].map((m) => [m[1]!, m[2]!.replace(/^["']|["']$/g, '')] as const)
-      : [[body.split(/\s+/)[0]!, body.split(/\s+/).slice(1).join(' ')] as const];
-    for (const [name, value] of pairs) {
-      if (value !== '' && !PASSES_ON.test(value)) stage.env.push({ name, hasDefault: false, sets: true, loc: { file: f.path, line, column: 1 } });
-    }
-  }
-  const shipped: EnvVarFact[] = [];
-  const seen = new Set<number>();
-  for (let i = stages.length - 1; i >= 0 && !seen.has(i);) {
-    seen.add(i);
-    appendAll(shipped, stages[i]!.env);
-    const parent = stages[i]!.from;
-    i = stages.findIndex((s, j) => j < i && s.alias === parent);
-  }
-  return shipped;
+  const set = (i: Instruction): EnvVarFact[] => {
+    const pairs = /^[A-Za-z_][A-Za-z0-9_]*=/.test(i.rest)
+      ? [...i.rest.matchAll(/(?<![A-Za-z0-9_])([A-Za-z_][A-Za-z0-9_]*)=("[^"]*"|'[^']*'|\S*)/g)].map((m) => [m[1]!, m[2]!.replace(/^["']|["']$/g, '')] as const)
+      : [[i.rest.split(/\s+/)[0]!, i.rest.split(/\s+/).slice(1).join(' ')] as const];
+    return pairs.filter(([, value]) => value !== '' && !PASSES_ON.test(value)).map(([name]) => ({ name, hasDefault: false, sets: true, loc: { file: f.path, line: i.line, column: 1 } }));
+  };
+  return shippedStages(stagesOf(f.content)).flatMap((stage) => stage.instructions.filter((i) => i.word === 'ENV' && i.rest !== '').flatMap(set));
 }
 
 /** The literal values a Compose file gives its services' environments (`${NAME}` and an empty value pass one on, and set nothing). */

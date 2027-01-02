@@ -14,6 +14,15 @@ describe('health index', () => {
     expect(scoreFindings([f('info')], undefined).overall).toBe(100);
   });
 
+  it('is never 100 while a finding weighs, however large the project', () => {
+    for (const lines of [undefined, 20_000, 167_000, 10_000_000]) {
+      expect(scoreFindings([f('medium'), f('low')], lines).overall, String(lines)).toBeLessThan(100);
+      expect(dimensionScore(1, lines), String(lines)).toBeLessThan(100);
+      expect(scoreFindings([f('info')], lines).overall).toBe(100); // no weight of its own: its dimension says that it is there
+      expect(dimensionScore(0, lines)).toBe(100);
+    }
+  });
+
   it('maps every rule category to a dimension', () => {
     for (const category of OpportunityCategorySchema.options) expect(CATEGORY_DIMENSION[category], category).toBeDefined();
   });

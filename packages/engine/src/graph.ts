@@ -177,7 +177,7 @@ class GraphBuilder {
   private containers(): void {
     for (const c of this.facts.containers) {
       const id = this.entity('infrastructure_resource', c.path, c.path, {
-        kind: 'container_image', base_images: c.baseImages.map((b) => b.image), non_root: c.nonRootUser, healthcheck: c.healthcheck,
+        kind: 'container_image', base_images: c.baseImages.map((b) => b.image), starts_as_root: c.startsAsRoot, healthcheck: c.healthcheck,
       }, { source_location: { file: c.path } });
       this.relate('contains', this.repo, id);
     }

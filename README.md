@@ -57,21 +57,26 @@ so decisions carry over between runs and each run verifies the last one's
 
 Shown, by something that ran:
 
-- About two in three findings held up on code the rules had never seen. On
-  three public projects chosen before any result (vercel/ai-chatbot, the
-  FastAPI full-stack template and umami, at pinned commits, 12 December 2026)
-  a separate AI reviewer (not a person, and not shown the rules' code) read a
-  sample of 116 findings against the code, up to five per rule and project:
-  49 were true, 26 false and 41 debatable, so 49 of the 75 it could judge
-  (10 of 27, 5 of 8 and 34 of 40 by project; weighted by how many locations
-  each rule reported, 67%). On the first corpus (three public projects, one
-  of them this repository) it was 39 of 66 when first reviewed; the rules
-  were then corrected on those very findings, and of what they still flag
-  there 39 of 41 are true. That figure says the corrections held, not what
-  to expect on new code. For 25 of the 56 rules the precision a finding shows is
-  its author's estimate brought to what reviewers judged of the rule's
+- Fewer than half of the findings held up on code the rules had never seen.
+  On four public projects chosen before any result (miniflux, mealie,
+  uptime-kuma and documenso, at pinned commits, 2 January 2027) a separate AI
+  reviewer (not a person, and not shown the rules' code) read a sample of 171
+  findings against the code, up to three per rule and project: 62 were true,
+  69 false and 40 debatable, so 62 of the 131 it could judge (3 of 12, 12 of
+  25, 24 of 47 and 23 of 47 by project; weighted by how many locations each
+  rule reported, 62%). Three weeks earlier, on three other projects and with
+  fewer rules judged, it was 49 of 75. The rules that read how code is built
+  (cycles, copies, complexity, hotspots, what is imported) gave 46 true and 4
+  false; those that have to know what a place is for gave most of the rest.
+  What was wrong is being corrected by its kind: 39 of the 69 false ones are
+  no longer reported, and 7 of the true ones with them. On the first corpus
+  (three public projects, one of them this repository) it was 39 of 66 when
+  first reviewed; the rules were then corrected on those very findings, and
+  of what they still flag there 39 of 41 are true. That figure says the
+  corrections held, not what to expect on new code. For 31 of the 56 rules
+  the precision a finding shows is its author's estimate brought to what reviewers judged of the rule's
   findings (a debatable one counts half as true and half as false); for the
-  other 31 it is the author's estimate alone, and each finding says which. What it misses is not measured: of 10 known misses (8 in the first
+  other 25 it is the author's estimate alone, and each finding says which. What it misses is not measured: of 10 known misses (8 in the first
   corpus, 2 that Recurrsive had in itself), 3 are still missed. (A miss counts as caught only when a rule
   about that problem reports it there; a finding of another rule at the same
   line does not.) The labels are kept as they were given, so the first

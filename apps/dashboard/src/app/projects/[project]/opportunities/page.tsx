@@ -127,7 +127,7 @@ function OpportunityBrowser({ items, total }: { items: Opportunity[]; total: num
                 <li key={o.id} data-id={o.id} className={clsx("flex scroll-my-24 items-stretch border-l-2", active ? "border-l-brand bg-brand/6" : "border-l-transparent hover:bg-raised")}>
                   {canDecide && (
                     <label className="flex shrink-0 cursor-pointer items-start pl-3 pt-3">
-                      <input type="checkbox" checked={checked.has(o.id)} onChange={(e) => toggle(o.id, e.nativeEvent instanceof MouseEvent && e.nativeEvent.shiftKey)} className="h-4 w-4" />
+                      <input type="checkbox" checked={checked.has(o.id)} onChange={(e) => toggle(o.id, e.nativeEvent instanceof MouseEvent && e.nativeEvent.shiftKey)} />
                       <span className="sr-only">Select {o.title}</span>
                     </label>
                   )}
@@ -247,7 +247,7 @@ function ListHead({ count, shown, checked, onAll, onClear, onChanged }: {
       <div className="flex min-h-12 flex-wrap items-center gap-x-3 gap-y-2 border-l-2 border-transparent py-2 pl-3 pr-4">
         {checked && shown.length > 0 && (
           <label className="flex shrink-0 cursor-pointer items-center">
-            <input ref={box} type="checkbox" checked={every} onChange={every ? onClear : onAll} className="h-4 w-4" />
+            <input ref={box} type="checkbox" checked={every} onChange={every ? onClear : onAll} />
             <span className="sr-only">Select all</span>
           </label>
         )}

@@ -125,7 +125,7 @@ function ProviderForm({ onDone }: { onDone: () => void }) {
         </label>
         <RoleField label="Role for new accounts" value={defaultRole} onChange={setDefaultRole} />
         <label className="flex items-start gap-2 self-end pb-2 text-xs text-muted">
-          <input type="checkbox" checked={autoProvision} onChange={(e) => setAutoProvision(e.target.checked)} className="mt-0.5 h-4 w-4" />
+          <input type="checkbox" checked={autoProvision} onChange={(e) => setAutoProvision(e.target.checked)} className="mt-0.5" />
           <span>Create an account for anyone the provider signs in. Off: only people who already have an account through this provider.</span>
         </label>
         <label className="text-xs text-muted @3xl/page:col-span-2">

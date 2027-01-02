@@ -558,11 +558,11 @@ export const EXAMPLES: Readonly<Record<string, readonly RuleExample[]>> = {
       "files": [
         {
           "file": "apps/web/package.json",
-          "change": "-{ \"name\": \"web\", \"version\": \"1.0.0\", \"private\": true, \"dependencies\": { \"zod\": \"^3.25.0\" } }\n+{ \"name\": \"web\", \"version\": \"1.0.0\", \"private\": true, \"dependencies\": { \"zod\": \"^4.1.0\" } }"
+          "change": "-{ \"name\": \"web\", \"version\": \"1.0.0\", \"private\": true, \"dependencies\": { \"@shop/orders\": \"*\", \"zod\": \"^3.25.0\" } }\n+{ \"name\": \"web\", \"version\": \"1.0.0\", \"private\": true, \"dependencies\": { \"@shop/orders\": \"*\", \"zod\": \"^4.1.0\" } }"
         },
         {
-          "file": "apps/api/package.json",
-          "change": " { \"name\": \"api\", \"version\": \"1.0.0\", \"private\": true, \"dependencies\": { \"zod\": \"^4.1.0\" } }"
+          "file": "packages/orders/package.json",
+          "change": " { \"name\": \"@shop/orders\", \"version\": \"1.0.0\", \"private\": true, \"dependencies\": { \"zod\": \"^4.1.0\" } }"
         }
       ]
     }

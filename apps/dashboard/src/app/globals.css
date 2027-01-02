@@ -144,6 +144,20 @@ body {
   border-radius: 6px;
 }
 
+/* A box to tick, and a choice of one: as large as a finger needs where there is one. One rule, for every form (a switch draws its own) */
+input:is([type='checkbox'], [type='radio']):not(.sr-only) {
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+}
+@media (pointer: coarse) {
+  input:is([type='checkbox'], [type='radio']):not(.sr-only) {
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-block: 0;
+  }
+}
+
 /* A field drawn by what is around it: that is what shows it has the focus, not a second box inside */
 .field-frame > :is(input, textarea):focus-visible {
   outline: none;

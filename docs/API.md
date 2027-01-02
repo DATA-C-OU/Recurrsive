@@ -208,6 +208,7 @@ the product code in units of 20,000 lines, at least 1, from `product_lines`
 generated or vendored files, nor files in a language that is not parsed). A project of up to 20,000 lines is counted
 whole; a larger one is judged by how dense its findings are, so its index can
 move as it improves. A dimension scores `100 × e^(−findings / (10 × size))`.
+Either is 100 only when nothing counts against it: what still does leaves it at 99 or less.
 `previous_score` and `change` compare with the previous run only when both
 are on one scale: a run stored before its size was counted (`product_lines`
 `null`) was scored at size 1, so it is not compared with one divided over a

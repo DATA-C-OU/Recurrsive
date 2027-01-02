@@ -2323,6 +2323,1313 @@
           "reason": "The node `<div>` selects a journey node through onClick alone, with no role, tabIndex or key handler; the only focusable child is the tooltip trigger, which does not select."
         }
       ]
+    },
+    {
+      "url": "https://github.com/miniflux/v2",
+      "commit": "562ae5fbe89db3f1e292eaa4bc56510857022a6d",
+      "audit": "2027-01-02",
+      "drawn": "the first 3 locations of each rule, in file and line order, of 60 reported (scripts/precision-sample.mjs)",
+      "reported": {
+        "architecture.change-coupling": 2,
+        "architecture.complex-function": 25,
+        "architecture.hotspot": 6,
+        "architecture.knowledge-concentration": 2,
+        "architecture.oversized-module": 1,
+        "reliability.defect-prone-file": 18,
+        "reliability.fix-missed-copy": 1,
+        "reliability.http-call-without-timeout": 2,
+        "security.container-runs-as-root": 2,
+        "security.html-injection": 1
+      },
+      "labels": [
+        {
+          "rule": "architecture.change-coupling",
+          "file": "internal/integration/discord/discord.go",
+          "line": 1,
+          "label": "debatable",
+          "reason": "Counts hold (5 of 6 commits, 6b1748a7 and ba992dc8 in the last 90 days) and the two files are near copies, but five of the six commits are sweeps over many integrations (ba992dc8: 8 integration files, 706a92e7: 13, f9b756ec: 33, df7fc1e8: 20, 47e304f3: 3). Only 6b1748a7 (webhook URL in debug logs, fixed in both) is about this pair; changing one does not break the other."
+        },
+        {
+          "rule": "architecture.change-coupling",
+          "file": "internal/integration/slack/slack.go",
+          "line": 1,
+          "label": "debatable",
+          "reason": "Same pair seen from slack.go: same facts, same answer. slack.go:28-79 mirrors discord.go loop for loop, so drift is possible, but one package per provider with its own payload is the convention of internal/integration and most shared commits touched all providers."
+        },
+        {
+          "rule": "architecture.complex-function",
+          "file": "client/client.go",
+          "line": 1305,
+          "label": "false_positive",
+          "reason": "client/client.go:1305-1393 is one nil check around 18 independent `if field set { values.Set(...) }` and two one-line loops; the score of 41 is each flat `if` counted at depth 2. No branch interacts with another, so nothing has to be held in mind and adding a field is a 3-line change."
+        },
+        {
+          "rule": "architecture.complex-function",
+          "file": "internal/api/entry_handlers.go",
+          "line": 361,
+          "label": "debatable",
+          "reason": "internal/api/entry_handlers.go:361-473 is 113 lines, but almost all branches are guard clauses that answer an error and return; only one `if` is nested in another. Mixing validation, entity building and three store writes could be split, yet it reads top to bottom and has an integration test (entry_integration_test.go:817)."
+        },
+        {
+          "rule": "architecture.complex-function",
+          "file": "internal/cli/cli.go",
+          "line": 40,
+          "label": "true_positive",
+          "reason": "internal/cli/cli.go:40-249 parses flags, loads config, opens the log, builds assets, opens the database, migrates and dispatches about a dozen commands in one 210-line function whose order matters: 7d0ed5d2 had to move the -info/-version returns above the logger setup because they failed with a broken log file. internal/cli has no test file."
+        },
+        {
+          "rule": "architecture.hotspot",
+          "file": "client/client.go",
+          "line": 1305,
+          "label": "false_positive",
+          "reason": "The commit counts hold, but the file is not tangled: buildFilterQueryString is a flat list of independent checks (see 3) and only one of the 11 commits touched it (f96bee0d, adding fields). The other changes add new API methods, so the churn and the complex function do not meet."
+        },
+        {
+          "rule": "architecture.hotspot",
+          "file": "internal/api/entry_handlers.go",
+          "line": 361,
+          "label": "debatable",
+          "reason": "22 commits and 8 fixes check out, and importFeedEntryHandler was touched by 8 commits, but six of those were repository-wide refactors or sweeps and the function is linear guard clauses. The file is a busy 592-line handler collection; whether that is a hotspot to fix is a judgement."
+        },
+        {
+          "rule": "architecture.hotspot",
+          "file": "internal/googlereader/handler.go",
+          "line": 190,
+          "label": "true_positive",
+          "reason": "internal/googlereader/handler.go has 35 commits in the year, about half fixes; editTagHandler (190-323) mixes tag parsing, a two-state loop that compacts `entries` in place, four store updates and goroutines, and was fixed for wrong read/starred toggling (e4338950) and for error codes (1a4881cb, cf25337b)."
+        },
+        {
+          "rule": "architecture.knowledge-concentration",
+          "file": "internal/api/user_handlers.go",
+          "line": 1,
+          "label": "debatable",
+          "reason": "All 12 commits are by the founder under two names with one e-mail, as claimed. But that person wrote half of the project's commits in the year (337 of 671), the file is 281 lines of user CRUD with visible rules, and other people changed it in earlier years."
+        },
+        {
+          "rule": "architecture.knowledge-concentration",
+          "file": "internal/ui/ui.go",
+          "line": 1,
+          "label": "false_positive",
+          "reason": "The 12 commits are one author's, but internal/ui/ui.go is a flat table of mux.HandleFunc routes (30-188) with no hidden knowledge, and nine other people have changed it since 2023, so the claim that only one head knows what it relies on does not hold."
+        },
+        {
+          "rule": "architecture.oversized-module",
+          "file": "internal/database/migrations.go",
+          "line": 1,
+          "label": "false_positive",
+          "reason": "internal/database/migrations.go is the append-only, ordered list of schema migrations (line 15: 'Order is important. Add new migrations at the end of the list'). It has one responsibility, old entries are never edited, and its length is its history."
+        },
+        {
+          "rule": "reliability.defect-prone-file",
+          "file": "internal/api/entry_handlers.go",
+          "line": 1,
+          "label": "debatable",
+          "reason": "8 fix commits of 22 is right, but they are unrelated small corrections (null tags, 404 on a missing entry, enclosure proxying in lists, share-code status, query-builder chaining), several of them faults in storage. No repeated mistake or common design cause is visible in this file."
+        },
+        {
+          "rule": "reliability.defect-prone-file",
+          "file": "internal/api/user_handlers.go",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "Three of the fixes correct the same mistake in this file (ae6ac73c, 2ac30735, ae1f1351: UserByID answers nil, nil for a missing user), and the cause is still there: storage/user.go:571-572 returns nil, nil, and callers such as ui/subscription_choose.go:19-25 use user.ID without a nil check."
+        },
+        {
+          "rule": "reliability.defect-prone-file",
+          "file": "internal/config/options.go",
+          "line": 1,
+          "label": "debatable",
+          "reason": "5 of 14 is right, but cc92123b and f17c8fd3 only added a new option for a fix made elsewhere. The other three (308e1f96, 1d10e7a0, f01cb4e4) do repeat one gap, option values accepted without validation; since f01cb4e4 every numeric option has a validator, though nothing forces the next one to."
+        },
+        {
+          "rule": "reliability.fix-missed-copy",
+          "file": "internal/ui/subscription_choose.go",
+          "line": 59,
+          "label": "false_positive",
+          "reason": "Commit 2b1158c11b did fix subscription_choose.go: it added line 50, which replaces the form's Cookie, Username and Password with CredentialsFor(URL) before the call, so lines 59-61 read values that are already filtered."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "internal/ui/static/js/service_worker.js",
+          "line": 30,
+          "label": "false_positive",
+          "reason": "service_worker.js:22-30 calls fetch only when navigator.onLine is false and for navigations, inside a try whose catch serves the cached offline page. It passes on the browser's own page load, with the browser's own limits; no server is held and the failure path exists."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "internal/ui/static/js/webauthn_handler.js",
+          "line": 60,
+          "label": "debatable",
+          "reason": "webauthn_handler.js:60 is a browser fetch without AbortSignal to the site's own login-begin and register-begin routes. The page is not blocked and the button can be pressed again, but during a stall nothing tells the person; most maintainers leave this to the browser."
+        },
+        {
+          "rule": "security.container-runs-as-root",
+          "file": "packaging/debian/Dockerfile",
+          "line": 1,
+          "label": "false_positive",
+          "reason": "packaging/debian/Dockerfile is a package builder: the Makefile (151-158) runs it once with `docker run --rm` to produce a .deb. Nothing is served from it; the deployed images are packaging/docker/*, and the alpine one sets USER 65534."
+        },
+        {
+          "rule": "security.container-runs-as-root",
+          "file": "packaging/rpm/Dockerfile",
+          "line": 1,
+          "label": "false_positive",
+          "reason": "packaging/rpm/Dockerfile is the rpmbuild image, run once by `make rpm` (Makefile:142-149) to write a .rpm; it never runs the service, and its rpmbuild tree is laid out under /root on purpose."
+        },
+        {
+          "rule": "security.html-injection",
+          "file": "internal/ui/static/js/app.js",
+          "line": 789,
+          "label": "false_positive",
+          "reason": "app.js:789 puts in data.content from the own server, which passes through sanitizer.SanitizeHTML on this path (internal/reader/processor/processor.go:222). The sink uses a Trusted Types policy and the page's CSP only runs scripts with a nonce (internal/ui/view/view.go:63-64)."
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/mealie-recipes/mealie",
+      "commit": "cc2962f8aa7cf02e79c799af4fcafab26e027a8e",
+      "audit": "2027-01-02",
+      "drawn": "the first 3 locations of each rule, in file and line order, of 104 reported (scripts/precision-sample.mjs)",
+      "reported": {
+        "architecture.complex-function": 21,
+        "architecture.copied-function": 14,
+        "architecture.hotspot": 8,
+        "architecture.import-cycle": 2,
+        "dependency.version-drift": 2,
+        "performance.blocking-work": 3,
+        "performance.sequential-await-in-loop": 5,
+        "reliability.defect-prone-file": 26,
+        "reliability.fix-missed-copy": 1,
+        "reliability.http-call-without-timeout": 6,
+        "reliability.swallowed-error": 12,
+        "security.container-runs-as-root": 1,
+        "security.unpinned-base-image": 3
+      },
+      "labels": [
+        {
+          "rule": "architecture.complex-function",
+          "file": "dev/code-generation/gen_ts_types.py",
+          "line": 120,
+          "label": "debatable",
+          "reason": "dev/code-generation/gen_ts_types.py:120-192 is a real nested line-by-line state machine with three flags and no test. But it is a developer script, its docstring explains both passes, its output is committed and reviewed, and the function was last changed in 2024."
+        },
+        {
+          "rule": "architecture.complex-function",
+          "file": "frontend/app/components/Domain/Recipe/RecipeLastMade.vue",
+          "line": 313,
+          "label": "true_positive",
+          "reason": "RecipeLastMade.vue:313-413 creates the event, updates last-made, loops over child recipes and uploads the image with five try/catch blocks. The API client resolves failures instead of rejecting (composables/api/api-client.ts:16-22), so a failed image upload leaves imageError false and shows success: a path nobody tested."
+        },
+        {
+          "rule": "architecture.complex-function",
+          "file": "frontend/app/components/Domain/Recipe/RecipeList.vue",
+          "line": 86,
+          "label": "debatable",
+          "reason": "RecipeList.vue:86-138 has nested fraction/unit branches in a loop and no test, but it is 53 lines of straightforward string building for one label. The stronger point is that it rewrites the formatting in use-recipe-ingredients.ts, which the claim does not say."
+        },
+        {
+          "rule": "architecture.copied-function",
+          "file": "frontend/app/pages/admin/setup.vue",
+          "line": 336,
+          "label": "true_positive",
+          "reason": "admin/setup.vue:336-345 (handleCreateProvider) is line for line the same as pages/group/index.vue:129-138, and admin/manage/groups/[id].vue:122 holds a third variant. All belong in the existing useAIProviders composable."
+        },
+        {
+          "rule": "architecture.copied-function",
+          "file": "frontend/app/pages/admin/setup.vue",
+          "line": 347,
+          "label": "true_positive",
+          "reason": "admin/setup.vue:347-356 (handleUpdateProvider) is identical to pages/group/index.vue:140-149, with a third variant in admin/manage/groups/[id].vue:134."
+        },
+        {
+          "rule": "architecture.copied-function",
+          "file": "frontend/app/pages/admin/setup.vue",
+          "line": 358,
+          "label": "true_positive",
+          "reason": "admin/setup.vue:358-367 (handleDeleteProvider) is identical to pages/group/index.vue:151-160, with a third variant in admin/manage/groups/[id].vue:146."
+        },
+        {
+          "rule": "architecture.hotspot",
+          "file": "frontend/app/composables/recipes/use-recipe-ingredients.ts",
+          "line": 93,
+          "label": "true_positive",
+          "reason": "9 commits counting the move to frontend/app, 3 of them fixes, and at least four of them changed useParsedIngredientText (93-141): it nests decimal, fraction and minimum-value cases with HTML or plain output chosen by a flag. It has tests, which lowers the risk, but new display rules keep landing there."
+        },
+        {
+          "rule": "architecture.hotspot",
+          "file": "frontend/app/composables/use-query-filter-builder.ts",
+          "line": 537,
+          "label": "true_positive",
+          "reason": "9 commits in the year hold, one adding 324 lines; the file is 757 lines and the same switch on the field type is written out in getFieldFromFieldDef, buildQueryFilterString, fieldsFromJSON and fieldsToJSON (349, 467-490, 561-594, 621), so each new field type or operator must be added in every one."
+        },
+        {
+          "rule": "architecture.hotspot",
+          "file": "mealie/repos/repository_recipes.py",
+          "line": 383,
+          "label": "true_positive",
+          "reason": "22 commits, 16 of them titled fix, by 16 authors: checked in git. _update_locked (383-436) mixes slug rules, ownership fallback and three-level organizer resolution, and the year's fixes hit exactly these points (04fb3b98, 76cca686, a0bdca40, 26924ab0, 36e045d9)."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "mealie/schema/recipe/recipe_ingredient.py",
+          "line": 20,
+          "label": "true_positive",
+          "reason": "recipe_ingredient.py:20 imports RecipeDraft from recipe.py, whose line 471 imports back from recipe_ingredient at the bottom of the file (noqa: E402, then model_rebuild). It works only because schema/recipe/__init__.py loads .recipe first; loading recipe_ingredient first would fail."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "mealie/schema/recipe/recipe.py",
+          "line": 471,
+          "label": "true_positive",
+          "reason": "The other end of the same cycle: recipe.py:471 is an import at the end of the module, silenced with noqa: E402 and followed by three model_rebuild() calls that exist only to get around the cycle. Import order between the two files matters."
+        },
+        {
+          "rule": "dependency.version-drift",
+          "file": "frontend/package.json",
+          "line": 50,
+          "label": "false_positive",
+          "reason": "frontend and tests/e2e are separate pnpm projects with their own lockfiles and no shared workspace. @types/node holds type declarations only: nothing is bundled and no behaviour differs, so the named harm cannot occur."
+        },
+        {
+          "rule": "dependency.version-drift",
+          "file": "tests/e2e/package.json",
+          "line": 8,
+          "label": "false_positive",
+          "reason": "Same pair from tests/e2e/package.json:8: a standalone Playwright project with its own pnpm-lock.yaml, where a types-only dev dependency never meets the frontend's."
+        },
+        {
+          "rule": "performance.blocking-work",
+          "file": "mealie/core/security/providers/openid_provider.py",
+          "line": 316,
+          "label": "true_positive",
+          "reason": "routes/auth/auth.py:307 is an async route, and openid_provider.py:310-318 then downloads a picture with a synchronous httpx.Client on the event loop; its 15 s timeout is for each read, not for the whole."
+        },
+        {
+          "rule": "performance.blocking-work",
+          "file": "mealie/services/openai/openai.py",
+          "line": 238,
+          "label": "false_positive",
+          "reason": "services/openai/openai.py:238 copies a 45 KB image shipped with the package to a temporary folder on local disk, once per connection test that a group manager starts. The time is negligible and does not grow with input; the slow part, the provider call, is awaited."
+        },
+        {
+          "rule": "performance.blocking-work",
+          "file": "mealie/services/recipe/ai_recipe_service.py",
+          "line": 86,
+          "label": "debatable",
+          "reason": "ai_recipe_service.py:86 does run on the event loop, but open() of one local file costs nothing. What does block there is the next line, write_image, which makes the Pillow conversions synchronously (recipe_data_service.py:101). The place is worth looking at, the named call is not the reason."
+        },
+        {
+          "rule": "performance.sequential-await-in-loop",
+          "file": "frontend/app/composables/partials/use-actions-factory.ts",
+          "line": 181,
+          "label": "true_positive",
+          "reason": "use-actions-factory.ts:181-183 sends one DELETE per id and waits for each. It serves bulk delete and 'delete unused' on the group data pages (e.g. pages/group/data/foods.vue:515 and 670), where hundreds of ids are possible, and the calls do not depend on each other."
+        },
+        {
+          "rule": "performance.sequential-await-in-loop",
+          "file": "frontend/app/composables/shopping-list-page/sub-composables/use-shopping-list-item-actions.ts",
+          "line": 246,
+          "label": "false_positive",
+          "reason": "use-shopping-list-item-actions.ts:246-251 is the fallback after the server rejected a bulk write, and it resends one by one on purpose (243-245). The code says why requests must not overlap: the backend may merge items (277)."
+        },
+        {
+          "rule": "performance.sequential-await-in-loop",
+          "file": "frontend/app/composables/use-query-filter-builder.ts",
+          "line": 544,
+          "label": "false_positive",
+          "reason": "use-query-filter-builder.ts:544-600 only reaches the network when an organizer store is still empty (518), at most once per type; later parts reuse the loaded store. Running parts in parallel would load the same store twice. The rest of the loop is synchronous."
+        },
+        {
+          "rule": "reliability.defect-prone-file",
+          "file": "frontend/app/components/Domain/Recipe/RecipeCard.vue",
+          "line": 1,
+          "label": "debatable",
+          "reason": "6 fix commits of 10 is right, and three concern the same tag and footer layout (75217c1a, 272ce4a9, and d17791a9, which removes what 75217c1a added). The others are unrelated one-liners (URL wrap, image default, tag click) in a 203-line component whose footer has since been restructured."
+        },
+        {
+          "rule": "reliability.defect-prone-file",
+          "file": "frontend/app/components/Domain/Recipe/RecipeDialogAddToShoppingList.vue",
+          "line": 1,
+          "label": "debatable",
+          "reason": "5 of 13 holds, but the fixes are unrelated (double scaling of sub-recipes, a shadowed ref, UI polish, accessible names, a context setting) and only one is recent. The component is large at 556 lines, yet no repeated mistake is visible."
+        },
+        {
+          "rule": "reliability.defect-prone-file",
+          "file": "frontend/app/components/Domain/Recipe/RecipeIngredientEditor.vue",
+          "line": 1,
+          "label": "debatable",
+          "reason": "5 of 13 holds, but each fix is a different matter (create-item button, stacked variant, focus on a new row, truncation, mobile next key). Whether a 495-line form editor collecting these is a design fault is open."
+        },
+        {
+          "rule": "reliability.fix-missed-copy",
+          "file": "frontend/app/pages/group/migrations.vue",
+          "line": 313,
+          "label": "false_positive",
+          "reason": "migrations.vue:313-330 is the Nextcloud example, where nextcloud.zip with recipe.json, full.jpg and thumb.jpg is correct. The fix 3614b4e8e5 was that the Chowdown entry wrongly showed this tree; applying it here would introduce the fault."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "dev/code-generation/gen_ts_locales.py",
+          "line": 68,
+          "label": "false_positive",
+          "reason": "gen_ts_locales.py:68 is get_projects(), which nothing in the repository calls (only its definition matches), so this request is never made. The file is a developer and CI script, not a server."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "dev/code-generation/gen_ts_locales.py",
+          "line": 71,
+          "label": "debatable",
+          "reason": "gen_ts_locales.py:71 has no timeout, and the weekly locale-sync workflow runs it without timeout-minutes, so a stall would hold the job until GitHub's limit. No server or user waits on it, and a maintainer may well leave it."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "dev/code-generation/gen_ts_locales.py",
+          "line": 79,
+          "label": "debatable",
+          "reason": "gen_ts_locales.py:79-82 has no timeout either; same situation as 25: a weekly CI script talking to Crowdin, cheap to fix but without the consequence the claim describes."
+        },
+        {
+          "rule": "reliability.swallowed-error",
+          "file": "mealie/db/models/_model_utils/datetime.py",
+          "line": 47,
+          "label": "true_positive",
+          "reason": "mealie/db/models/_model_utils/datetime.py:43-48 catches every Exception and passes, with no comment or log. If the value is not what was expected, a naive or wrong value goes to the whole app although the class promises UTC; for a real datetime the call cannot fail, so the handler can only hide a fault."
+        },
+        {
+          "rule": "reliability.swallowed-error",
+          "file": "mealie/pkgs/safehttp/fetch.py",
+          "line": 154,
+          "label": "false_positive",
+          "reason": "safehttp/fetch.py:151-155 catches only ValueError from float(retry_after); the comment says an HTTP-date is ignored, and the default backoff set on line 149 is the fallback. Nothing is lost."
+        },
+        {
+          "rule": "reliability.swallowed-error",
+          "file": "mealie/repos/repository_group.py",
+          "line": 63,
+          "label": "false_positive",
+          "reason": "repository_group.py:61-64 tests whether the string is a UUID; on ValueError it stays a string and is looked up as a slug on the next lines. The exception is the expected branch, not a failure."
+        },
+        {
+          "rule": "security.container-runs-as-root",
+          "file": "docker/Dockerfile",
+          "line": 1,
+          "label": "false_positive",
+          "reason": "docker/Dockerfile has no USER, but its entry point drops privileges before the app starts: docker/entry.sh:20-26 sets up the abc user and runs `exec gosu $PUID` (default 911), so the server does not run as root."
+        },
+        {
+          "rule": "security.unpinned-base-image",
+          "file": "docker/Dockerfile",
+          "line": 49,
+          "label": "false_positive",
+          "reason": "docker/Dockerfile:49 uses python-base, a stage defined in the same file at line 26 from python:3.14-slim pinned by sha256 digest. The base image is pinned."
+        },
+        {
+          "rule": "security.unpinned-base-image",
+          "file": "docker/Dockerfile",
+          "line": 97,
+          "label": "false_positive",
+          "reason": "docker/Dockerfile:97 also builds on the local python-base stage, pinned by digest at line 26."
+        },
+        {
+          "rule": "security.unpinned-base-image",
+          "file": "docker/Dockerfile",
+          "line": 128,
+          "label": "false_positive",
+          "reason": "docker/Dockerfile:128 also builds on the local python-base stage, pinned by digest at line 26."
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/louislam/uptime-kuma",
+      "commit": "f890e8941de7c53c782f225b5ed4012b097bd699",
+      "audit": "2027-01-02",
+      "drawn": "the first 3 locations of each rule, in file and line order, of 247 reported (scripts/precision-sample.mjs)",
+      "reported": {
+        "architecture.change-coupling": 4,
+        "architecture.complex-function": 24,
+        "architecture.copied-function": 6,
+        "architecture.hotspot": 7,
+        "architecture.import-cycle": 12,
+        "architecture.knowledge-concentration": 2,
+        "architecture.oversized-module": 4,
+        "dependency.undeclared-import": 5,
+        "dependency.unused-runtime-dependency": 1,
+        "dependency.version-drift": 4,
+        "docs.undocumented-env-vars": 57,
+        "performance.blocking-work": 4,
+        "performance.sequential-await-in-loop": 41,
+        "reliability.defect-prone-file": 14,
+        "reliability.http-call-without-timeout": 30,
+        "reliability.silent-wait": 1,
+        "reliability.swallowed-error": 13,
+        "security.container-runs-as-root": 5,
+        "security.insecure-random-token": 1,
+        "security.shell-command-from-input": 9,
+        "security.tls-verification-disabled": 1,
+        "security.unpinned-base-image": 2
+      },
+      "labels": [
+        {
+          "rule": "architecture.change-coupling",
+          "file": "server/notification.js",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "Git confirms it (39 shared commits of 41 and 42 by path, close to the 37 and 91% said). Each new provider is registered by hand in both files (server/notification.js providerList, NotificationDialog.vue name lists), no test compares them, and CONTRIBUTING.md:117-119 says the maintainers would love a way to skip the server registration."
+        },
+        {
+          "rule": "architecture.change-coupling",
+          "file": "server/notification.js",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "Git confirms it (38 shared commits of 41 and 39). The same 119 providers are listed by hand in server/notification.js and src/components/notifications/index.js with no test holding them together, and CONTRIBUTING.md asks for ideas to remove both registration steps."
+        },
+        {
+          "rule": "architecture.change-coupling",
+          "file": "src/components/NotificationDialog.vue",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "Git confirms it (39 shared commits of 41 and 42 by path, close to the 37 and 91% said). Each new provider is registered by hand in both files (server/notification.js providerList, NotificationDialog.vue name lists), no test compares them, and CONTRIBUTING.md:117-119 says the maintainers would love a way to skip the server registration."
+        },
+        {
+          "rule": "architecture.complex-function",
+          "file": "extra/release/generate-changelog.mjs",
+          "line": 197,
+          "label": "true_positive",
+          "reason": "generate-changelog.mjs:231-283 nests for > try > if > for > try > if > if around spawning the model, parsing NDJSON and falling back; the parsing and the retry are separable, and no test covers them."
+        },
+        {
+          "rule": "architecture.complex-function",
+          "file": "server/model/monitor.js",
+          "line": 508,
+          "label": "true_positive",
+          "reason": "monitor.js:508-1173 is one 666-line closure holding the http, push and docker checks, retries, notification and scheduling, while other monitor types already live in server/monitor-types/; the numbers hold."
+        },
+        {
+          "rule": "architecture.complex-function",
+          "file": "server/model/monitor.js",
+          "line": 1752,
+          "label": "debatable",
+          "reason": "The score of 75 is right, but validate() (monitor.js:1752-1908) is a flat run of independent guard clauses (JSON.parse checks, ranges per type), at most three deep. It is repetitive and could move to the monitor types, but it is not hard to follow or risky to extend."
+        },
+        {
+          "rule": "architecture.copied-function",
+          "file": "server/notification-providers/discord.js",
+          "line": 269,
+          "label": "true_positive",
+          "reason": "The 19 lines, and even the TODO above them, are identical in discord.js:269-287 and fluxer.js:228-246; both classes extend NotificationProvider, where one copy could live."
+        },
+        {
+          "rule": "architecture.copied-function",
+          "file": "server/notification-providers/fluxer.js",
+          "line": 228,
+          "label": "true_positive",
+          "reason": "The 19 lines, and even the TODO above them, are identical in discord.js:269-287 and fluxer.js:228-246; both classes extend NotificationProvider, where one copy could live."
+        },
+        {
+          "rule": "architecture.copied-function",
+          "file": "server/notification-providers/pushplus.js",
+          "line": 45,
+          "label": "true_positive",
+          "reason": "checkStatus is line for line the same in pushplus.js:45, serverchan.js:82, wpush.js:39 and wxpusher.js:61, and all four extend NotificationProvider, the natural home for it."
+        },
+        {
+          "rule": "architecture.hotspot",
+          "file": "extra/release/generate-changelog.mjs",
+          "line": 197,
+          "label": "true_positive",
+          "reason": "Git confirms 6 commits without the reverts, and it understates the churn: the file was moved from extra/generate-changelog.mjs on 2026-08-22, where it had 8 more changes that year. The nested, untested generateChangelogAI is in a script that keeps being adjusted."
+        },
+        {
+          "rule": "architecture.hotspot",
+          "file": "server/model/monitor.js",
+          "line": 508,
+          "label": "true_positive",
+          "reason": "Git confirms 56 non-merge commits, 19 in the last 90 days, about 25 fixes and 31 people plus a bot, on a file whose 666-line beat() carries most of the behaviour; several fixes are regressions of earlier ones (#8149, #8169)."
+        },
+        {
+          "rule": "architecture.hotspot",
+          "file": "server/routers/api-router.js",
+          "line": 373,
+          "label": "true_positive",
+          "reason": "Git confirms 17 commits, 8 in 90 days, 9 fixes. The push handler (api-router.js:373-513) repeats the beat logic of monitor.js (retries, downCount, resend, stats, prometheus) inline, and recent fixes were for exactly that drift (#8163, #8360)."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "server/auth.ts",
+          "line": 9,
+          "label": "true_positive",
+          "reason": "auth.ts:9 imports values from better-auth.ts and better-auth.ts:16 imports auth.ts back; the 5 modules are auth, better-auth, database, util and simple-migration-server. Uses are deferred to calls, so it works today, but the code already orders requires around cycles (uptime-kuma-server.ts:654, server.js:4)."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "server/better-auth.ts",
+          "line": 16,
+          "label": "true_positive",
+          "reason": "auth.ts:9 imports values from better-auth.ts and better-auth.ts:16 imports auth.ts back; the 5 modules are auth, better-auth, database, util and simple-migration-server. Uses are deferred to calls, so it works today, but the code already orders requires around cycles (uptime-kuma-server.ts:654, server.js:4)."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "server/database.js",
+          "line": 12,
+          "label": "true_positive",
+          "reason": "database.js:12 requires simple-migration-server.js, which requires util.ts, which imports better-auth.ts, which imports database.js; database.js:16 also destructures auth from better-auth directly. The data layer depending on the auth layer and back is a real layering fault, harmless only while every use is deferred."
+        },
+        {
+          "rule": "architecture.knowledge-concentration",
+          "file": "server/better-auth.ts",
+          "line": 1,
+          "label": "debatable",
+          "reason": "11 of 12 commits are by one author, as said. That author is the project's owner and lead maintainer, and the file was created in July 2026 for the 3.0 beta, so the concentration is what a new feature by the lead looks like."
+        },
+        {
+          "rule": "architecture.knowledge-concentration",
+          "file": "server/routers/better-auth-router.ts",
+          "line": 1,
+          "label": "debatable",
+          "reason": "9 of 10 commits are by one author, as said. That is the project's owner, in a file created in July 2026 for the 3.0 beta; a maintainer could fairly answer that this is normal here."
+        },
+        {
+          "rule": "architecture.oversized-module",
+          "file": "server/model/monitor.js",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "2,276 lines: one model with the check loop, per-type checks, serialisation, statistics, notification, TLS handling and validation, while server/monitor-types/ exists to hold part of it."
+        },
+        {
+          "rule": "architecture.oversized-module",
+          "file": "server/server.js",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "server/server.js is 1,711 lines mixing start-up, the express routes, most socket handlers and shutdown, while server/socket-handlers/ and server/routers/ exist for them."
+        },
+        {
+          "rule": "architecture.oversized-module",
+          "file": "src/pages/EditMonitor.vue",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "src/pages/EditMonitor.vue is 4,610 lines: the form of every monitor type in one component, with no per-type components as the notifications have."
+        },
+        {
+          "rule": "dependency.undeclared-import",
+          "file": "extra/release/build-images.mjs",
+          "line": 10,
+          "label": "true_positive",
+          "reason": "dotenv is in neither package.json nor package-lock.json (six files import it, not five). CI installs it apart (extra/release/install-deps.mjs:32), but the declared scripts release-final and release-beta run release.mjs, which imports this file and dotenv, and fail after a normal npm ci; lib.mjs already uses loadEnvFile, so the import is a leftover."
+        },
+        {
+          "rule": "dependency.undeclared-import",
+          "file": "extra/release/create-draft-release.mjs",
+          "line": 8,
+          "label": "true_positive",
+          "reason": "dotenv is in neither package.json nor package-lock.json (six files import it, not five). CI installs it apart (extra/release/install-deps.mjs:32), but the declared scripts release-final and release-beta run release.mjs, which imports this file and dotenv, and fail after a normal npm ci; lib.mjs already uses loadEnvFile, so the import is a leftover."
+        },
+        {
+          "rule": "dependency.undeclared-import",
+          "file": "extra/release/merge-pr.mjs",
+          "line": 8,
+          "label": "true_positive",
+          "reason": "dotenv is in neither package.json nor package-lock.json (six files import it, not five). CI installs it apart (extra/release/install-deps.mjs:32), but the declared scripts release-final and release-beta run release.mjs, which imports this file and dotenv, and fail after a normal npm ci; lib.mjs already uses loadEnvFile, so the import is a leftover."
+        },
+        {
+          "rule": "dependency.unused-runtime-dependency",
+          "file": "package.json",
+          "line": 129,
+          "label": "true_positive",
+          "reason": "The only mention of nanoid outside the lock file is package.json:129; no source, script, test or config imports it. Other packages that need it bring their own."
+        },
+        {
+          "rule": "dependency.version-drift",
+          "file": "extra/push-examples/typescript-fetch/package.json",
+          "line": 8,
+          "label": "false_positive",
+          "reason": "The ^20.6.0 is in extra/push-examples/typescript-fetch/package.json, a standalone sample users copy out; the repository has no workspaces, nothing installs the two together, and nothing is shared or bundled between them."
+        },
+        {
+          "rule": "dependency.version-drift",
+          "file": "extra/push-examples/typescript-fetch/package.json",
+          "line": 11,
+          "label": "false_positive",
+          "reason": "The ^5.2.2 is in extra/push-examples/typescript-fetch/package.json, a standalone sample for users with its own install; there are no workspaces, so no duplicate bundle or inconsistent behaviour can follow."
+        },
+        {
+          "rule": "dependency.version-drift",
+          "file": "package.json",
+          "line": 184,
+          "label": "false_positive",
+          "reason": "The ^20.6.0 is in extra/push-examples/typescript-fetch/package.json, a standalone sample users copy out; the repository has no workspaces, nothing installs the two together, and nothing is shared or bundled between them."
+        },
+        {
+          "rule": "docs.undocumented-env-vars",
+          "file": "extra/checkout-pr.mjs",
+          "line": 4,
+          "label": "false_positive",
+          "reason": "checkout-pr.mjs:4 reads UPTIME_KUMA_GH_REPO, which extra/kuma-pr/index.mjs:22 sets and whose missing value is explained with an example by pr-lib.mjs:10. The list is also wrong in part: RELEASE_VERSION and RELEASE_BASE_BRANCH are named in .github/copilot-instructions.md, which also says user docs on variables are kept in the separate wiki. A few server variables (NOTIFICATION_PROXY, SQL_LOG) are indeed absent from this repository."
+        },
+        {
+          "rule": "docs.undocumented-env-vars",
+          "file": "extra/close-incorrect-issue.mjs",
+          "line": 6,
+          "label": "false_positive",
+          "reason": "ISSUE_NUMBER and ISSUE_USER_LOGIN are not configuration anyone sets: .github/workflows/close-incorrect-issue.yml:32-33 passes them from the event to this script, its only user. The list also counts RELEASE_VERSION, which .github/copilot-instructions.md documents."
+        },
+        {
+          "rule": "docs.undocumented-env-vars",
+          "file": "extra/close-incorrect-issue.mjs",
+          "line": 7,
+          "label": "false_positive",
+          "reason": "ISSUE_NUMBER and ISSUE_USER_LOGIN are not configuration anyone sets: .github/workflows/close-incorrect-issue.yml:32-33 passes them from the event to this script, its only user. The list also counts RELEASE_VERSION, which .github/copilot-instructions.md documents."
+        },
+        {
+          "rule": "performance.blocking-work",
+          "file": "server/password-hash.js",
+          "line": 25,
+          "label": "debatable",
+          "reason": "compareSync does run on request paths, but only for legacy v2 data: the named path runs until the first user is migrated (better-auth.ts:241-249), and the other is legacy API keys (auth.ts:93). It is one fixed-cost bcrypt at 10 rounds, which does not grow with input, and bcryptjs computes on the same thread even in its async form."
+        },
+        {
+          "rule": "performance.blocking-work",
+          "file": "server/uptime-kuma-server.ts",
+          "line": 99,
+          "label": "false_positive",
+          "reason": "The reads are in the UptimeKumaServer constructor, a singleton that server.js:119 creates at start-up before it listens; on a request getInstance() returns the existing instance and never reaches readFileSync."
+        },
+        {
+          "rule": "performance.blocking-work",
+          "file": "server/uptime-kuma-server.ts",
+          "line": 100,
+          "label": "false_positive",
+          "reason": "The reads are in the UptimeKumaServer constructor, a singleton that server.js:119 creates at start-up before it listens; on a request getInstance() returns the existing instance and never reaches readFileSync."
+        },
+        {
+          "rule": "performance.sequential-await-in-loop",
+          "file": "db/knex_migrations/2026-05-28-0010-better-auth-foreign-key.js",
+          "line": 43,
+          "label": "false_positive",
+          "reason": "The loop runs schema changes table by table, each step depending on the one before (drop the key, drop the column, add, constrain). Migration DDL has to be ordered on one connection, and there are seven local tables and no request waiting."
+        },
+        {
+          "rule": "performance.sequential-await-in-loop",
+          "file": "db/knex_migrations/2026-05-28-0010-better-auth-foreign-key.js",
+          "line": 75,
+          "label": "false_positive",
+          "reason": "This is the migration's down(): ordered DDL per table on one connection, where running the steps together would be wrong or gain nothing."
+        },
+        {
+          "rule": "performance.sequential-await-in-loop",
+          "file": "db/knex_migrations/2026-08-18-0000-sqlite-only-drop-analytics-type-check.js",
+          "line": 17,
+          "label": "false_positive",
+          "reason": "A one-time SQLite-only migration restoring one column for a handful of status pages; SQLite serialises writes on one connection, so parallel updates would not be faster and there is no network."
+        },
+        {
+          "rule": "reliability.defect-prone-file",
+          "file": "extra/release/lib.mjs",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "Git confirms 9 fix commits among about 20, 3 in the last 90 days, each a release step that failed in real use (docker tags, tar import, branch handling). It is 710 untested lines, and .github/copilot-instructions.md:185 records another fault of this kind, an ignored buildx exit status."
+        },
+        {
+          "rule": "reliability.defect-prone-file",
+          "file": "server/better-auth.ts",
+          "line": 1,
+          "label": "debatable",
+          "reason": "The counts are right (7 of 12, 6 in 90 days), but the file was created in July 2026 and is going through the 3.0 beta (package.json: 3.0.0-beta.4); the fixes cover different matters and many have their own test (test-better-auth-*.ts). That can as well be a new feature settling as a faulty design."
+        },
+        {
+          "rule": "reliability.defect-prone-file",
+          "file": "server/database.js",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "Git confirms 12 behavioural fixes among 22 commits, 6 in the last 90 days, and they return to the same concern: how the SQLite and MariaDB connections are configured (#7307, #7312, #7346, #7718, #7865, #8304). The options are repeated per database type and for the auth pool in a 1,096-line static class."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "extra/push-examples/javascript-fetch/index.js",
+          "line": 6,
+          "label": "debatable",
+          "reason": "The fetch has no timeout, as said, but this is a ten-line sample for users: setInterval sends the next push whatever the previous one does, and Node ends a stuck one within 5 minutes, so nothing is blocked or exhausted. Adding AbortSignal.timeout to a sample people copy would be good, not needed."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "extra/push-examples/python/index.py",
+          "line": 8,
+          "label": "true_positive",
+          "reason": "index.py:8 calls urllib.request.urlopen without a timeout inside a sequential while loop; Python's default is none, so one stalled connection stops every later push and the monitor reports a false DOWN. Users copy this file as it is."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "extra/push-examples/typescript-fetch/index.ts",
+          "line": 6,
+          "label": "debatable",
+          "reason": "The fetch has no timeout, as said, but this is a ten-line sample for users: setInterval sends the next push whatever the previous one does, and Node ends a stuck one within 5 minutes, so nothing is blocked or exhausted. Adding AbortSignal.timeout to a sample people copy would be good, not needed."
+        },
+        {
+          "rule": "reliability.silent-wait",
+          "file": "test/backend-test/test-util.js",
+          "line": 18,
+          "label": "false_positive",
+          "reason": "It does say so: after the last attempt it logs '[WARN] External service test failed after N attempts' with the error (test-util.js:31-32), and its comment states that it warns instead of failing the test."
+        },
+        {
+          "rule": "reliability.swallowed-error",
+          "file": "extra/deploy-demo-server.js",
+          "line": 9,
+          "label": "false_positive",
+          "reason": "The empty catch surrounds only loadEnvFile(), which throws when there is no .env file; the file is optional, the variables may come from the environment, and a missing one shows at its first use."
+        },
+        {
+          "rule": "reliability.swallowed-error",
+          "file": "extra/release/lib.mjs",
+          "line": 9,
+          "label": "false_positive",
+          "reason": "The empty catch surrounds only loadEnvFile(), which throws when there is no .env file; the file is optional, the variables may come from the environment, and a missing one shows at its first use."
+        },
+        {
+          "rule": "reliability.swallowed-error",
+          "file": "extra/remove-2fa.mts",
+          "line": 20,
+          "label": "false_positive",
+          "reason": "The empty catch surrounds only loadEnvFile() (remove-2fa.mts:18-20), which throws when the optional .env is absent; every real failure of the tool is printed and exits 1 at the end of the file."
+        },
+        {
+          "rule": "security.container-runs-as-root",
+          "file": "docker/builder-go.dockerfile",
+          "line": 1,
+          "label": "false_positive",
+          "reason": "This image only compiles healthcheck.go; docker/dockerfile copies one binary out of it (COPY --from=build_healthcheck). It has no CMD and no service ever runs in it."
+        },
+        {
+          "rule": "security.container-runs-as-root",
+          "file": "docker/debian-base.dockerfile",
+          "line": 1,
+          "label": "false_positive",
+          "reason": "This is the base that docker/dockerfile builds on: it has no application and no CMD, later stages need root to install packages, and the user is decided in the final image (USER node in the rootless targets)."
+        },
+        {
+          "rule": "security.container-runs-as-root",
+          "file": "docker/dockerfile",
+          "line": 1,
+          "label": "debatable",
+          "reason": "The literal final stage is upload-artifact, which never runs as a service, but the default published target `release` has no USER either, so the main tags do run as root. It is a known choice: `rootless` and `nightly-rootless` are built with USER node (docker/dockerfile:57-67) and published as their own tags."
+        },
+        {
+          "rule": "security.insecure-random-token",
+          "file": "server/notification-providers/aliyun-sms.js",
+          "line": 63,
+          "label": "false_positive",
+          "reason": "The value is the SignatureNonce of an Aliyun request (aliyun-sms.js:63): sent in clear, needed only to be unique against replay. The secret is the HMAC over all parameters with secretAccessKey, so guessing the nonce gives nothing."
+        },
+        {
+          "rule": "security.shell-command-from-input",
+          "file": "extra/rebase-pr.js",
+          "line": 15,
+          "label": "false_positive",
+          "reason": "The values put in the commands come from gh and git themselves (a PR number, a commit hash), in a helper a maintainer runs by hand; nothing calls it from CI or the server, so no outsider's text reaches the shell."
+        },
+        {
+          "rule": "security.shell-command-from-input",
+          "file": "extra/rebase-pr.js",
+          "line": 29,
+          "label": "false_positive",
+          "reason": "`branch` is process.argv[2], typed by the maintainer who runs this local script with their own shell already at hand; no workflow or server code calls extra/rebase-pr.js."
+        },
+        {
+          "rule": "security.shell-command-from-input",
+          "file": "extra/rebase-pr.js",
+          "line": 33,
+          "label": "false_positive",
+          "reason": "The values put in the commands come from gh and git themselves (a PR number, a commit hash), in a helper a maintainer runs by hand; nothing calls it from CI or the server, so no outsider's text reaches the shell."
+        },
+        {
+          "rule": "security.tls-verification-disabled",
+          "file": "extra/healthcheck.go",
+          "line": 27,
+          "label": "false_positive",
+          "reason": "The container's health check calls its own server (127.0.0.1 or the bind host) where the user's certificate is often self-signed or issued for another name; it sends no credentials and reads only whether it answered, so verifying would break it and protect nothing."
+        },
+        {
+          "rule": "security.unpinned-base-image",
+          "file": "docker/dockerfile",
+          "line": 36,
+          "label": "false_positive",
+          "reason": "The variable is not unpinned: docker/dockerfile:1 gives it the default louislam/uptime-kuma:base3 and lib.mjs:439 passes base3-slim. These are the project's own versioned base tags, which change only when the maintainers push them, the same image other stages name directly."
+        },
+        {
+          "rule": "security.unpinned-base-image",
+          "file": "test/test-radius.dockerfile",
+          "line": 4,
+          "label": "debatable",
+          "reason": "`latest` is there, as said, but the file is a manual test server that no test, script or workflow uses. Pinning would keep the recipe working over time; nothing that is built or shipped depends on it."
+        }
+      ]
+    },
+    {
+      "url": "https://github.com/documenso/documenso",
+      "commit": "1af80278910157ec04783552cfeafd2ce017fbad",
+      "audit": "2027-01-02",
+      "drawn": "the first 3 locations of each rule, in file and line order, of 416 reported (scripts/precision-sample.mjs)",
+      "reported": {
+        "ai.llm-call-unhandled": 2,
+        "ai.llm-call-without-output-cap": 2,
+        "api.mutating-endpoint-without-validation": 2,
+        "architecture.change-coupling": 2,
+        "architecture.complex-function": 33,
+        "architecture.copied-function": 35,
+        "architecture.hotspot": 11,
+        "architecture.import-cycle": 10,
+        "architecture.knowledge-concentration": 1,
+        "architecture.oversized-module": 1,
+        "architecture.unused-export": 22,
+        "dependency.undeclared-import": 141,
+        "dependency.unused-runtime-dependency": 19,
+        "dependency.version-drift": 18,
+        "docs.undocumented-env-vars": 4,
+        "performance.blocking-work": 2,
+        "performance.sequential-await-in-loop": 33,
+        "reliability.defect-prone-file": 10,
+        "reliability.fix-missed-copy": 1,
+        "reliability.http-call-without-timeout": 38,
+        "reliability.silent-wait": 1,
+        "security.html-injection": 5,
+        "security.insecure-random-token": 6,
+        "security.unpinned-ci-actions": 11,
+        "ux.click-handler-not-keyboard-accessible": 6
+      },
+      "labels": [
+        {
+          "rule": "ai.llm-call-unhandled",
+          "file": "packages/lib/server-only/ai/envelope/detect-fields/index.ts",
+          "line": 274,
+          "label": "false_positive",
+          "reason": "The only entry to this call is the streaming route, which wraps detectFieldsFromEnvelope in try/catch, logs it and writes a {type:'error', message:'Failed to detect fields'} line to the client (apps/remix/server/api/ai/detect-fields.ts:74-137). A model failure is neither a raw 500 nor a crashed job."
+        },
+        {
+          "rule": "ai.llm-call-unhandled",
+          "file": "packages/lib/server-only/ai/envelope/detect-recipients/index.ts",
+          "line": 197,
+          "label": "false_positive",
+          "reason": "The only caller, apps/remix/server/api/ai/detect-recipients.ts:73-135, catches every failure, logs it and streams a graceful error message to the client. Nothing here surfaces as a 500 or crashes a job."
+        },
+        {
+          "rule": "ai.llm-call-without-output-cap",
+          "file": "packages/lib/server-only/ai/envelope/detect-fields/index.ts",
+          "line": 274,
+          "label": "debatable",
+          "reason": "No maxOutputTokens is set at detect-fields/index.ts:274 (and nowhere in the repository), so the fact is right. But the output is a small zod-shaped list per page with thinkingLevel 'low', the route is authenticated, opt-in per team and rate limited (router.ts:130), and a cap that is hit would truncate the JSON and fail the page."
+        },
+        {
+          "rule": "ai.llm-call-without-output-cap",
+          "file": "packages/lib/server-only/ai/envelope/detect-recipients/index.ts",
+          "line": 197,
+          "label": "debatable",
+          "reason": "No maxOutputTokens at detect-recipients/index.ts:197, as said. The output is a short schema-bound list of recipients per chunk of pages, behind an authenticated, rate-limited route (router.ts:130), so whether to cap it is a judgement."
+        },
+        {
+          "rule": "api.mutating-endpoint-without-validation",
+          "file": "apps/remix/app/routes/_redirects+/ingest.$.tsx",
+          "line": 53,
+          "label": "false_positive",
+          "reason": "ingest.$.tsx:10-45 is PostHog's documented reverse proxy: it passes the body stream through to a fixed PostHog host and never parses it. No body reaches this project's business logic or database, and a schema here would be wrong."
+        },
+        {
+          "rule": "api.mutating-endpoint-without-validation",
+          "file": "packages/email/preview/app/routes/api.render.tsx",
+          "line": 20,
+          "label": "false_positive",
+          "reason": "The body is indeed only cast (api.render.tsx:21), but this is the local email-template preview, started by `react-router dev --config preview/vite.config.ts` (packages/email/package.json:15) and absent from docker/Dockerfile and every deployment file. It has no database, and the worst a bad body does is fail a developer's own preview."
+        },
+        {
+          "rule": "architecture.change-coupling",
+          "file": "packages/auth/server/lib/utils/handle-oauth-callback-url.ts",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "Git confirms 7 shared commits in the year once two sweeps (1414 and 107 files) are set aside. Most are the same sign-up rule added to both: signup flags, domain restriction, disposable addresses, blocklist, lowercasing. The gate is still written twice, at handle-oauth-callback-url.ts:163-178 and email-password.ts:197-234, with nothing that links them."
+        },
+        {
+          "rule": "architecture.change-coupling",
+          "file": "packages/auth/server/routes/email-password.ts",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "Git confirms 7 shared commits in the year once two sweeps (1414 and 107 files) are set aside. Most are the same sign-up rule added to both: signup flags, domain restriction, disposable addresses, blocklist, lowercasing. The gate is still written twice, at handle-oauth-callback-url.ts:163-178 and email-password.ts:197-234, with nothing that links them."
+        },
+        {
+          "rule": "architecture.complex-function",
+          "file": "apps/remix/app/components/embed/embed-document-signing-page-v1.tsx",
+          "line": 66,
+          "label": "true_positive",
+          "reason": "EmbedSignDocumentV1ClientPage (lines 66-620) holds the hash-configuration init, name and email locking, the completion and rejection flows with their postMessage protocol, and over 200 lines of conditional JSX, over eleven state variables. Splitting out the init and messaging is what a reviewer would ask for."
+        },
+        {
+          "rule": "architecture.complex-function",
+          "file": "apps/remix/app/components/general/envelope-editor/envelope-editor-fields-page.tsx",
+          "line": 108,
+          "label": "true_positive",
+          "reason": "EnvelopeEditorFieldsPage (lines 108-753) mixes field-group derivation with nested guards (lines 213-262), AI dialogs, overlap detection, selection effects, a developer-mode panel and the whole two-tab side panel in one 646-line component."
+        },
+        {
+          "rule": "architecture.complex-function",
+          "file": "apps/remix/app/components/general/envelope-editor/envelope-editor.tsx",
+          "line": 73,
+          "label": "debatable",
+          "reason": "The size is right (lines 73-538), but the logic is small (steps, a URL-driven step change) and nearly all the branches are flat JSX: the same `{!minimizeLeftSidebar && <span>}` and `{allowX && <Dialog/>}` repeated per sidebar action. It is long and repetitive rather than hard to follow."
+        },
+        {
+          "rule": "architecture.copied-function",
+          "file": "apps/remix/app/components/forms/editor/editor-field-checkbox-form.tsx",
+          "line": 132,
+          "label": "debatable",
+          "reason": "The two closures are identical (editor-field-checkbox-form.tsx:132-143, editor-field-radio-form.tsx:90-101), but they are a trivial 'remove item at index unless it is the last' over each form's own react-hook-form instance. Sharing it needs a generic over two form types for about eight lines."
+        },
+        {
+          "rule": "architecture.copied-function",
+          "file": "apps/remix/app/components/forms/editor/editor-field-radio-form.tsx",
+          "line": 90,
+          "label": "debatable",
+          "reason": "The two closures are identical (editor-field-checkbox-form.tsx:132-143, editor-field-radio-form.tsx:90-101), but they are a trivial 'remove item at index unless it is the last' over each form's own react-hook-form instance. Sharing it needs a generic over two form types for about eight lines."
+        },
+        {
+          "rule": "architecture.copied-function",
+          "file": "apps/remix/app/components/general/document-signing/document-signing-date-field.tsx",
+          "line": 107,
+          "label": "true_positive",
+          "reason": "onRemove is byte-identical in the date, email, initials and name fields (checked by hash), and the number, text, dropdown, radio, checkbox and signature fields carry near copies. Payload, error reporting and toast are the same 32 lines each time, so any change to unsigning is made ten times."
+        },
+        {
+          "rule": "architecture.hotspot",
+          "file": "apps/remix/app/components/embed/embed-document-signing-page-v1.tsx",
+          "line": 66,
+          "label": "true_positive",
+          "reason": "Git confirms 14 commits in the year, 4 in the last 90 days, by 5 authors, and several were real behaviour faults in this component (5a123be4 completion and reload states, 871c2a6f completion errors, f82bf974 name/email fallback). It is the 555-line component of finding 9."
+        },
+        {
+          "rule": "architecture.hotspot",
+          "file": "apps/remix/app/components/general/envelope-editor/envelope-editor-fields-page.tsx",
+          "line": 108,
+          "label": "true_positive",
+          "reason": "Git confirms 12 commits, 2 in the last 90 days, by 4 authors, and the two recent ones rewrote large parts of the file (fdd0337b +445/-304, cc491f1e +170/-78). The 646-line component keeps taking in features, so splitting it pays back."
+        },
+        {
+          "rule": "architecture.hotspot",
+          "file": "apps/remix/app/routes/embed+/_v0+/_layout.tsx",
+          "line": 29,
+          "label": "false_positive",
+          "reason": "ErrorBoundary (lines 29-102) is a flat list of nine independent `if (status && type) return <View/>` guards, a lookup table in if form, with no nesting. The commits mostly add one six-line case each (3dc2e139, cd0cc5fe, 006b1d0a), which is the cheap change the design allows, not a tangled file."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "apps/remix/app/components/dialogs/organisation-create-dialog.tsx",
+          "line": 40,
+          "label": "true_positive",
+          "reason": "Both are value imports: organisation-create-dialog.tsx:40 takes a checkout button from billing-plans.tsx, and billing-plans.tsx:34 takes the form schema back from the dialog. Nothing breaks today since both are used only at render, but a general component importing a schema from a dialog is accidental, and moving the schema out ends the cycle."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "apps/remix/app/components/general/billing-plans.tsx",
+          "line": 34,
+          "label": "true_positive",
+          "reason": "Both are value imports: organisation-create-dialog.tsx:40 takes a checkout button from billing-plans.tsx, and billing-plans.tsx:34 takes the form schema back from the dialog. Nothing breaks today since both are used only at render, but a general component importing a schema from a dialog is accidental, and moving the schema out ends the cycle."
+        },
+        {
+          "rule": "architecture.import-cycle",
+          "file": "apps/remix/app/components/general/document-signing/document-signing-auth-2fa.tsx",
+          "line": 18,
+          "label": "debatable",
+          "reason": "The cycle is real: document-signing-auth-provider.tsx:16 renders the dialog, and the dialog and its four method components import the context hook from the provider. That is a common React layout (provider, hook and dialog together), and every use is at render, so no initialisation order is at stake."
+        },
+        {
+          "rule": "architecture.knowledge-concentration",
+          "file": "apps/remix/app/routes/_authenticated+/o.$orgUrl.settings.branding.tsx",
+          "line": 1,
+          "label": "false_positive",
+          "reason": "The figure is right (9 of 10 commits), but git blame gives 63 of the 196 lines to a second author, whose 0b86ece1 is the largest single change (+63/-8). Most of the other nine are repository-wide sweeps (lint, page titles, unified settings) touching a few lines of an ordinary settings page."
+        },
+        {
+          "rule": "architecture.oversized-module",
+          "file": "packages/api/v1/implementation.ts",
+          "line": 1,
+          "label": "debatable",
+          "reason": "The size is right, but the file is a flat ts-rest router map of 19 independent handlers for API V1, which the project declares deprecated and due to be removed (ARCHITECTURE.md:91, migrate-to-envelopes.mdx:213). It still saw 11 commits in the year, yet splitting code that is to be deleted is a fair thing to refuse."
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "apps/remix/app/components/embed/embed-signing-context.tsx",
+          "line": 31,
+          "label": "true_positive",
+          "reason": "The only occurrence in the repository is its own definition (embed-signing-context.tsx:31-39); all eight consumer files use the optional useEmbedSigningContext instead."
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/ee/server-only/signing/csc/client/index.ts",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "Every importer goes straight to ./client/oauth, /info, /credentials, /signatures or /types (transport.ts:7-9, execute-tsp-sign.ts:27, hono/oauth-callback.ts:23-24), and nothing imports the index. Its one use is the header comment on endpoint coverage, which needs no re-exporting module."
+        },
+        {
+          "rule": "architecture.unused-export",
+          "file": "packages/ee/server-only/signing/csc/client/oauth.ts",
+          "line": 244,
+          "label": "true_positive",
+          "reason": "refreshCscServiceToken (oauth.ts:244) and revokeCscToken (oauth.ts:274) appear nowhere else but in the unused index's comment. An expired service token makes the recipient authenticate again (execute-tsp-sign.ts:163-167), so the refresh path is not part of the design as built."
+        },
+        {
+          "rule": "dependency.undeclared-import",
+          "file": "apps/remix/app/components/embed/authoring/configure-document-recipients.tsx",
+          "line": 9,
+          "label": "true_positive",
+          "reason": "Confirmed: @hello-pangea/dnd and cmdk are declared only in packages/ui/package.json:28,35 and p-map only in packages/lib/package.json:57, while six files of apps/remix import values from them. They resolve only through npm's hoisting."
+        },
+        {
+          "rule": "dependency.undeclared-import",
+          "file": "apps/remix/app/components/general/app-command-menu.tsx",
+          "line": 22,
+          "label": "true_positive",
+          "reason": "Confirmed: @hello-pangea/dnd and cmdk are declared only in packages/ui/package.json:28,35 and p-map only in packages/lib/package.json:57, while six files of apps/remix import values from them. They resolve only through npm's hoisting."
+        },
+        {
+          "rule": "dependency.undeclared-import",
+          "file": "apps/remix/app/components/general/envelope-editor/envelope-editor-upload-page.tsx",
+          "line": 19,
+          "label": "true_positive",
+          "reason": "Confirmed: @hello-pangea/dnd and cmdk are declared only in packages/ui/package.json:28,35 and p-map only in packages/lib/package.json:57, while six files of apps/remix import values from them. They resolve only through npm's hoisting."
+        },
+        {
+          "rule": "dependency.unused-runtime-dependency",
+          "file": "apps/remix/package.json",
+          "line": 17,
+          "label": "false_positive",
+          "reason": "@cantoo/pdf-lib (line 17) is imported by packages/lib (seal-document.handler.ts:2, legacy-insert-field-in-pdf.ts:3, insert-field-in-pdf-v1.ts:3) and apps/remix/package.json is the only manifest that declares it; the same holds for input-otp, used by packages/ui/primitives/pin-input.tsx:1. Removing them would break the build."
+        },
+        {
+          "rule": "dependency.unused-runtime-dependency",
+          "file": "apps/remix/package.json",
+          "line": 35,
+          "label": "false_positive",
+          "reason": "@oslojs/crypto (line 35) is used at run time by packages/auth (session.ts:4), whose source rollup compiles into apps/remix/build with node_modules left external (rollup.config.mjs:16-41), so the built app does import it. Two others on the same list, @cantoo/pdf-lib and input-otp, are declared nowhere else."
+        },
+        {
+          "rule": "dependency.unused-runtime-dependency",
+          "file": "apps/remix/package.json",
+          "line": 36,
+          "label": "false_positive",
+          "reason": "@oslojs/encoding (line 36) is used at run time by packages/auth (session.ts:5), whose source rollup compiles into apps/remix/build with node_modules left external (rollup.config.mjs:16-41), so the built app does import it. Two others on the same list, @cantoo/pdf-lib and input-otp, are declared nowhere else."
+        },
+        {
+          "rule": "dependency.version-drift",
+          "file": "apps/docs/package.json",
+          "line": 16,
+          "label": "debatable",
+          "reason": "The ranges do not overlap (^0.563.0 in apps/docs, ^0.554.0 in packages/ui and apps/remix). But apps/docs is a separate Next.js site that imports no workspace package, so no bundle or behaviour is shared, and aligning an icon set is only tidiness."
+        },
+        {
+          "rule": "dependency.version-drift",
+          "file": "apps/docs/package.json",
+          "line": 23,
+          "label": "false_positive",
+          "reason": "The two majors follow the Tailwind major of each side: apps/docs is on tailwindcss ^4.1.18, which needs tailwind-merge 3, and packages/ui is on Tailwind 3, which needs an earlier major. One shared version would merge classes wrongly on one side."
+        },
+        {
+          "rule": "dependency.version-drift",
+          "file": "apps/docs/package.json",
+          "line": 28,
+          "label": "debatable",
+          "reason": "The ranges do not overlap (^25.1.0 in apps/docs, ^20 in three packages). They are type declarations of a standalone docs site and of the product, with nothing at run time. The more useful remark, that neither matches the required Node 24 (package.json engines), is not what the finding says."
+        },
+        {
+          "rule": "docs.undocumented-env-vars",
+          "file": "apps/remix/server/main.js",
+          "line": 21,
+          "label": "true_positive",
+          "reason": "NEXT_PUBLIC_BASE_PATH sets the sub-path for self-hosters and must be given both at build and at run time, yet it is absent from .env.example and from the whole of apps/docs/content, including self-hosting/configuration/environment.mdx. Only a comment in docker/Dockerfile:56-60 explains it."
+        },
+        {
+          "rule": "docs.undocumented-env-vars",
+          "file": "packages/lib/server-only/pdf/insert-field-in-pdf-v1.ts",
+          "line": 46,
+          "label": "debatable",
+          "reason": "The three variables are indeed undocumented, but the one at this place, DEBUG_PDF_INSERT, is a developer's switch that draws debug boxes on the PDF, explained in the comment above its use (insert-field-in-pdf-v1.ts:38-46). An operator has no reason to set it."
+        },
+        {
+          "rule": "docs.undocumented-env-vars",
+          "file": "packages/lib/server-only/user/service-accounts/deleted-account.ts",
+          "line": 8,
+          "label": "true_positive",
+          "reason": "NEXT_PRIVATE_DELETED_SERVICE_ACCOUNT_EMAIL (deleted-account.ts:8) and its legacy sibling decide which user the service account is looked up as, and a mismatch throws 'Deleted account service account not found'. They appear in no document and not in .env.example; an eslint suppression marks them as undeclared."
+        },
+        {
+          "rule": "performance.blocking-work",
+          "file": "packages/signing/transports/local.ts",
+          "line": 15,
+          "label": "false_positive",
+          "reason": "local.ts:15 reads one local PKCS#12 file of a few kilobytes, a very short read whose size the operator fixes and no request influences. The health route reads it to check the certificate, and the signing path caches the signer (packages/signing/index.ts:20-38)."
+        },
+        {
+          "rule": "performance.blocking-work",
+          "file": "packages/signing/transports/local.ts",
+          "line": 19,
+          "label": "false_positive",
+          "reason": "local.ts:19 reads ./example/cert.p12 only when NODE_ENV is not production, so no production request reaches this line, and the file is a few kilobytes."
+        },
+        {
+          "rule": "performance.sequential-await-in-loop",
+          "file": "apps/remix/app/components/dialogs/envelopes-bulk-download-dialog.tsx",
+          "line": 170,
+          "label": "debatable",
+          "reason": "The inner loop (lines 170-182) does fetch an envelope's PDFs one after another, and since they are all buffered before writing, they could be fetched together. But most envelopes hold one or a few files, and the sequential bulk download with progress and abort (lines 145-198) is deliberate about memory and server load."
+        },
+        {
+          "rule": "performance.sequential-await-in-loop",
+          "file": "apps/remix/app/components/dialogs/envelopes-bulk-download-dialog.tsx",
+          "line": 184,
+          "label": "false_positive",
+          "reason": "Lines 184-186 append files to a single zip stream: addFile adds an entry, then pushes its slices with awaits between them (packages/lib/client-only/create-zip-writer.ts:127-146), and works from blobs already in memory. There is no network call, and the point of the loop is one file at a time to bound the heap."
+        },
+        {
+          "rule": "performance.sequential-await-in-loop",
+          "file": "packages/ee/server-only/signing/csc/execute-tsp-sign.ts",
+          "line": 215,
+          "label": "debatable",
+          "reason": "Two loops do work item by item (lines 215-277 and the embed pass after signHash), and a signer waits for it. But each step is mostly PDF parsing and hashing on one thread, holds whole PDFs in memory, and stops at the first mismatch; only the file fetch, upload and timestamp request would gain from overlap, over a few items."
+        },
+        {
+          "rule": "reliability.defect-prone-file",
+          "file": "apps/remix/app/components/embed/embed-document-signing-page-v1.tsx",
+          "line": 1,
+          "label": "true_positive",
+          "reason": "Five fix-labelled commits are in the log, and three are real behaviour faults of this component: 5a123be4 (completed and rejected events missing on reload), 871c2a6f (completion errors not surfaced), f82bf974 (hash name/email overriding recipient values). The other two are a lazy import and a translation tag, but the record still points at a fragile component."
+        },
+        {
+          "rule": "reliability.defect-prone-file",
+          "file": "apps/remix/app/components/forms/branding-preferences-form.tsx",
+          "line": 1,
+          "label": "debatable",
+          "reason": "The count is right, but the five are unrelated and mixed: real ones (22c697f7 validation errors not shown, 5082226e logo cache), a feature (393b51d4 sticky save bar), constants moved (d35d13db) and a translation tag (a8efb6f4). No recurring fault or design cause shows."
+        },
+        {
+          "rule": "reliability.defect-prone-file",
+          "file": "apps/remix/app/components/general/app-command-menu.tsx",
+          "line": 1,
+          "label": "false_positive",
+          "reason": "None of the five is a recurring fault of the component: af1e5976, 7f11c163 and 92d82c04 are translation and plural wording, 132c4b08 only reflows two JSX tags in a commit about the fields API, and 797f5c0e changes one link path. The file was also largely rewritten in c02dfaba (+742/-226)."
+        },
+        {
+          "rule": "reliability.fix-missed-copy",
+          "file": "packages/lib/server-only/template/create-document-from-direct-template.ts",
+          "line": 707,
+          "label": "false_positive",
+          "reason": "The fix lowercased addresses that arrive from a caller. Here the address is copied from the template's stored recipients, lowercased by every writer (set-template-recipients.ts:103, create-envelope.ts:318) and by that commit's own migration over \"Recipient\". The commit also edited this very file and left this line, and lowercasing only here would break the exact match by email at line 743."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "apps/docs/src/components/ai/page-actions.tsx",
+          "line": 32,
+          "label": "false_positive",
+          "reason": "page-actions.tsx:32 is a click in the browser that fetches the docs site's own static Markdown of the page being read (`${page.url}.mdx`, docs/[[...slug]]/page.tsx:32). It is not an outbound call to a dependency and holds no server; if it stalls, one Copy button stays disabled until reload."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "apps/openpage-api/app/community/total-forks/route.ts",
+          "line": 5,
+          "label": "true_positive",
+          "reason": "On every uncached GET the server awaits fetch('https://stargrazer-live.onrender.com/api/stats') (route.ts:5) with no signal, no status check and no catch. A slow or sleeping third-party host holds the public route for up to Node's five-minute default and then fails it."
+        },
+        {
+          "rule": "reliability.http-call-without-timeout",
+          "file": "apps/openpage-api/app/community/total-issues/route.ts",
+          "line": 5,
+          "label": "true_positive",
+          "reason": "On every uncached GET the server awaits fetch('https://stargrazer-live.onrender.com/api/stats') (route.ts:5) with no signal, no status check and no catch. A slow or sleeping third-party host holds the public route for up to Node's five-minute default and then fails it."
+        },
+        {
+          "rule": "reliability.silent-wait",
+          "file": "packages/lib/jobs/definitions/internal/sync-email-domains.handler.ts",
+          "line": 41,
+          "label": "false_positive",
+          "reason": "Nothing is waited for: the loop (sync-email-domains.handler.ts:41-86) walks all pending domains in batches, and the one-second setTimeout (lines 80-84) only spaces the batches for SES rate limits. It ends when every domain is processed, and it logs verified, re-registered and failed counts."
+        },
+        {
+          "rule": "security.html-injection",
+          "file": "apps/docs/src/components/mdx/mermaid.tsx",
+          "line": 65,
+          "label": "false_positive",
+          "reason": "The HTML is Mermaid's own SVG of a chart written in the repository's MDX files (source.config.ts:21 remarkMdxMermaid, mdx-components.tsx:13). No visitor or stored data reaches `chart`, on a static documentation site."
+        },
+        {
+          "rule": "security.html-injection",
+          "file": "apps/remix/app/components/forms/2fa/enable-authenticator-app-dialog.tsx",
+          "line": 197,
+          "label": "false_positive",
+          "reason": "The HTML is renderSVG(uri) from the uqr library (enable-authenticator-app-dialog.tsx:199-201): a QR code drawn as path geometry, in which the encoded text never appears as markup. The URI is also the user's own server-issued TOTP address."
+        },
+        {
+          "rule": "security.html-injection",
+          "file": "apps/remix/app/components/general/app-banner.tsx",
+          "line": 19,
+          "label": "false_positive",
+          "reason": "The banner is HTML by design: the field says 'HTML is allowed' (admin-site-banner-section.tsx:181) and only an instance administrator can set it (adminProcedure, update-site-setting.ts:6). The page's CSP is `script-src 'self' 'nonce-…' 'strict-dynamic'` (security-headers.ts:80), so injected inline script or event handlers do not run."
+        },
+        {
+          "rule": "security.insecure-random-token",
+          "file": "packages/prisma/seed/initial-seed.ts",
+          "line": 108,
+          "label": "false_positive",
+          "reason": "These are signing tokens of the example documents that the development seed creates (`npm run prisma:seed`, part of the `dx` script) for its example and admin accounts. No Docker or start script runs the seed, so no real recipient ever holds such a token."
+        },
+        {
+          "rule": "security.insecure-random-token",
+          "file": "packages/prisma/seed/initial-seed.ts",
+          "line": 148,
+          "label": "false_positive",
+          "reason": "These are signing tokens of the example documents that the development seed creates (`npm run prisma:seed`, part of the `dx` script) for its example and admin accounts. No Docker or start script runs the seed, so no real recipient ever holds such a token."
+        },
+        {
+          "rule": "security.insecure-random-token",
+          "file": "packages/prisma/seed/initial-seed.ts",
+          "line": 540,
+          "label": "false_positive",
+          "reason": "The value is only the fallback for a test template's direct link, `directTemplateToken ?? Math.random().toString()`, in the alignment-document seed used by the end-to-end tests and local development (initial-seed.ts:540). No deployment runs it."
+        },
+        {
+          "rule": "security.unpinned-ci-actions",
+          "file": ".github/workflows/ci.yml",
+          "line": 44,
+          "label": "debatable",
+          "reason": "Both actions are used by mutable tag, as said. But they come from Docker's own organisation, the job passes them no secret, and it only builds the image with push: false (ci.yml:46-52). Whether to pin a trusted publisher in a job that publishes nothing is a policy choice."
+        },
+        {
+          "rule": "security.unpinned-ci-actions",
+          "file": ".github/workflows/ci.yml",
+          "line": 47,
+          "label": "debatable",
+          "reason": "Both actions are used by mutable tag, as said. But they come from Docker's own organisation, the job passes them no secret, and it only builds the image with push: false (ci.yml:46-52). Whether to pin a trusted publisher in a job that publishes nothing is a policy choice."
+        },
+        {
+          "rule": "security.unpinned-ci-actions",
+          "file": ".github/workflows/publish.yml",
+          "line": 32,
+          "label": "true_positive",
+          "reason": "docker/login-action@v3 is used four times by mutable tag (publish.yml:32,38,92,98) and is handed DOCKERHUB_TOKEN and GH_TOKEN, in the workflow that publishes the images self-hosters run. This is where pinning to a commit matters, whoever the publisher is."
+        },
+        {
+          "rule": "ux.click-handler-not-keyboard-accessible",
+          "file": "apps/remix/app/components/general/document/document-page-view-recipients.tsx",
+          "line": 201,
+          "label": "false_positive",
+          "reason": "The <div> at lines 201-204 only wraps CopyTextButton, which renders a real <Button type=\"button\"> (copy-text-button.tsx:47). Keyboard activation of that button fires a click that bubbles to the wrapper, and the handler only stops a highlight animation that the button's own onCopySuccess stops too."
+        },
+        {
+          "rule": "ux.click-handler-not-keyboard-accessible",
+          "file": "apps/remix/app/components/tables/admin-organisation-overview-table.tsx",
+          "line": 57,
+          "label": "true_positive",
+          "reason": "The Name, Document Volume and Created headers sort through a plain <div onClick> (lines 57, 87 and the createdAt header) with no role, tabIndex or key handler and no other way to sort in the table. A keyboard user cannot sort, and a screen reader hears neither a control nor the sort state."
+        },
+        {
+          "rule": "ux.click-handler-not-keyboard-accessible",
+          "file": "apps/remix/app/components/tables/admin-organisation-overview-table.tsx",
+          "line": 87,
+          "label": "true_positive",
+          "reason": "The Name, Document Volume and Created headers sort through a plain <div onClick> (lines 57, 87 and the createdAt header) with no role, tabIndex or key handler and no other way to sort in the table. A keyboard user cannot sort, and a screen reader hears neither a control nor the sort state."
+        }
+      ]
     }
   ],
   "false_negatives": [

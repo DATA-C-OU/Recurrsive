@@ -37,7 +37,7 @@ import { joinPasses } from './extract/passes.js';
 import { joinWrittenTexts } from './extract/written-texts.js';
 import { placedRoutes } from './extract/placed-routes.js';
 import { PythonModules } from './extract/python-modules.js';
-import { manifestSource, aliasTarget, namesFor, extractApiSpecs, extractPathAliasMappings, aliasPrefixes, extractCi, extractContainers, extractDocs, extractEnvReferences, extractEnvironmentSetByContainers, extractJsxRuntimes, extractLockedPackages, extractMigrations, extractPackages } from './extract/project.js';
+import { manifestSource, aliasTarget, namesFor, extractApiSpecs, extractPathAliasMappings, aliasPrefixes, extractCi, extractContainers, extractDocs, extractEnvReferences, extractEnvironmentSetByContainers, extractJsxRuntimes, extractLockedPackages, extractMigrations, extractPackages, shellScripts } from './extract/project.js';
 import { declaredNames, extractPackagesNamed, packagesBehind } from './extract/packages-named.js';
 
 /** Package names that imply an LLM provider when declared as dependencies. */
@@ -558,6 +558,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
   }
 
   const named = namedByPath(entries, all.imports, manifestDirs, reading);
+  const scripts = shellScripts(entries);
   const parsed = new Set(codeEntries.filter((e) => !notParsed.has(e.path)).map((e) => e.path));
   const files: FileFact[] = entries.map(({ path, language, role, bytes, lines, hash, content }) => {
     const packageDir = packageDirOf(path);
@@ -581,7 +582,7 @@ export async function extractFacts(rootPath: string, options: ExtractOptions = {
     docs,
     unreadSettings,
     ci: reading.each(entries, (some) => extractCi(some, rootPkg?.scripts ?? {})),
-    containers: reading.each(entries, extractContainers),
+    containers: reading.each(entries, (some) => extractContainers(some, scripts)),
     migrations: reading.each(entries, extractMigrations),
     apiSpecs: reading.each(entries, extractApiSpecs),
     jsxRuntimes: reading.each(entries, extractJsxRuntimes),
