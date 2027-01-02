@@ -244,13 +244,14 @@ export {
   namesOf,
   type KnownName,
   canonicalRepository,
+  azureRepository,
   cloneAddress,
 } from './utils/index.js';
 
 // ─── The product's name ──────────────────────────────────────────────────────
 
 export { PRODUCT, productOf, type Said } from './product.js';
-export { TEAM_SYSTEMS, teamSystems, type TeamSystemId, type TeamUse } from './team-systems.js';
+export { PUSH_HOSTS, TEAM_SYSTEMS, pushHosts, teamSystems, type PushHostId, type TeamSystemId, type TeamUse } from './team-systems.js';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 

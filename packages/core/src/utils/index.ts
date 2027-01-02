@@ -43,5 +43,5 @@ export { calibratedPrecision, judgedPrecision } from './calibration.js';
 export type { Judged, RuleFeedback } from './calibration.js';
 export { knownName, namesOf, type KnownName } from './known-as.js';
 export { rulePage } from './site.js';
-export { canonicalRepository, cloneAddress } from './repository.js';
+export { azureRepository, canonicalRepository, cloneAddress, type AzureRepository } from './repository.js';
 export { Laps } from './laps.js';

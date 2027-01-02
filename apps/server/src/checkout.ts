@@ -108,6 +108,12 @@ export async function headOf(repository: string, branch: string | null): Promise
   return commit;
 }
 
+/** The branch a remote repository starts from, asked of it now; null where it does not answer, or does not say. */
+export async function defaultBranchOf(repository: string): Promise<string | null> {
+  const answer = await askRemote(['--symref', '--', repository, 'HEAD'], repository).catch(() => '');
+  return /^ref: refs\/heads\/(\S+)\s+HEAD$/m.exec(answer)?.[1] ?? null;
+}
+
 /**
  * Whether a repository can be fetched as an analysis would fetch it, asked
  * of the remote now: an analysis that waits its turn clones later, and what

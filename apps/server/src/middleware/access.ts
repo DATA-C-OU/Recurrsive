@@ -47,7 +47,8 @@ export const PUBLIC_ROUTES: ReadonlyArray<readonly [string, string]> = [
   ['GET', '/api/v1/openapi.json'],
   ['GET', '/api/docs'],
   ['GET', '/ws'], // the event stream: opened with a one-time ticket, which the handler redeems
-  ['POST', '/api/v1/hooks/github'], // verified by the HMAC signature of the configured secret
+  ['POST', '/api/v1/hooks/push'], // proven by the configured secret, in the way of each git host
+  ['POST', '/api/v1/hooks/github'], // the same
   // An agent asks to be let in: nothing is given before a person, signed in, has said yes
   ['GET', '/.well-known/oauth-protected-resource/mcp'],
   ['GET', '/.well-known/oauth-authorization-server'],

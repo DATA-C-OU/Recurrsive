@@ -3,7 +3,7 @@
 /**
  * @module PushDeliveries
  *
- * What became of the pushes GitHub told the server about: those it did
+ * What became of the pushes a git host told the server about: those it did
  * something with first, and those nothing here reads (a branch no project
  * tracks) counted in one line that opens. Until one has done something, what
  * came is shown as it is: that is who is setting the webhook up.

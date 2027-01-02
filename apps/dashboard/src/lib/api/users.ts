@@ -250,14 +250,29 @@ export interface PushHookInfo {
   configured: boolean;
   createdAt: string | null;
   createdBy: string | null;
-  /** Where GitHub sends deliveries (null when the server's PUBLIC_URL is not set). */
+  /** Where a git host tells of a push (null when the server's PUBLIC_URL is not set). */
   url: string | null;
   path: string;
+  hosts: PushHostToTell[];
+}
+
+/** What to enter in a git host for it to tell this server of a push. */
+export interface PushHostToTell {
+  id: string;
+  name: string;
+  /** Where in it, as its own pages call it. */
+  where: string;
+  /** Each field with what goes in it: `{url}` is this server's address, `{secret}` the secret. */
+  enters: Array<{ field: string; value: string }>;
+  /** How many projects here are on it, by their addresses. */
+  projects: number;
 }
 
 export interface PushDelivery {
   id: string;
   at: string;
+  /** The git host that told of it; none on what was kept before there was more than GitHub. */
+  host?: string;
   event: string;
   repository: string | null;
   ref: string | null;

@@ -469,13 +469,17 @@ tried again in a day), and `says` is that in a sentence. The setting is
 `keepCurrent` (`PUT /api/v1/projects/:id`; `null` follows the setting).
 
 Re-analysis on push, for a push to be analyzed at once: an admin generates a secret with
-`POST /api/v1/push-hook/secret` (returned once) and adds a GitHub webhook
-(content type `application/json`, the push event) pointing at
-`POST /api/v1/hooks/github`. Deliveries are verified with HMAC-SHA256 over the
-raw body (`X-Hub-Signature-256`) before anything in them is read; a push to the
-branch a project tracks (its own, or the repository's default) queues its analysis (`202`),
-anything else is answered with why it was ignored. A delivery ID is handled
-once. `GET /api/v1/push-hook/deliveries` lists what was done: a delivery that
+`POST /api/v1/push-hook/secret` (returned once) and adds a webhook where the
+repository is, on GitHub, GitLab, Bitbucket, Azure DevOps, Gitea or Forgejo,
+pointing at `POST /api/v1/hooks/push`; `GET /api/v1/push-hook` says what to enter
+in each (`hosts`). Before anything in a delivery is read it proves that it has the
+secret, in the way of its host: GitHub, Bitbucket, Gitea and Forgejo sign the raw
+body with HMAC-SHA256, GitLab sends it as `X-Gitlab-Token` and Azure DevOps as the
+password of Basic authentication, so give those two an `https` address. A push to the
+branch a project tracks (its own, or the repository's default) queues its analysis
+(`202`); one whose commit was analyzed already is answered so, and anything else with
+why it was ignored. A delivery ID is handled once. `POST /api/v1/hooks/github` is the
+same, at the address GitHub was given before there were others. `GET /api/v1/push-hook/deliveries` lists what was done: a delivery that
 queued analyses says `queued` until they end, then `analyzed`, or `failed`
 with why (an analysis failed, the queue was full, or a restart interrupted
 it); `DELETE /api/v1/push-hook` turns it off.

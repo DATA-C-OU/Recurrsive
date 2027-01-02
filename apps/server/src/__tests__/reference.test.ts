@@ -24,7 +24,8 @@ import { signIn } from './helpers/sign-in.js';
 
 /** Routes whose body is not closed, each with why. */
 const OPEN_BODY: Record<string, string> = {
-  'POST /api/v1/hooks/github': 'GitHub chooses what it sends; its signature is what is checked',
+  'POST /api/v1/hooks/push': 'each git host chooses what it sends; that it has the secret is what is checked',
+  'POST /api/v1/hooks/github': 'the same',
   'POST /oauth/register': 'OAuth says that what a server does not know of a program is left aside (RFC 7591)',
   'POST /oauth/token': 'the same of what a program asks with (RFC 6749)',
   'POST /oauth/revoke': 'the same (RFC 7009)',

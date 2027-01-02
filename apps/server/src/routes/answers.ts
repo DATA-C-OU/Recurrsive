@@ -3283,40 +3283,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
     "type": "object",
     "properties": {
      "data": {
-      "type": "object",
-      "properties": {
-       "path": {
-        "type": "string"
-       },
-       "url": {
-        "type": [
-         "string",
-         "null"
-        ]
-       },
-       "configured": {
-        "type": "boolean"
-       },
-       "createdAt": {
-        "type": [
-         "string",
-         "null"
-        ]
-       },
-       "createdBy": {
-        "type": [
-         "string",
-         "null"
-        ]
-       }
-      },
-      "required": [
-       "path",
-       "url",
-       "configured",
-       "createdAt",
-       "createdBy"
-      ]
+      "$ref": "#/components/schemas/PushHookView"
      }
     },
     "required": [
@@ -5389,6 +5356,174 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
    ]
   }
  },
+ "POST /api/v1/hooks/push": {
+  "200": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "anyOf": [
+     {
+      "type": "object",
+      "properties": {
+       "result": {
+        "type": "string"
+       },
+       "message": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "result",
+       "message"
+      ]
+     },
+     {
+      "type": "object",
+      "properties": {
+       "result": {
+        "type": "string",
+        "enum": [
+         "rejected",
+         "queued",
+         "analyzed",
+         "already_queued",
+         "ignored",
+         "failed"
+        ]
+       },
+       "message": {
+        "type": "string"
+       },
+       "projects": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string"
+          },
+          "name": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "id",
+          "name"
+         ]
+        }
+       }
+      },
+      "required": [
+       "result",
+       "message",
+       "projects"
+      ]
+     }
+    ]
+   }
+  },
+  "202": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "result": {
+      "type": "string",
+      "enum": [
+       "rejected",
+       "queued",
+       "analyzed",
+       "already_queued",
+       "ignored",
+       "failed"
+      ]
+     },
+     "message": {
+      "type": "string"
+     },
+     "projects": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "id",
+        "name"
+       ]
+      }
+     }
+    },
+    "required": [
+     "result",
+     "message",
+     "projects"
+    ]
+   }
+  },
+  "400": {},
+  "401": {},
+  "404": {},
+  "429": {
+   "media": [
+    "application/json"
+   ],
+   "schema": {
+    "type": "object",
+    "properties": {
+     "result": {
+      "type": "string",
+      "enum": [
+       "rejected",
+       "queued",
+       "analyzed",
+       "already_queued",
+       "ignored",
+       "failed"
+      ]
+     },
+     "message": {
+      "type": "string"
+     },
+     "projects": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "id",
+        "name"
+       ]
+      }
+     }
+    },
+    "required": [
+     "result",
+     "message",
+     "projects"
+    ]
+   },
+   "codes": [
+    "QUEUE_FULL"
+   ]
+  }
+ },
  "POST /api/v1/invites": {
   "201": {
    "media": [
@@ -5982,7 +6117,14 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
         "type": [
          "string",
          "null"
-        ]
+        ],
+        "description": "Where deliveries go; null while this server's public address is not set."
+       },
+       "hosts": {
+        "type": "array",
+        "items": {
+         "$ref": "#/components/schemas/PushHostToTell"
+        }
        },
        "configured": {
         "type": "boolean"
@@ -6006,6 +6148,7 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
       "required": [
        "path",
        "url",
+       "hosts",
        "configured",
        "createdAt",
        "createdBy",
@@ -12591,6 +12734,17 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "at": {
     "type": "string"
    },
+   "host": {
+    "type": "string",
+    "enum": [
+     "github",
+     "gitlab",
+     "bitbucket",
+     "azure",
+     "gitea"
+    ],
+    "description": "The host that told of it, by its id; none on what was kept before there was more than GitHub."
+   },
    "event": {
     "type": "string"
    },
@@ -12652,6 +12806,104 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "ref",
    "result",
    "message",
+   "projects"
+  ]
+ },
+ "PushHookView": {
+  "description": "Re-analysis on push as every route gives it.",
+  "type": "object",
+  "properties": {
+   "path": {
+    "type": "string"
+   },
+   "url": {
+    "type": [
+     "string",
+     "null"
+    ],
+    "description": "Where deliveries go; null while this server's public address is not set."
+   },
+   "hosts": {
+    "type": "array",
+    "items": {
+     "$ref": "#/components/schemas/PushHostToTell"
+    }
+   },
+   "configured": {
+    "type": "boolean"
+   },
+   "createdAt": {
+    "type": [
+     "string",
+     "null"
+    ]
+   },
+   "createdBy": {
+    "type": [
+     "string",
+     "null"
+    ]
+   }
+  },
+  "required": [
+   "path",
+   "url",
+   "hosts",
+   "configured",
+   "createdAt",
+   "createdBy"
+  ]
+ },
+ "PushHostToTell": {
+  "description": "What to enter in a git host for it to tell this server of a push.",
+  "type": "object",
+  "properties": {
+   "id": {
+    "type": "string",
+    "enum": [
+     "github",
+     "gitlab",
+     "bitbucket",
+     "azure",
+     "gitea"
+    ]
+   },
+   "name": {
+    "type": "string"
+   },
+   "where": {
+    "type": "string",
+    "description": "Where in it, as its own pages call it."
+   },
+   "enters": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "field": {
+       "type": "string"
+      },
+      "value": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "field",
+      "value"
+     ]
+    },
+    "description": "Each field with what goes in it: `{url}` is this server's address, `{secret}` the secret."
+   },
+   "projects": {
+    "type": "number",
+    "description": "How many projects here are on it, by their addresses."
+   }
+  },
+  "required": [
+   "id",
+   "name",
+   "where",
+   "enters",
    "projects"
   ]
  },

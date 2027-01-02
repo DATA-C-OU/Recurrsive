@@ -67,14 +67,13 @@ export function makeOpportunity(overrides: Partial<Opportunity> = {}): Opportuni
   };
 }
 
-/** A fetch Response stand-in. */
-/** `GET /api/v1/model` where no language model is chosen; null for any other URL. */
-export function answerNoModel(url: string): Response | null {
-  return url === '/api/v1/model'
-    ? jsonResponse({ data: { in_use: null, providers: [{ id: 'anthropic', name: 'Anthropic', needs_key: true, needs_address: false, keys_at: null }] } })
-    : null;
+/** What a server answers of what nobody set yet, a language model and re-analysis on push; null for any other URL. */
+export function answerUnset(url: string): Response | null {
+  if (url === '/api/v1/model') return jsonResponse({ data: { in_use: null, providers: [{ id: 'anthropic', name: 'Anthropic', needs_key: true, needs_address: false, keys_at: null }] } });
+  return url === '/api/v1/push-hook' ? jsonResponse({ data: { configured: false, createdAt: null, createdBy: null, path: '/api/v1/hooks/push', url: null, hosts: [] } }) : null;
 }
 
+/** A fetch Response stand-in. */
 export function jsonResponse(body: unknown, status = 200): Response {
   return new Response(body === null ? null : JSON.stringify(body), {
     status,

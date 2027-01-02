@@ -9,7 +9,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import SettingsPage from '../../app/settings/page';
 import type { Role } from '../../lib/auth-context';
 import type { EffectiveConfig } from '../../lib/api';
-import { answerNoModel, fetchMock, jsonResponse } from '../fixtures';
+import { answerUnset, fetchMock, jsonResponse } from '../fixtures';
 import { goTo } from '../navigation';
 import { ProjectsProvider } from '@/lib/projects-context';
 
@@ -36,7 +36,7 @@ beforeEach(() => {
   auth.user = { userId: 'u1', username: 'ada', role: 'admin' };
   fetchMock.mockReset();
   fetchMock.mockImplementation((url: string, init?: RequestInit) => {
-    if (!String(url).startsWith('/api/v1/config')) return Promise.resolve(answerNoModel(String(url)) ?? jsonResponse({ data: [], total: 0 }));
+    if (!String(url).startsWith('/api/v1/config')) return Promise.resolve(answerUnset(String(url)) ?? jsonResponse({ data: [], total: 0 }));
     if (init?.method === 'PATCH') {
       const body = JSON.parse(String(init.body)) as { keep_code?: boolean };
       sent.push(body);

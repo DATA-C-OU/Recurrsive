@@ -20,7 +20,8 @@ type Says = string | ((id: string, names: Names) => string);
 const SENTENCES: ReadonlyArray<readonly [string, string, Says]> = [
   ['POST', '/api/v1/setup', 'set up the server'],
   ['POST', '/api/v1/auth/login', 'signed in'],
-  ['POST', '/api/v1/hooks/github', 'sent a push'],
+  ['POST', '/api/v1/hooks/push', 'told of a push'],
+  ['POST', '/api/v1/hooks/github', 'told of a push'],
   ['POST', '/api/v1/auth/logout', 'signed out'],
   ['POST', '/api/v1/auth/ws-ticket', 'opened the live updates'],
   ['POST', '/api/v1/auth/refresh', 'renewed their session'],
@@ -102,6 +103,9 @@ function matches(route: string, path: string): string | null | undefined {
   return id;
 }
 
+/** What the server says a request was about, where its address does not; empty where it says nothing. */
+const changedBy = ({ url, resourceId }: Pick<AuditEvent, 'url' | 'resourceId'>): string => (resourceId && !url.split('?')[0]!.split('/').includes(resourceId) ? resourceId : '');
+
 /** What the request did, as the rest of a sentence that starts with who did it. */
 export function auditSentence(e: Pick<AuditEvent, 'method' | 'url' | 'resourceId'>, names: Names = { project: (id) => id }): string {
   const method = e.method.toUpperCase();
@@ -110,17 +114,17 @@ export function auditSentence(e: Pick<AuditEvent, 'method' | 'url' | 'resourceId
     if (m !== method) continue;
     const id = matches(route, path);
     if (id === undefined) continue;
-    const changed = e.resourceId && !path.split('/').includes(e.resourceId) ? e.resourceId : '';
-    return typeof says === 'string' ? says : says(id ?? changed, names);
+    return typeof says === 'string' ? says : says(id ?? changedBy(e), names);
   }
   return `${VERB[method] ?? method.toLowerCase()} ${path}`;
 }
 
 /** Who made the request: the account, or what the route says sends it when nobody was signed in. */
-export function auditWho(e: Pick<AuditEvent, 'method' | 'url' | 'username'>): string {
+export function auditWho(e: Pick<AuditEvent, 'method' | 'url' | 'username' | 'resourceId'>): string {
   if (e.username) return e.username;
   const path = e.url.split('?')[0] ?? e.url;
-  if (path === '/api/v1/hooks/github') return 'GitHub';
+  // By its name once it has proven itself; whoever did not is nobody the server knows
+  if (path.startsWith('/api/v1/hooks/')) return changedBy(e) || (path.endsWith('/github') ? 'GitHub' : 'Someone');
   if (path.startsWith('/api/v1/sso/callback/')) return 'The identity provider';
   return path === '/api/v1/auth/login' ? 'Someone' : 'Someone not signed in';
 }

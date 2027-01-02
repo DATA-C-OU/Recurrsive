@@ -11,7 +11,7 @@
  * @packageDocumentation
  */
 
-import { PRODUCT, teamSystems } from '#core';
+import { PRODUCT, pushHosts, teamSystems } from '#core';
 
 /** Operations that serve one purpose. */
 export interface Area {
@@ -197,11 +197,12 @@ export const AREAS: readonly Area[] = [
       'POST /api/v1/model/offers': 'The models a key opens. Asking proves the key and spends nothing; nothing is kept.',
       'PUT /api/v1/model': 'Choose the model this server asks. Refused when the provider does not take the key or lists no such model, and where the server’s environment names one.',
       'DELETE /api/v1/model': 'Forget the model that was chosen, and its key.',
-      'GET /api/v1/push-hook': 'Whether a push analyzes its project again, and the address GitHub sends pushes to.',
+      'GET /api/v1/push-hook': 'Whether a push analyzes its project again, with the address a git host tells this server at, and what to enter in each.',
       'POST /api/v1/push-hook/secret': 'Turn it on, or give it a new secret. The secret is in this answer and never again.',
       'DELETE /api/v1/push-hook': 'Turn it off, and delete the record of its deliveries.',
       'GET /api/v1/push-hook/deliveries': 'The latest 50 deliveries from GitHub, newest first, and what was done with each.',
-      'POST /api/v1/hooks/github': 'Where GitHub sends its pushes. A delivery is accepted by its signature.',
+      'POST /api/v1/hooks/push': `Where a git host tells of a push: ${pushHosts('or')}. Each proves in its own way that it has the secret: by a signature, by the token it sends, or as a password.`,
+      'POST /api/v1/hooks/github': 'The same, at the address GitHub was given before there were others.',
       'GET /api/v1/connections': `The systems that can be connected (${teamSystems('and')}), the accounts there are, never a token, and every project: its repository, where its opportunities are worked as issues, and whether a proven fix may be opened for review.`,
       'PUT /api/v1/connections/accounts': `Save the token ${PRODUCT.name} works with in a system. The system is asked whose it is first: one it does not take is not saved.`,
       'DELETE /api/v1/connections/accounts': 'Remove the token of a host. What was opened with it stays.',

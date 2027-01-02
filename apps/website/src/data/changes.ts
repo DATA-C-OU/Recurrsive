@@ -20,6 +20,7 @@ export const CHANGES: ReadonlyArray<{ on: string; changes: readonly Change[] }> 
   {
     on: '2027-01-02',
     changes: [
+      { what: 'Told of a push by any host', says: 'A push is analyzed at once from GitLab, Bitbucket, Azure DevOps, Gitea and Forgejo too, not from GitHub alone. The settings say what to enter in each, in its own words, and the one your projects are on comes first. A commit that was analyzed already is not analyzed twice.', see: '/docs/getting-started' },
       { what: 'Azure DevOps and Bitbucket too', says: 'On Azure DevOps, what you accept becomes a work item on your project’s board, in the kind and the states your process has. A proven fix is opened as a pull request there, and on Bitbucket. Places in the code open in Azure DevOps at their lines.', see: '/docs/getting-started' },
       { what: 'The audit trail says it in words', says: 'Every change somebody makes is a sentence in the trail: who saved the token for which system, who had a fix written, who opened it for review. Some used to stand there as an address of the API. What an agent only reads no longer stands among the changes.' },
     ],
