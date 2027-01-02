@@ -891,46 +891,80 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
   color: var(--rc-text-primary);
 }
 @media (max-width: 640px) {
-  .doc-table,
-  .doc-table tbody,
-  .doc-table tr,
-  .doc-table td {
+  .doc-table:not(.doc-table-narrow),
+  .doc-table:not(.doc-table-narrow) tbody,
+  .doc-table:not(.doc-table-narrow) tr,
+  .doc-table:not(.doc-table-narrow) td {
     display: block;
   }
-  .doc-table thead {
+  .doc-table:not(.doc-table-narrow) thead {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .doc-table tr {
+  .doc-table:not(.doc-table-narrow) tr {
     padding: var(--rc-space-4) 0;
     border-bottom: 1px solid var(--rc-border-subtle);
   }
-  .doc-table td {
+  .doc-table:not(.doc-table-narrow) td {
     padding: 4px 0;
     border-bottom: 0;
     overflow-wrap: anywhere;
   }
-  .doc-table td:not(:first-child)::before {
+  .doc-table:not(.doc-table-narrow) td:not(:first-child)::before {
     content: attr(data-label);
     display: block;
     font-size: 0.8rem;
     color: var(--rc-text-tertiary);
   }
   /* Nothing to say needs no name */
-  .doc-table td:empty {
+  .doc-table:not(.doc-table-narrow) td:empty {
     display: none;
   }
-  .doc-table td:first-child {
+  .doc-table:not(.doc-table-narrow) td:first-child {
     color: var(--rc-text-primary);
   }
-  .doc-table td.short:not(:first-child) {
+  .doc-table:not(.doc-table-narrow) td.short:not(:first-child) {
     display: grid;
     grid-template-columns: 10rem minmax(0, 1fr);
     align-items: baseline;
     padding: 1px 0;
+  }
+}
+/* Short values keep their columns on a phone, in less room, and stay by their names on a desk */
+.doc-table-narrow {
+  max-width: 48rem;
+}
+.doc-table-narrow td:not(:first-child),
+.doc-table-narrow th:not(:first-child) {
+  width: 1%;
+  padding-left: var(--rc-space-8);
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.doc-table td small {
+  display: block;
+  color: var(--rc-text-tertiary);
+  font-size: 0.8rem;
+}
+@media (max-width: 640px) {
+  .doc-table-narrow th,
+  .doc-table-narrow td,
+  .doc-table-narrow th:not(:first-child),
+  .doc-table-narrow td:not(:first-child) {
+    padding-inline: 6px;
+    font-size: 0.875rem;
+  }
+  .doc-table-narrow th:first-child,
+  .doc-table-narrow td:first-child {
+    padding-left: 0;
+  }
+  .doc-table-narrow th:last-child,
+  .doc-table-narrow td:last-child {
+    padding-right: 0;
   }
 }
 
@@ -1709,66 +1743,67 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
   }
 }
 
-/* One thing behind several: a line that parts */
-.hub {
-  margin-bottom: var(--rc-space-10);
-}
-.hub-one {
-  width: fit-content;
-  padding: var(--rc-space-2) var(--rc-space-4);
-  border-radius: var(--rc-radius-sm);
-  background: var(--rc-brand);
-  color: var(--rc-text-inverse);
-  font-weight: 600;
-}
-.hub-ways {
+/* Ways into the same thing, each by the line that opens it */
+.ways {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0 var(--rc-space-8);
-  margin-left: var(--rc-space-5);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: var(--rc-space-6) var(--rc-space-8);
+  margin-top: var(--rc-space-8);
 }
-.hub-ways > div {
-  position: relative;
-  padding-top: 3.5rem;
-}
-/* Down from the one, across to each, and down to it */
-.hub-ways > div::before {
-  content: '';
-  position: absolute;
-  top: 1.5rem;
-  left: 0;
-  width: calc(100% + var(--rc-space-8));
-  height: 1.4rem;
-  border: solid var(--rc-border-strong);
-  border-width: 1px 0 0 1px;
-}
-.hub-ways > div:last-child::before {
-  width: 0;
-}
-.hub-ways > div:first-child::before {
-  top: 0;
-  height: 2.9rem;
-  border-top: 0;
-}
-.hub-ways > div:first-child::after {
-  content: '';
-  position: absolute;
-  top: 1.5rem;
-  left: 0;
-  width: calc(100% + var(--rc-space-8));
-  border-top: 1px solid var(--rc-border-strong);
-}
-.hub-ways code {
+.ways code {
   color: var(--rc-brand);
   font-size: 0.82rem;
   overflow-wrap: anywhere;
 }
-.hub-ways h3 {
-  margin: var(--rc-space-1) 0 var(--rc-space-2);
+.ways h3 {
+  margin: var(--rc-space-1) 0;
   font-size: 1.15rem;
 }
-.hub-ways p {
+.ways p {
   color: var(--rc-text-secondary);
+}
+
+/* What is looked for, an area at a time */
+.areas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 0 var(--rc-space-8);
+  margin-bottom: var(--rc-space-6);
+  list-style: none;
+}
+.areas > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: baseline;
+  padding: var(--rc-space-3) 0;
+  border-top: 1px solid var(--rc-border);
+}
+.areas h3 {
+  font-size: 1rem;
+}
+.areas a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.areas .rule-count {
+  display: flex;
+  flex-direction: row-reverse;
+  gap: var(--rc-space-2);
+  font-size: 0.875rem;
+}
+.areas .squares {
+  flex-wrap: nowrap;
+  max-width: none;
+}
+.areas .square {
+  width: 8px;
+  height: 8px;
+}
+.areas p {
+  grid-column: 1 / -1;
+  color: var(--rc-text-secondary);
+  font-size: 0.95rem;
 }
 
 /* What stays, and what a person can let out */
@@ -1815,31 +1850,6 @@ h4 { font-size: clamp(1.1rem, 2vw, 1.3rem); }
   .band-top {
     grid-template-columns: minmax(0, 1fr) 10rem;
     gap: var(--rc-space-5);
-  }
-  .hub-ways {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .hub-ways > div,
-  .hub-ways > div:first-child {
-    padding: var(--rc-space-5) 0 0 var(--rc-space-6);
-  }
-  .hub-ways > div::before,
-  .hub-ways > div:first-child::before {
-    top: 0;
-    width: var(--rc-space-4);
-    height: 2.1rem;
-    border-width: 0 0 1px 1px;
-  }
-  .hub-ways > div:not(:last-child)::after,
-  .hub-ways > div:first-child::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: 0;
-    border-top: 0;
-    border-left: 1px solid var(--rc-border-strong);
   }
   .hero {
     gap: var(--rc-space-8);

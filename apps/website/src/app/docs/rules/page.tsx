@@ -3,6 +3,7 @@ import { Inline } from '@/components/Result';
 import { DocPage, Section } from '@/components/DocPage';
 import { RuleFacts } from '@/components/RulePage';
 import { ANALYZERS, JUDGED, RULES, type Rule } from '@/lib/results';
+import { LOOKS_FOR } from '@/lib/looks-for';
 import { pageAt, pageMetadata } from '@/lib/pages';
 
 export const metadata = pageMetadata('/docs/rules');
@@ -32,7 +33,7 @@ export default function RulesPage() {
     >
       {ANALYZERS.map((a) => (
         <Section key={a.id} id={a.id} title={a.name}>
-          <p>{a.description}</p>
+          <p>{LOOKS_FOR[a.id]?.whole ?? a.description}</p>
           {a.rules.map((r) => <RuleEntry key={r.id} rule={r} />)}
         </Section>
       ))}

@@ -69,6 +69,8 @@ try {
   mkdirSync(join(SITE, 'public/product'), { recursive: true });
   /** What the site is told of each picture: how large it is, and where in it the things it speaks of are, in hundredths. */
   const taken = {};
+  /** The dashboard's menu as the pictures show it: once it says something else, they are of a product that is no more (pictures.test.ts). */
+  let menu;
   for (const theme of ['light', 'dark']) {
     for (const [kind, size] of Object.entries(WINDOWS)) {
       const { isMobile = false } = size;
@@ -87,6 +89,7 @@ try {
         await page.goto(`${stack.urls.dashboard}/projects/${slug}${path.replace(/first$/, first)}`, { waitUntil: 'networkidle' });
         await page.getByText(ready).first().waitFor();
         await page.waitForTimeout(500);
+        menu ??= (await page.getByRole('navigation', { name: 'Pages' }).innerText()).split('\n').filter((line) => line.trim() !== '' && !/^[\d,]+$/.test(line));
         const of = part ? await page.locator(part).first().boundingBox() : { x: 0, y: 0, width: window.width, height: window.height };
         const png = await page.screenshot(part ? { clip: of, fullPage: true } : {});
         const webp = Buffer.from(await asWebp(await context.newPage(), png), 'base64');
@@ -103,7 +106,7 @@ try {
       await context.close();
     }
   }
-  writeFileSync(join(SITE, 'src/data/screens.json'), `${JSON.stringify(taken, null, 1)}\n`);
+  writeFileSync(join(SITE, 'src/data/screens.json'), `${JSON.stringify({ menu, pictures: taken }, null, 1)}\n`);
 } finally {
   await browser.close();
   stack.stop();

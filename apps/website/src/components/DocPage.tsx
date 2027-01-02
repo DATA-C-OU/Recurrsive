@@ -111,21 +111,27 @@ export function Code({ children, label }: { children: string; label?: string }) 
 
 /** Characters of a value that fits beside its column's name on a phone. */
 const SHORT = 20;
+/** The characters that stand side by side on the narrowest phone, between the columns' own room. */
+const FITS = 38;
 
 /**
  * A table of the documentation. On a narrow screen each row becomes a block,
  * every value under its column's name (globals.css, `.doc-table`): three
- * columns of sentences on a phone are three threads of single words. The roles
+ * columns of sentences on a phone are three threads of single words. One whose
+ * values are short enough to stand side by side there stays a table. The roles
  * are written out because a table laid out as blocks loses its own.
  */
 export function Table({ head, rows, label }: { head: string[]; rows: ReactNode[][]; label?: string }) {
   // A column of short values stands beside its name on a narrow screen, and one of sentences under it
   const short = head.map((_, j) => rows.every((r) => (typeof r[j] === 'string' && r[j].length <= SHORT) || typeof r[j] === 'number'));
+  // The characters a row takes at its widest, the first column's two words of them: what a phone has room for
+  const widest = head.slice(1).reduce((sum, h, j) => sum + [...h.split(' '), ...rows.map((r) => String(r[j + 1]))].reduce((most, text) => Math.max(most, text.length), 0), 14);
+  const isNarrow = head.length > 2 && short.slice(1).every(Boolean) && widest <= FITS;
   return (
     // A table wider than the screen scrolls; the keyboard reaches it, and a screen reader is told what it holds (a
     // group: a reference has a hundred of them, and a region is a place it lists)
     <div role="group" aria-label={label ?? head.join(', ')} tabIndex={0} style={{ overflowX: 'auto' }}>
-      <table role="table" className="doc-table">
+      <table role="table" className={isNarrow ? 'doc-table doc-table-narrow' : 'doc-table'}>
         <thead role="rowgroup">
           <tr role="row">
             {head.map((h) => <th key={h} role="columnheader" scope="col">{h}</th>)}

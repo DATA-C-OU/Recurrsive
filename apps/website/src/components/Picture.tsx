@@ -4,7 +4,7 @@
  * (docs/BRAND.md, "Imagery and illustration").
  */
 
-import screens from '@/data/screens.json';
+import { pictures } from '@/data/screens.json';
 
 /** The illustrations, with the size of each. None says anything the words beside it do not: a screen reader is not told of them. */
 const ART = {
@@ -35,8 +35,8 @@ interface Taken { width: number; height: number; points?: number[][] }
  */
 const ELSEWHERE = { remark: { wide: { width: 1117, height: 450 }, phone: { width: 399, height: 713 } } } as const;
 
-type Seen = keyof typeof screens | keyof typeof ELSEWHERE;
-const SCREENS: Readonly<Record<Seen, { wide: Taken; phone?: Taken }>> = { ...screens, ...ELSEWHERE };
+type Seen = keyof typeof pictures | keyof typeof ELSEWHERE;
+const SCREENS: Readonly<Record<Seen, { wide: Taken; phone?: Taken }>> = { ...pictures, ...ELSEWHERE };
 
 /**
  * A picture of the product, in the theme the page is drawn in and, where one

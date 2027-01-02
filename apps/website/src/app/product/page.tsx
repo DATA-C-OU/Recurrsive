@@ -90,14 +90,21 @@ export default function ProductPage() {
       </Band>
 
       <Band
+        title="The parts of a system, and what is open in each"
+        says="Every folder is a box, joined by a line to what it imports. Lines against the order of the rest, and circles, are named: a place to start when nobody remembers how it hangs together."
+      >
+        <Shot name="map" alt="The dashboard's map of a project: its folders as boxes, joined by lines where one imports another, each with how much is open in it." />
+      </Band>
+
+      <Band
         title="Every way in, one analysis"
+        isQuiet
       >
         <Table label="Ways to use it" head={['Where', 'What it gives you']} rows={SURFACES.map(([where, what]) => [<strong key="w">{where}</strong>, what])} />
       </Band>
 
       <Band
         title="Security and operations"
-        isQuiet
         says={<>It runs on your servers. <Link href="/docs/your-data" style={{ textDecoration: 'underline' }}>What it sends and what it keeps</Link> is written down, request by request.</>}
       >
         <ul className="checks">{SECURITY.map((item) => <li key={item}>{item}</li>)}</ul>

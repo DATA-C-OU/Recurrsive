@@ -3,6 +3,8 @@ import { Code, DocPage, Section } from '@/components/DocPage';
 import { BUILD, INSTALL, INSTALL_ON_WINDOWS } from '@/lib/site';
 import { pageAt, pageMetadata } from '@/lib/pages';
 import { SELF_HOST } from '@/lib/self-hosting';
+import { Printed } from '@/components/Result';
+import { EXAMPLE } from '@/lib/results';
 import { PRODUCT } from '@/lib/product';
 import { pushHosts, teamSystems } from '@/lib/team-systems';
 
@@ -70,6 +72,8 @@ ${PRODUCT.command} opportunities --accept <id> --reason "this sprint"
 ${PRODUCT.command} opportunities --reject <id> --false-positive --reason "generated code"
 ${PRODUCT.command} opportunities --undo <id>            # take the latest decision back
 ${PRODUCT.command} report --format html > report.html   # the report of the latest analysis, to share`}</Code>
+        <p>What the first of these says, of a public project made to teach security:</p>
+        <Printed command={`${PRODUCT.command} next`}>{EXAMPLE.next}</Printed>
         <p>
           Each opportunity states the rule&apos;s precision and its basis, the effort formula, and either a quantified impact or the data
           that would quantify it. Decisions carry over to the next <code>analyze</code>; a rejection with <code>--false-positive</code>{' '}
