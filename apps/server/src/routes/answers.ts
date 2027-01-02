@@ -514,13 +514,30 @@ export const ANSWERS: Readonly<Record<string, Readonly<Record<string, Answer>>>>
          },
          "baseline": {
           "$ref": "#/components/schemas/RunCounts"
+         },
+         "same_version": {
+          "type": [
+           "boolean",
+           "null"
+          ]
+         },
+         "changes": {
+          "type": [
+           "array",
+           "null"
+          ],
+          "items": {
+           "$ref": "#/components/schemas/ChangeSince"
+          }
          }
         },
         "required": [
          "comparison",
          "is_first_run",
          "current",
-         "baseline"
+         "baseline",
+         "same_version",
+         "changes"
         ]
        }
       ]
@@ -7997,6 +8014,83 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    "percentage"
   ]
  },
+ "ChangeSince": {
+  "description": "What became of one opportunity between two analyses, in the timeline's words; `new` is one that was first reported after the earlier of them.",
+  "type": "object",
+  "properties": {
+   "type": {
+    "type": "string",
+    "enum": [
+     "no_longer_detected",
+     "progress",
+     "recounted",
+     "new",
+     "fix_verified",
+     "regression",
+     "grew",
+     "analysis",
+     "analysis_failed"
+    ]
+   },
+   "metadata": {
+    "type": "object",
+    "properties": {
+     "opportunity_id": {
+      "type": "string"
+     },
+     "rule_id": {
+      "type": "string"
+     },
+     "before": {
+      "type": "number"
+     },
+     "after": {
+      "type": "number"
+     },
+     "suppressed": {
+      "type": "number"
+     },
+     "cause": {
+      "type": "string",
+      "enum": [
+       "suppressed",
+       "rule_changed",
+       "engine_changed",
+       "not_judged",
+       "code_unchanged"
+      ]
+     }
+    },
+    "required": [
+     "opportunity_id",
+     "rule_id",
+     "before",
+     "after"
+    ],
+    "description": "`suppressed`: of what left the count, how many a suppression in the repository took out. `cause`: why a count moved that shows no change to the code."
+   },
+   "id": {
+    "type": "string"
+   },
+   "title": {
+    "type": "string"
+   },
+   "description": {
+    "type": "string"
+   },
+   "timestamp": {
+    "type": "string"
+   }
+  },
+  "required": [
+   "type",
+   "metadata",
+   "id",
+   "title",
+   "description",
+   "timestamp"
+  ]
+ },
  "Citation": {
   "type": "object",
   "properties": {
@@ -13694,13 +13788,20 @@ export const SHAPES: Readonly<Record<string, Readonly<Record<string, unknown>>>>
    },
    "analyzed_at": {
     "type": "string"
+   },
+   "commit": {
+    "type": [
+     "string",
+     "null"
+    ]
    }
   },
   "required": [
    "run_id",
    "finding_count",
    "opportunity_count",
-   "analyzed_at"
+   "analyzed_at",
+   "commit"
   ]
  },
  "SSOProvider": {

@@ -187,8 +187,11 @@ part of every report (`/api/v1/reports/:format`).
 
 Comparing runs: `GET /api/v1/analysis/compare?baseline=<run id>` compares the
 project's latest successful run with an earlier successful one (default: the
-previous): each run's counts, `finding_delta` and `opportunity_delta`. Counts
-only: which opportunity was fixed or came back is told by the outcomes.
+previous): each run's counts and commit, `finding_delta`, `opportunity_delta`,
+and `changes`, what became of each opportunity in between, in the timeline's
+words and from the same record (`null` when the record no longer goes back that
+far). `same_version` is `false` when another version of the product made the
+earlier one: part of what moved may then be the rules, not the code.
 
 Health and what an analysis checked: `GET /api/v1/health-score` returns the
 index of the latest analysis (`overall_health`), each dimension's score

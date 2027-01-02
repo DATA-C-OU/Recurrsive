@@ -1,30 +1,19 @@
 "use client";
 
-import Link from "next/link";
+import { EVENT_STYLE, Events } from "@/components/events";
 import { FilterBar } from "@/components/filter-bar";
 import { Page, Section } from "@/components/page";
 import { DataView, EmptyState, isEmptyList } from "@/components/data-state";
 import HealthChart from "@/components/health-chart";
 import { Paged, Pager } from "@/components/pager";
 import { useLiveApi } from "@/hooks/useApi";
-import { getTimelineEvents, getTimelineMonths, getTimelineTrends, type TimelineEvent, type TimelineEventType, type TimelineMonth, type TrendSeries } from "@/lib/api";
-import { formatCount, formatDateTime, formatMonth, formatSpan, humanize, plural } from "@/lib/format";
-import { useProjectHref } from "@/lib/projects-context";
+import { getTimelineEvents, getTimelineMonths, getTimelineTrends, type TimelineEventType, type TimelineMonth, type TrendSeries } from "@/lib/api";
+import { formatCount, formatMonth, humanize, plural } from "@/lib/format";
 import { useListOffset, useQueryState } from "@/lib/query-state";
 import { PRODUCT } from '@/lib/product';
 
-/** What each kind of event means, in the words the rest of the dashboard uses, and what several of them are called; first what a person looks for. */
-const EVENT_STYLE: Record<TimelineEventType, { label: string; many: string; dot: string }> = {
-  fix_verified: { label: "Fix verified", many: "Fixes verified", dot: "bg-success" },
-  regression: { label: "Regression", many: "Came back", dot: "bg-severity-high" },
-  progress: { label: "Progress", many: "Progress", dot: "bg-brand-secondary" },
-  grew: { label: "More occurrences", many: "Grew", dot: "bg-severity-medium" },
-  no_longer_detected: { label: "No longer detected (not counted as a fix)", many: "No longer detected", dot: "bg-disabled" },
-  recounted: { label: "Counted differently (not a change to the code)", many: "Counted differently", dot: "bg-disabled" },
-  analysis: { label: "Analysis", many: "Analyses", dot: "bg-info" },
-  analysis_failed: { label: "Analysis failed", many: "Failed analyses", dot: "bg-danger" },
-};
-const EVENT_TYPES = Object.keys(EVENT_STYLE) as TimelineEventType[];
+/** What the timeline tells apart: on it, what is new stands with the analysis that found it. */
+const EVENT_TYPES = Object.keys(EVENT_STYLE).filter((type): type is TimelineEventType => type !== "new");
 
 const MONTHS_SHOWN = 12;
 const EVENTS_SHOWN = 50;
@@ -119,15 +108,6 @@ function Scores({ series }: { series: readonly TrendSeries[] }) {
   );
 }
 
-/** What happened; where it is about an opportunity that is still known, the way to it. */
-function EventTitle({ event: e }: { event: TimelineEvent }) {
-  const href = useProjectHref();
-  const { opportunity_id: id, rule_id: rule } = e.metadata ?? {};
-  // One that is no longer known goes by its rule's id
-  const known = typeof id === "string" && !(typeof rule === "string" && e.title.endsWith(rule));
-  return known ? <Link href={href(`/opportunities/${encodeURIComponent(id)}`)} className="hover:underline">{e.title}</Link> : e.title;
-}
-
 export default function TimelinePage() {
   const months = useLiveApi(() => getTimelineMonths(), []);
   const [type, setType] = useQueryState("event");
@@ -184,22 +164,7 @@ export default function TimelinePage() {
         >
           {(page) => (
             <>
-              <ol className="relative space-y-4 border-l border-line pl-6">
-                {page.data.map((e) => {
-                  const style = EVENT_STYLE[e.type] ?? { label: humanize(e.type), dot: "bg-info" };
-                  return (
-                    <li key={e.id} className="relative">
-                      <span className={`absolute -left-[29px] top-1.5 h-2.5 w-2.5 rounded-full ${style.dot}`} aria-hidden="true" />
-                      <p className="text-sm font-medium text-ink"><EventTitle event={e} /></p>
-                      <p className="text-sm text-muted">{e.description}</p>
-                      <p className="mt-0.5 text-xs text-muted">
-                        {/* A run of analyses that found the same: from its first to its last */}
-                        {style.label} · {typeof e.metadata?.since === "string" ? formatSpan(e.metadata.since, e.timestamp) : formatDateTime(e.timestamp)}
-                      </p>
-                    </li>
-                  );
-                })}
-              </ol>
+              <Events events={page.data} />
               {page.total > EVENTS_SHOWN && (
                 <Pager offset={offset} total={page.total} size={EVENTS_SHOWN} loading={events.loading} onChange={setOffset} label="Events" back="Newer" on="Older" className="mt-4" />
               )}

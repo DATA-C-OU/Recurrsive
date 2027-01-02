@@ -194,8 +194,9 @@ describe('the dashboard\'s API client against the real server', () => {
     await call('getAnalysisStatus', slug);
     await call('getAnalysisQueue');
     await call('getAnalysisBrief');
-    await call('getAnalysisHistory');
-    await call('compareAnalyses');
+    const analyses = await call('getAnalysisHistory');
+    const since = await call('compareAnalyses', analyses.at(-1)!.id);
+    expect(since.changes).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'fix_verified', metadata: expect.objectContaining({ opportunity_id: target.id, after: 0 }) })]));
     const findings = await call('getFindings', { limit: 50 });
     await call('getFinding', findings.data[0]!.id);
     await call('getFindingsSummary');

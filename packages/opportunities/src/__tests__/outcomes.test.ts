@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Opportunity, OpportunityStatus } from '#core';
 import { PRODUCT, calibratedPrecision } from '#core';
-import { describeOutcomes, judgeRun, outcomeCounts, outcomeLines, reconcileOpportunities, ruleFeedback, settleRun } from '../outcomes.js';
+import { describeOutcomes, judgeRun, outcomeCounts, outcomeLines, outcomesTogether, reconcileOpportunities, ruleFeedback, settleRun } from '../outcomes.js';
 
 const T0 = '2026-11-01T00:00:00.000Z';
 const T1 = '2026-11-27T00:00:00.000Z';
@@ -535,5 +535,26 @@ describe('a decision made while an analysis runs', () => {
     const reading = read(judged.opportunities);
     // The same opportunities, whether they are the very ones or read again from a file
     for (const latest of [before, structuredClone(before)]) expect(settleRun(judged, reading, latest)).toEqual({ opportunities: reading, outcomes: judged.outcomes });
+  });
+});
+
+describe('several analyses taken together', () => {
+  const at = (n: number): string => `2026-12-0${n}T00:00:00.000Z`;
+  const step = (n: number, kind: 'validated' | 'progress' | 'grown' | 'recounted' | 'regressed' | 'resolved_untracked' | 'suppressed', before: number, after: number, more: object = {}) => ({ opportunityId: 'o', ruleId: 'r', kind, before, after, at: at(n), ...more });
+
+  it.each([
+    ['what left in steps and is gone is as the last one says', [step(1, 'progress', 9, 4), step(2, 'validated', 4, 0, { since: at(1) })], [{ kind: 'validated', before: 9, after: 0, since: at(1), at: at(2) }]],
+    ['what was fixed and came back is a regression, whatever its count', [step(1, 'validated', 2, 0), step(2, 'regressed', 0, 5), step(3, 'progress', 5, 3)], [{ kind: 'regressed', before: 2, after: 3 }]],
+    ['a count is credited to the code where every step that moved it so was the code', [step(1, 'progress', 9, 7), step(2, 'grown', 7, 8), step(3, 'progress', 8, 3)], [{ kind: 'progress', before: 9, after: 3 }]],
+    ['and not where one of them was the rule', [step(1, 'progress', 9, 7), step(2, 'recounted', 7, 3, { cause: 'rule_changed' })], [{ kind: 'recounted', before: 9, after: 3, cause: 'rule_changed' }]],
+    ['what a suppression took out is told apart', [step(1, 'progress', 9, 6, { suppressed: 2 }), step(2, 'validated', 6, 0)], [{ kind: 'validated', before: 9, after: 0, suppressed: 2 }]],
+    ['what is as it was is left out', [step(1, 'grown', 2, 4), step(2, 'recounted', 4, 2)], []],
+  ])('%s', (_, steps, whole) => {
+    expect(outcomesTogether(steps)).toEqual(whole.map((o) => expect.objectContaining(o)));
+  });
+
+  it('keeps an opportunity seen once as it was seen, and each apart', () => {
+    const one = { ...step(1, 'grown', 1, 2), opportunityId: 'p' };
+    expect(outcomesTogether([one, step(1, 'progress', 3, 2), step(2, 'progress', 2, 1)])).toEqual([one, expect.objectContaining({ opportunityId: 'o', before: 3, after: 1 })]);
   });
 });

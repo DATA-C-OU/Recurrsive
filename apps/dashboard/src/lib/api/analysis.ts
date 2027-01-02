@@ -6,6 +6,7 @@
 
 import { apiFetch, apiFetchBody, apiFetchPage, query, seg, type Page } from './client';
 import type { OpportunityStatus } from './opportunities';
+import type { ChangeSince } from './reports';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -298,54 +299,19 @@ export async function getAnalysisHistory(): Promise<AnalysisRun[]> {
   return (await apiFetchPage<AnalysisRun>('/api/v1/analysis/history')).data;
 }
 
-/** One opportunity that appeared or disappeared between two runs. */
-export interface RunDiffItem {
-  id: string;
-  title: string;
-  category: string;
-  severity: Severity;
-  occurrences: number;
-  files: number;
+/** The latest analysis beside an earlier one: what became of each opportunity in between. */
+export interface AnalysisComparison {
+  current: { run_id: string; commit: string | null };
+  baseline?: { run_id: string; commit: string | null };
+  /** One version of the product made both; null when one of them did not record it. */
+  same_version?: boolean | null;
+  /** Null when the record no longer goes back that far; absent when there is no earlier one. */
+  changes?: ChangeSince[] | null;
 }
 
-/** One opportunity present in both runs whose severity or occurrence count moved. */
-export interface RunDiffChanged {
-  id: string;
-  title: string;
-  category: string;
-  before: { severity: Severity; occurrences: number; files: number };
-  after: { severity: Severity; occurrences: number; files: number };
-}
-
-/** Item-by-item difference between an earlier run and the latest run; null when either run has no stored snapshot. */
-export interface RunDiff {
-  code_changed: boolean | null;
-  engine_changed: boolean | null;
-  resolved: RunDiffItem[];
-  introduced: RunDiffItem[];
-  changed: RunDiffChanged[];
-}
-
-export interface RunCounts {
-  run_id: string;
-  finding_count: number;
-  opportunity_count: number;
-  analyzed_at: string;
-  commit?: string;
-  engine_version?: string;
-}
-
-export interface RunComparison {
-  comparison: { finding_delta: number; opportunity_delta: number; summary: string } | null;
-  is_first_run: boolean;
-  current: RunCounts;
-  baseline?: RunCounts;
-  diff?: RunDiff | null;
-}
-
-/** `GET /api/v1/analysis/compare` — compare the latest successful run against an earlier one. */
-export function compareAnalyses(baseline?: string): Promise<RunComparison> {
-  return apiFetch<RunComparison>(`/api/v1/analysis/compare${query({ baseline })}`);
+/** `GET /api/v1/analysis/compare`: the latest analysis against an earlier one. */
+export async function compareAnalyses(baseline: string): Promise<AnalysisComparison> {
+  return apiFetch<AnalysisComparison>(`/api/v1/analysis/compare${query({ baseline })}`);
 }
 
 

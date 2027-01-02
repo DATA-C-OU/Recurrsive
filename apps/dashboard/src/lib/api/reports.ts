@@ -51,6 +51,11 @@ export interface TimelineEvent {
   metadata?: Record<string, unknown>;
 }
 
+/** What became of one opportunity between two analyses; `new` is one first reported after the earlier of them. */
+export interface ChangeSince extends Omit<TimelineEvent, 'type'> {
+  type: TimelineEventType | 'new';
+}
+
 /** One month (UTC) of the project: where its last analysis left it, and what was verified in it. */
 export interface TimelineMonth {
   /** `2026-12`. */

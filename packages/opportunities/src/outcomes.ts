@@ -59,7 +59,7 @@
  *   every remaining location was suppressed is closed as `suppressed`.
  */
 
-import { PRODUCT, plural, counted, placesAtOrAbove } from '#core';
+import { PRODUCT, addUnder, plural, counted, placesAtOrAbove } from '#core';
 import type { Impact, Opportunity, OpportunityStatus, RuleFeedback } from '#core';
 import { NOTHING_ADDED, addedInAfter, baselineAfter, placesOf } from './baseline.js';
 import { rankOpportunities } from './ranking.js';
@@ -207,6 +207,38 @@ export function describeOutcomes(outcomes: ReadonlyArray<Pick<Outcome, 'kind'>>)
   const count = (kind: OutcomeKind): number => outcomes.filter((o) => o.kind === kind).length;
   const parts = OUTCOME_KINDS.filter((kind) => count(kind) > 0).map((kind) => `${count(kind)} ${KIND_SAYS[kind]}`);
   return parts.length > 0 ? parts.join(', ') : 'no change';
+}
+
+/**
+ * What became of each opportunity over several analyses, out of what each of
+ * them saw: one outcome for an opportunity, from the count before the first
+ * to the count after the last. What was fixed and came back is a regression;
+ * one whose count is what it was is left out, whatever happened in between;
+ * and a count is credited as a change of the code only where every step that
+ * moved it that way was one.
+ *
+ * @param outcomes - Those of the analyses after the earlier one, in the order they were seen.
+ */
+export function outcomesTogether(outcomes: readonly Outcome[]): Outcome[] {
+  const byOpportunity = new Map<string, Outcome[]>();
+  for (const o of outcomes) addUnder(byOpportunity, o.opportunityId, o);
+  return [...byOpportunity.values()].flatMap((steps): Outcome[] => {
+    const [first, last] = [steps[0]!, steps.at(-1)!];
+    if (steps.length === 1) return [first];
+    const { before } = first;
+    const { after } = last;
+    // Gone at the end: as the last analysis that saw it says, of all there was
+    const hidden = steps.reduce((n, o) => n + (o.suppressed ?? 0), 0);
+    const whole = (kind: OutcomeKind, cause?: RecountCause): Outcome[] => [{
+      opportunityId: last.opportunityId, ruleId: last.ruleId, kind, before, after, at: last.at,
+      ...(hidden > 0 && after < before ? { suppressed: Math.min(hidden, before - after) } : {}), ...(cause ? { cause } : {}), ...(kind === 'validated' && last.since ? { since: last.since } : {}),
+    }];
+    if (before === after) return [];
+    if (after === 0) return whole(last.kind);
+    if (steps.some((o) => o.kind === 'regressed')) return whole('regressed');
+    const recounted = steps.filter((o) => o.kind === 'recounted' && Math.sign(o.after - o.before) === Math.sign(after - before)).at(-1);
+    return recounted ? whole('recounted', recounted.cause) : whole(after < before ? 'progress' : 'grown');
+  });
 }
 
 /** Outcomes named one by one before the rest is counted. */

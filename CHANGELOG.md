@@ -12,6 +12,11 @@ they remain in the git history.
 
 ### The product
 
+- The latest analysis against an earlier one says what became of each opportunity in
+  between (History, "Analyses"; `changes` of `GET /api/v1/analysis/compare`): fixed, come
+  back, new, grown, or counted differently and why, and whether the code moved or only
+  the rules. It is added up from what each analysis recorded, so it holds for every
+  analysis since the record began.
 - Findings were judged by an independent reviewer on four public projects the rules had
   never run on: 62 true, 69 false, 40 debatable. Corrected by kind, so that 39 of the
   false ones are no longer reported: Dockerfiles are read as Docker reads them (continued

@@ -33,5 +33,5 @@ export type { Inbox, InboxAction, InboxInput, InboxItem, InboxSection, InboxSect
 export { exportToSarif } from './sarif.js';
 
 // Outcome verification and calibration feedback
-export { describeOutcomes, isOutcomeKind, isRecountCause, judgeRun, outcomeCounts, outcomeLines, reconcileOpportunities, ruleFeedback, ruleOf, settleRun } from './outcomes.js';
+export { describeOutcomes, isOutcomeKind, isRecountCause, judgeRun, outcomeCounts, outcomeLines, outcomesTogether, reconcileOpportunities, ruleFeedback, ruleOf, settleRun } from './outcomes.js';
 export type { Judgment, Outcome, OutcomeKind, ReconcileResult, ReconcileScope, RecountCause } from './outcomes.js';

@@ -1,91 +1,53 @@
+/**
+ * What changed since an earlier analysis, whichever it is: added up from what
+ * each one in between recorded, so it never says otherwise than the timeline.
+ */
+
 import { describe, expect, it } from 'vitest';
-import { diffRuns } from '../routes/timeline.js';
-import type { RunOpportunitySummary, SuccessfulRun } from '../state.js';
+import type { Opportunity } from '#core';
+import type { Outcome } from '#opportunities';
+import { buildTimeline, changesSince } from '../timeline.js';
 
-const baseRun = (id: string, over: Partial<SuccessfulRun> = {}): SuccessfulRun => ({
-  id,
-  startedAt: '2026-12-29T10:00:00.000Z',
-  completedAt: '2026-12-29T10:01:00.000Z',
-  durationMs: 60_000,
-  findingCount: 10,
-  opportunityCount: 2,
-  healthScore: 70,
-  dimensionCounts: { security: 2 },
-  project: '/repo',
-  suppressed: 0,
-  explanations: { requested: false, written: 0, reused: 0, failed: 0, stale_dropped: 0 },
-  includeReasoning: false,
-  status: 'success',
-  error: null,
-  ...over,
-});
+const outcome = (opportunityId: string, day: number, kind: Outcome['kind'], before: number, after: number, more: Partial<Outcome> = {}): Outcome => ({ opportunityId, ruleId: `rule.${opportunityId}`, kind, before, after, at: `2026-12-${day}T10:00:03.000Z`, ...more });
+const opportunity = (id: string, day: number, more: object = {}): Opportunity => ({ id, title: `About ${id}`, status: 'proposed', created_at: `2026-12-${String(day).padStart(2, '0')}T10:00:02.000Z`, locations: [{ file: 'a.ts' }, { file: 'b.ts' }], tags: [`rule.${id}`], ...more }) as Opportunity;
+const since = (day: number, outcomes: Outcome[], opportunities: Opportunity[] = [], full = false) =>
+  changesSince({ completedAt: `2026-12-${day}T10:00:05.000Z` }, { outcomes, full }, opportunities);
 
-const opp = (id: string, over: Partial<RunOpportunitySummary> = {}): RunOpportunitySummary => ({
-  id,
-  title: `Opportunity ${id}`,
-  category: 'security',
-  severity: 'high',
-  occurrences: 4,
-  files: 2,
-  ...over,
-});
-
-describe('diffRuns', () => {
-  it('returns resolved, introduced, and changed opportunities when both runs have snapshots', () => {
-    const before = baseRun('r1', {
-      commit: 'aaaa111',
-      engineVersion: 'eng-1',
-      opportunities: [
-        opp('o-fixed', { title: 'Shell injection', severity: 'high', occurrences: 3, files: 1 }),
-        opp('o-moved', { title: 'Known vulnerabilities', severity: 'critical', occurrences: 10, files: 4 }),
-        opp('o-same', { title: 'Unpinned CI actions', severity: 'medium', occurrences: 5, files: 2 }),
-      ],
-    });
-    const after = baseRun('r2', {
-      commit: 'bbbb222',
-      engineVersion: 'eng-1',
-      opportunities: [
-        opp('o-moved', { title: 'Known vulnerabilities', severity: 'high', occurrences: 4, files: 2 }),
-        opp('o-same', { title: 'Unpinned CI actions', severity: 'medium', occurrences: 5, files: 2 }),
-        opp('o-new', { title: 'Missing HTTP timeout', category: 'reliability', severity: 'medium', occurrences: 2, files: 1 }),
-      ],
-    });
-
-    const diff = diffRuns(before, after);
-    expect(diff).toEqual({
-      code_changed: true,
-      engine_changed: false,
-      resolved: [before.opportunities![0]],
-      introduced: [after.opportunities![2]],
-      changed: [
-        {
-          id: 'o-moved',
-          title: 'Known vulnerabilities',
-          category: 'security',
-          before: { severity: 'critical', occurrences: 10, files: 4 },
-          after: { severity: 'high', occurrences: 4, files: 2 },
-        },
-      ],
-    });
+describe('what changed since an earlier analysis', () => {
+  it('is one line for each opportunity, what a person looks for first before the rest', () => {
+    const outcomes = [
+      outcome('before', 10, 'validated', 9, 0), // seen by the earlier analysis itself
+      outcome('counted', 11, 'recounted', 7, 4, { cause: 'rule_changed' }),
+      outcome('fixed', 11, 'progress', 5, 2), outcome('fixed', 12, 'validated', 2, 0, { since: '2026-12-01T00:00:00.000Z' }),
+      outcome('back', 12, 'validated', 3, 0), outcome('back', 13, 'regressed', 0, 1),
+    ];
+    const opportunities = [opportunity('fixed', 1, { status: 'validated' }), opportunity('back', 1), opportunity('counted', 1), opportunity('later', 12)];
+    expect(since(10, outcomes, opportunities)!.map((c) => `${c.type} | ${c.title} | ${c.description}`)).toEqual([
+      'fix_verified | Fix verified: About fixed | 5 → 0 occurrences.',
+      'regression | Regression: About back | 3 → 1 occurrence.',
+      'new | New: About later | 2 occurrences.',
+      'recounted | Counted differently: About counted | 7 → 4 occurrences: the rule that finds it has changed since the analysis before.',
+    ]);
+    // Against a later one, only what came after it
+    expect(since(12, outcomes, opportunities)!.map((c) => c.type)).toEqual(['regression']);
   });
 
-  it('distinguishes an engine update on the same commit from a code change', () => {
-    const before = baseRun('r1', { commit: 'same123', engineVersion: 'eng-1', opportunities: [opp('o-fp')] });
-    const after = baseRun('r2', { commit: 'same123', engineVersion: 'eng-2', opportunities: [] });
-    const diff = diffRuns(before, after);
-    expect(diff).toMatchObject({
-      code_changed: false,
-      engine_changed: true,
-      resolved: [before.opportunities![0]],
-      introduced: [],
-      changed: [],
-    });
+  it('leaves out what came and went in between, and what is as it was', () => {
+    const outcomes = [outcome('came', 12, 'resolved_untracked', 2, 0), outcome('same', 11, 'grown', 2, 5), outcome('same', 12, 'progress', 5, 2)];
+    expect(since(10, outcomes, [opportunity('came', 11, { status: 'archived' }), opportunity('same', 1)])).toEqual([]);
   });
 
-  it('returns null when either run predates opportunity snapshots', () => {
-    const legacy = baseRun('r1');
-    const current = baseRun('r2', { opportunities: [opp('o-1')] });
-    expect(diffRuns(legacy, current)).toBeNull();
-    expect(diffRuns(current, legacy)).toBeNull();
+  it('says it in the words of the timeline: one step is the same line on both', () => {
+    const outcomes = [outcome('fixed', 11, 'validated', 11, 0, { suppressed: 1 })];
+    const [said] = since(10, outcomes, [opportunity('fixed', 1)])!;
+    const [event] = buildTimeline([], outcomes, () => 'About fixed').events;
+    expect([said!.type, said!.title, said!.description]).toEqual([event!.type, event!.title, event!.description]);
+  });
+
+  it('is not said where the record no longer goes back that far', () => {
+    const outcomes = [outcome('a', 12, 'validated', 1, 0)];
+    expect(since(10, outcomes, [], true)).toBeNull();
+    expect(since(13, outcomes, [], true)).toEqual([]);
+    expect(since(10, outcomes, [], false)).toHaveLength(1);
   });
 });
