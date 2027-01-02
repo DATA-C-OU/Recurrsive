@@ -7,9 +7,9 @@
  *
  * - GET    /api/v1/connections                                 the systems there are, the accounts (never a token), and every project:
  *                                                              its repository, and what is turned on for it
- * - PUT    /api/v1/connections/accounts/:system/:host          save a token { token, email?, api_url? }, once the system says whose it is
- * - DELETE /api/v1/connections/accounts/:system/:host          remove it
- * - GET    /api/v1/connections/accounts/:system/:host/places   where its issues can go (Jira's projects, Linear's teams)
+ * - PUT    /api/v1/connections/accounts                        save a token { system, host, token, email?, api_url? }, once the system says whose it is
+ * - DELETE /api/v1/connections/accounts?system=&host=          remove it
+ * - GET    /api/v1/connections/places?system=&host=            where its issues can go (Jira's projects, Linear's teams)
  * - PUT    /api/v1/connections/projects/:project               turn on or off { issues?, issues_in?, pull_requests? }; with issues on, the
  *                                                              opportunities already taken on get theirs
  *
@@ -19,7 +19,7 @@
 import type { FastifyInstance } from 'fastify';
 import { inTextOrder, type Opportunity } from '#core';
 import { accountFor, asking, deleteAccount, listAccounts, repositoryAt, saveAccount, type AccountListed } from '../connections/accounts.js';
-import { disableTracking, enableTracking, linksByProject, listTracking, syncTracking, trackerGap, type IssueLink, type IssueTracking } from '../connections/issues.js';
+import { disableTracking, enableTracking, linksByProject, listTracking, syncTracking, trackedWith, trackerGap, type IssueLink, type IssueTracking } from '../connections/issues.js';
 import { allowPullRequests, listAllowed, stopPullRequests, type PullRequestsAllowed } from '../connections/pull-requests.js';
 import type { Place, Reviews, SystemId } from '../connections/system.js';
 import { SYSTEMS, systemOf } from '../connections/systems.js';
@@ -61,6 +61,8 @@ export interface SystemOffered {
   home: string | null;
   /** What a customer's own host is called, for one to be told how to write it. */
   example: string | null;
+  /** Nobody has a host of their own of it: there is none to ask for. */
+  is_one_host: boolean;
   asks_email: boolean;
   /** Where a token is made, with `{host}` for the host. */
   token_page: string;
@@ -83,6 +85,8 @@ export interface UseOfProject {
 export interface IssuesOfProject extends UseOfProject {
   /** Where they go; null while nothing was chosen and its repository has no tracker that is connected. */
   place: Place | null;
+  /** Where its repository's own system tracks its work; null for one in none, and for a system that tracks none. */
+  own: Place | null;
   /** The last call that failed; null once one works. */
   last_error: { at: string; message: string } | null;
   /** What the issues do not say yet: those that turning this on opens or reopens. */
@@ -120,7 +124,7 @@ export interface ProjectTurned extends ProjectConnected {
 }
 
 const offered = (): SystemOffered[] => SYSTEMS.map((s) => ({
-  id: s.id, name: s.name, home: s.home ?? null, example: s.example ?? null, asks_email: s.asksEmail === true,
+  id: s.id, name: s.name, home: s.home ?? null, example: s.example ?? null, is_one_host: s.isOneHost === true, asks_email: s.asksEmail === true,
   token_page: s.tokenPage('{host}'), needs: { issues: s.needs.issues ?? null, pull_requests: s.needs.reviews ?? null },
   calls: s.reviews?.calls ?? null, has_places: s.issues?.places !== undefined,
 }));
@@ -128,14 +132,15 @@ const offered = (): SystemOffered[] => SYSTEMS.map((s) => ({
 function rowOf(record: ProjectRecord, { accounts, issues, pullRequests, links: all, decided }: TurnedOn): ProjectConnected {
   const [tracking, allowed, links] = [issues.get(record.id), pullRequests.get(record.id), all.get(record.id) ?? new Map<string, IssueLink>()];
   const repository = repositoryAt(record.repository, accounts);
-  const place = tracking?.place ?? (repository && systemOf(repository.system).issues ? repository : null);
+  const own = repository && systemOf(repository.system).issues ? trackedWith(repository) : null;
+  const place = tracking?.place ?? own;
   const isPublic = tracking ? tracking.public : null;
   const gap = trackerGap(links, decided(record), { isPublic, keepsPrivate: place !== null && systemOf(place.system).issues?.keepsPrivate === true });
   const inState = (state: IssueLink['state']): number => [...links.values()].filter((l) => l.state === state).length;
   return {
     project_id: record.id, project: record.name, slug: record.slug, repository, address: record.repository,
     issues: {
-      on: tracking !== undefined, since: tracking?.enabledAt ?? null, by: tracking?.enabledBy ?? null, place, last_error: tracking?.lastError ?? null,
+      on: tracking !== undefined, since: tracking?.enabledAt ?? null, by: tracking?.enabledBy ?? null, place, own, last_error: tracking?.lastError ?? null,
       to_open: gap.open, to_close: gap.close, public: isPublic, withheld: gap.withheld,
       open: inState('open'), closed: inState('closed'),
     },
@@ -147,17 +152,22 @@ interface AccountAt { system: string; host: string }
 
 /** The system and the host an address names. @throws {HttpError} 400 for what is neither */
 function accountAt({ system, host: asked }: AccountAt): { system: SystemId; host: string } {
-  const host = normalizeHost(asked);
   const known = SYSTEMS.find((s) => s.id === system);
+  const host = (known?.hostOf ?? normalizeHost)(asked);
   if (!known || !host) throw new HttpError(400, known ? `"${asked}" is no host name (it is written ${known.home ?? known.example ?? 'host.example.com'}).` : `"${system}" cannot be connected: ${SYSTEMS.map((s) => s.id).join(', ')} can.`, 'NOT_CONNECTABLE');
   return { system: known.id, host };
 }
+
+const ACCOUNT_AT = {
+  type: 'object', required: ['system', 'host'], additionalProperties: false,
+  properties: { system: { type: 'string', minLength: 1, maxLength: 40 }, host: { type: 'string', minLength: 1, maxLength: 300 } },
+} as const;
 
 const PLACE = {
   type: 'object', required: ['system', 'host', 'at'], additionalProperties: false,
   properties: {
     system: { type: 'string', enum: SYSTEMS.filter((s) => s.issues).map((s) => s.id) },
-    host: { type: 'string', minLength: 1, maxLength: 253 },
+    host: { type: 'string', minLength: 1, maxLength: 300 },
     at: { type: 'string', minLength: 1, maxLength: 500, description: 'What the system calls it: `owner/name`, a Jira project\'s key, a Linear team\'s id' },
   },
 } as const;
@@ -169,12 +179,14 @@ export async function registerConnectionRoutes(app: FastifyInstance): Promise<vo
     return reply.send({ data: { systems: offered(), accounts: [...on.accounts], projects: rows } });
   });
 
-  app.put<{ Params: AccountAt; Body: { token: string; email?: string; api_url?: string } }>('/api/v1/connections/accounts/:system/:host', {
+  app.put<{ Body: AccountAt & { token: string; email?: string; api_url?: string } }>('/api/v1/connections/accounts', {
     preHandler: [authMiddleware],
     schema: {
       body: {
-        type: 'object', required: ['token'], additionalProperties: false,
+        type: 'object', required: ['system', 'host', 'token'], additionalProperties: false,
         properties: {
+          system: { type: 'string', enum: SYSTEMS.map((s) => s.id) },
+          host: { type: 'string', minLength: 1, maxLength: 300, description: 'Its host: `github.com`, `your-team.atlassian.net`; for Azure DevOps with the organization, `dev.azure.com/your-organization`' },
           token: { type: 'string', minLength: 8, maxLength: 4096, pattern: '^\\S+$', description: 'What it has to be allowed is in `needs` of its system' },
           email: { type: 'string', minLength: 3, maxLength: 254, pattern: '^[^\\s@:]+@[^\\s@:]+$', description: 'Of the token\'s account, where the system signs with it (Jira)' },
           api_url: { type: 'string', maxLength: 500, pattern: '^https?://[^\\s@]+$', description: 'Its API, when it is not at its usual address' },
@@ -182,21 +194,23 @@ export async function registerConnectionRoutes(app: FastifyInstance): Promise<vo
       },
     },
   }, async (request, reply) => {
-    const at = accountAt(request.params);
+    const at = accountAt(request.body);
+    request.changedResources = [at.host];
     const { token, email, api_url: apiUrl } = request.body;
     if (systemOf(at.system).asksEmail && !email) throw new HttpError(400, `${systemOf(at.system).name} takes a token with the e-mail address of its account: give that too.`, 'EMAIL_MISSING');
     const { user } = request as typeof request & { user: AuthUser };
     return reply.send({ data: await saveAccount({ ...at, token, ...(email ? { email } : {}), ...(apiUrl ? { apiUrl: apiUrl.replace(/\/+$/, '') } : {}) }, user.username ?? user.id) });
   });
 
-  app.delete<{ Params: AccountAt }>('/api/v1/connections/accounts/:system/:host', { preHandler: [authMiddleware] }, async (request, reply) => {
-    const { system, host } = accountAt(request.params);
+  app.delete<{ Querystring: AccountAt }>('/api/v1/connections/accounts', { preHandler: [authMiddleware], schema: { querystring: ACCOUNT_AT } }, async (request, reply) => {
+    const { system, host } = accountAt(request.query);
+    request.changedResources = [host];
     if (!(await deleteAccount(system, host))) return reply.status(404).send({ error: 'Not Found', message: 'No token for that host.' });
     return reply.status(204).send();
   });
 
-  app.get<{ Params: AccountAt }>('/api/v1/connections/accounts/:system/:host/places', { preHandler: [authMiddleware] }, async (request, reply) => {
-    const at = accountAt(request.params);
+  app.get<{ Querystring: AccountAt }>('/api/v1/connections/places', { preHandler: [authMiddleware], schema: { querystring: ACCOUNT_AT } }, async (request, reply) => {
+    const at = accountAt(request.query);
     const places = await systemOf(at.system).issues?.places?.(asking(await accountFor(at))) ?? [];
     const data: Place[] = places.map((p) => ({ ...at, ...p }));
     return reply.send({ data, total: data.length });

@@ -239,6 +239,8 @@ describe('where a place is on its host', () => {
     ['https://gitlab.com/group/sub/r', `https://gitlab.com/group/sub/r/-/blob/c0/${path}#L10-12`, 'https://gitlab.com/group/sub/r/-/commit/c0'],
     ['http://gitlab.example.com:8080/g/r', `http://gitlab.example.com:8080/g/r/-/blob/c0/${path}#L10-12`, 'http://gitlab.example.com:8080/g/r/-/commit/c0'],
     ['https://bitbucket.org/o/r', `https://bitbucket.org/o/r/src/c0/${path}#lines-10:12`, 'https://bitbucket.org/o/r/commits/c0'],
+    ['https://ana@bitbucket.org/o/r.git', `https://bitbucket.org/o/r/src/c0/${path}#lines-10:12`, 'https://bitbucket.org/o/r/commits/c0'],
+    ['https://acme@dev.azure.com/acme/My%20Shop/_git/r', `https://dev.azure.com/acme/My%20Shop/_git/r?path=/${path}&version=GCc0&line=10&lineEnd=13&lineStartColumn=1&lineEndColumn=1`, 'https://dev.azure.com/acme/My%20Shop/_git/r/commit/c0'],
     ['https://codeberg.org/o/r', `https://codeberg.org/o/r/src/commit/c0/${path}#L10-L12`, 'https://codeberg.org/o/r/commit/c0'],
   ])('%s', (address, place, commit) => {
     const repository = hostedRepository(address)!;
@@ -259,7 +261,7 @@ describe('where a place is on its host', () => {
 
   it.each([
     '/srv/app', './app', 'C:\\app', 'https://example.com/o/r', 'https://github.com/o', 'https://github.com/o/r/tree/main', 'https://user:token@github.com/o/r',
-    'https://token@github.com/o/r', 'javascript:alert(1)//github.com/o/r', 'https://github.com/../r', '',
+    'https://token@github.com/o/r', 'https://a-token-of-theirs@dev.azure.com/acme/shop/_git/r', 'https://dev.azure.com/acme/shop/r', 'https://ana:token@bitbucket.org/o/r', 'javascript:alert(1)//github.com/o/r', 'https://github.com/../r', '',
   ])('has no address for %j', (address) => {
     expect(hostedRepository(address)).toBeNull();
   });

@@ -38,7 +38,7 @@ const BUILT_FROM = {
   // With what it hands out for a person's own computer (the command line, and the dashboard it opens there), packed by scripts/packages.mjs
   server: [...SHARED, 'apps/server', 'apps/cli', 'apps/mcp', 'apps/installed', 'apps/dashboard', 'packages', 'scripts/packages.mjs', 'scripts/lib', 'turbo.json', 'tsconfig.base.json', 'docker/Dockerfile'],
   dashboard: [...SHARED, 'apps/dashboard', 'packages/brand', 'packages/pages', 'packages/core/src/product.ts', 'packages/core/src/words.ts', 'docker/Dockerfile.dashboard'],
-  website: [...SHARED, 'apps/website', 'packages/brand', 'packages/pages', 'packages/core/src/product.ts', 'docker/Dockerfile.website'],
+  website: [...SHARED, 'apps/website', 'packages/brand', 'packages/pages', 'packages/core/src/product.ts', 'packages/core/src/team-systems.ts', 'docker/Dockerfile.website'],
 };
 /**
  * What .dockerignore keeps out of every image (tests, documents), as git names paths to leave out. A line that brings

@@ -6,7 +6,7 @@
  * every request to it (connections.test.ts), so a stand-in cannot take what
  * the system would refuse.
  *
- *   node apps/server/scripts/described.mjs    (by hand, when a call is added; the makers' files are 25 MB)
+ *   node apps/server/scripts/described.mjs [system …]    (by hand, when a call is added; all of the makers' files are 35 MB)
  */
 
 import { writeFileSync } from 'node:fs';
@@ -33,6 +33,18 @@ const OPEN_API = {
     calls: ['GET /myself', 'GET /project/search', 'GET /project/{projectIdOrKey}', 'GET /issue/createmeta/{projectIdOrKey}/issuetypes', 'GET /issue/createmeta/{projectIdOrKey}/issuetypes/{issueTypeId}',
       'POST /issue', 'GET /issue/{issueIdOrKey}', 'POST /issue/{issueIdOrKey}/comment', 'GET /issue/{issueIdOrKey}/transitions', 'POST /issue/{issueIdOrKey}/transitions'],
   },
+  bitbucket: {
+    from: 'https://api.bitbucket.org/swagger.json',
+    calls: ['GET /user', 'GET /repositories/{workspace}/{repo_slug}', 'GET /repositories/{workspace}/{repo_slug}/pullrequests', 'POST /repositories/{workspace}/{repo_slug}/pullrequests'],
+  },
+  azure: {
+    from: ['core/7.1/core', 'wit/7.1/workItemTracking', 'git/7.1/git'].map((its) => `https://raw.githubusercontent.com/MicrosoftDocs/vsts-rest-api-specs/master/specification/${its}.json`),
+    under: '/{organization}',
+    lists: 'value', // described as a list, answered as `{ "count": 1, "value": […] }`
+    calls: ['GET /_apis/projects', 'GET /_apis/projects/{projectId}', 'GET /{project}/_apis/wit/workitemtypes', 'GET /{project}/_apis/wit/workitemtypes/{type}/states',
+      'POST /{project}/_apis/wit/workitems/${type}', 'GET /{project}/_apis/wit/workitems/{id}', 'PATCH /{project}/_apis/wit/workitems/{id}', 'POST /{project}/_apis/wit/workItems/{workItemId}/comments',
+      'GET /{project}/_apis/git/repositories/{repositoryId}', 'GET /{project}/_apis/git/repositories/{repositoryId}/pullrequests', 'POST /{project}/_apis/git/repositories/{repositoryId}/pullrequests'],
+  },
 };
 const LINEAR = 'https://raw.githubusercontent.com/linear/linear/master/packages/sdk/src/schema.graphql';
 
@@ -45,42 +57,70 @@ const read = async (from) => {
 /** What of a description of a value is held to: its kind, the words it may be, and its fields, a few levels in. */
 function shapeOf(schemas, schema, depth = 0) {
   const resolved = (one) => { let at = one ?? {}; while (at.$ref) at = schemas[at.$ref.split('/').pop()] ?? {}; return at; };
+  /** With all it is made of, each of which may be made of others. */
+  const whole = (one) => { const { allOf = [], ...rest } = resolved(one); const all = allOf.map(whole); return { ...rest, ...Object.assign({}, ...all), properties: Object.assign({}, rest.properties, ...all.map((its) => its.properties)) }; };
   let its = resolved(schema);
   const among = (its.oneOf ?? its.anyOf)?.map(resolved);
   // One of several: any of their kinds, with any of their fields, and none that has to be there
   if (among) its = { type: [...new Set(among.flatMap((one) => one.type ?? (one.properties ? 'object' : [])))], properties: Object.assign({}, its.properties, ...among.map((one) => one.properties)), items: among.find((one) => one.items)?.items };
-  else if (its.allOf) { const all = its.allOf.map(resolved); its = { ...its, ...Object.assign({}, ...all), properties: Object.assign({}, its.properties, ...all.map((one) => one.properties)) }; }
+  else its = whole(its);
   const shape = {};
-  if (its.type?.length) shape.type = its.type;
+  // An object of which nothing is said is anything: Azure DevOps describes a value of any kind so
+  const fields = Object.entries(its.properties ?? {});
+  if (its.type?.length && !(its.type === 'object' && depth > 0 && fields.length === 0 && !its.additionalProperties)) shape.type = its.type;
   if (its.enum) shape.enum = its.enum;
   if (its.items && depth < 5) shape.items = shapeOf(schemas, its.items, depth + 1);
-  if (its.required?.length) shape.required = its.required;
-  if (Object.keys(its.properties ?? {}).length > 0 && depth < 5) shape.properties = Object.fromEntries(Object.entries(its.properties).map(([name, one]) => [name, shapeOf(schemas, one, depth + 1)]));
+  // What tells one kind of answer from another is not asked of a request
+  const required = (its.required ?? []).filter((name) => name !== its.discriminator);
+  if (required.length > 0) shape.required = required;
+  if (fields.length > 0 && depth < 5) shape.properties = Object.fromEntries(fields.map(([name, one]) => [name, shapeOf(schemas, one, depth + 1)]));
   return shape;
 }
 
-const contentOf = (body) => Object.values(body?.content ?? {})[0]?.schema;
+const asked = process.argv.slice(2);
+const isAsked = (system) => asked.length === 0 || asked.includes(system);
 
-for (const [system, { from, under = '', calls }] of Object.entries(OPEN_API)) {
-  const text = await read(from);
-  const described = from.endsWith('.yaml') ? load(text) : JSON.parse(text);
-  const schemas = described.components.schemas;
+/** A description as it is read here, whether it is OpenAPI 3 or the Swagger 2 before it. */
+function readAs(text, from) {
+  const its = from.endsWith('.yaml') ? load(text) : JSON.parse(text.replace(/^\uFEFF/, ''));
+  const named = its.components ?? { schemas: its.definitions, parameters: its.parameters };
+  return {
+    version: its.info.version, license: its.info.license?.name, paths: its.paths, schemas: named.schemas,
+    parametersOf: (operation) => (operation.parameters ?? []).map((p) => (p.$ref ? named.parameters[p.$ref.split('/').pop()] : p)),
+    /** What is sent or answered: its schema, and the kinds of content it is sent as. */
+    contentOf: (body) => (body?.schema ? { schema: body.schema } : { schema: Object.values(body?.content ?? {})[0]?.schema, kinds: Object.keys(body?.content ?? {}) }),
+    consumed: (operation) => operation.consumes ?? its.consumes,
+  };
+}
+
+for (const [system, { from, under = '', lists, calls }] of Object.entries(OPEN_API)) {
+  if (!isAsked(system)) continue;
+  const files = [from].flat();
+  const all = await Promise.all(files.map(async (one) => readAs(await read(one), one)));
   const kept = Object.fromEntries(calls.map((call) => {
     const [method, path] = call.split(' ');
-    const operation = described.paths[under + path]?.[method.toLowerCase()];
-    if (!operation) throw new Error(`${system} does not describe ${call}`);
-    const resolved = (operation.parameters ?? []).map((p) => (p.$ref ? described.components.parameters[p.$ref.split('/').pop()] : p));
-    const answer = operation.responses['200'] ?? operation.responses['201'] ?? operation.responses['204'];
-    const schema = contentOf(operation.requestBody);
+    const described = all.find((one) => one.paths[under + path]?.[method.toLowerCase()]);
+    if (!described) throw new Error(`${system} does not describe ${call}`);
+    const operation = described.paths[under + path][method.toLowerCase()];
+    const parameters = described.parametersOf(operation);
+    const answer = described.contentOf(operation.responses['200'] ?? operation.responses['201'] ?? operation.responses['204']);
+    const { schema, kinds } = described.contentOf(operation.requestBody ?? parameters.find((p) => p.in === 'body'));
+    const answers = only(shapeOf(described.schemas, answer.schema));
+    // A value it has to be given, and that its words name: Azure DevOps' `api-version`
+    const given = Object.fromEntries(parameters.flatMap((p) => { const its = p.in === 'query' && p.required && /should be set to '([^']+)'/.exec(p.description ?? '')?.[1]; return its ? [[p.name, its]] : []; }));
+    const body = schema && shapeOf(described.schemas, schema);
+    // Fields its words name and its schema does not: Bitbucket's "* `description` - a string"
+    for (const [, name, type] of (operation.description ?? '').matchAll(/^\* `(\w+)` - (?:an? )?(string|boolean|integer)\b/gm)) if (body?.properties) body.properties[name] ??= { type };
     return [call, {
-      query: resolved.filter((p) => p.in === 'query').map((p) => p.name),
-      ...(schema ? { body: shapeOf(schemas, schema) } : {}),
+      query: parameters.filter((p) => p.in === 'query').map((p) => p.name),
+      ...(Object.keys(given).length > 0 ? { given } : {}),
+      ...(schema ? { takes: kinds ?? described.consumed(operation), body } : {}),
       answers: Object.keys(operation.responses).filter((status) => status.startsWith('2')).map(Number),
-      answer: only(shapeOf(schemas, contentOf(answer))),
+      answer: lists && answers.items ? { properties: { count: {}, [lists]: answers } } : answers,
     }];
   }));
-  writeFileSync(new URL(`${system}.json`, TO), `${JSON.stringify({ from, version: described.info.version, license: described.info.license?.name, calls: kept })}\n`);
-  console.log(`${system}: ${calls.length} calls, ${described.info.version}`);
+  writeFileSync(new URL(`${system}.json`, TO), `${JSON.stringify({ from, version: all[0].version, license: all[0].license, calls: kept })}\n`);
+  console.log(`${system}: ${calls.length} calls, ${all[0].version}`);
 }
 
 /** Of an answer, the names of its fields, a few levels in: what a stand-in may say. */
@@ -88,6 +128,8 @@ function only(shape, depth = 0) {
   if (shape.items) return { items: only(shape.items, depth) };
   return shape.properties && depth < 3 ? { properties: Object.fromEntries(Object.entries(shape.properties).map(([name, one]) => [name, only(one, depth + 1)])) } : {};
 }
+
+if (!isAsked('linear')) process.exit();
 
 // Linear's schema, of it the types the questions in linear.ts touch: its text is 1.6 MB
 const { QUESTIONS: questions } = await import(new URL('../dist/connections/linear.js', import.meta.url).href);

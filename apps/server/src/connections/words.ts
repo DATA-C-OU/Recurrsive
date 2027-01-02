@@ -2,10 +2,12 @@
  * What the product writes in another system, an issue, a comment or a pull
  * request, as what it says and not as one system's notation: paragraphs,
  * points, code, links. Each system is given it in its own: Markdown (GitHub,
- * GitLab, Linear) or Atlassian's document format (Jira).
+ * GitLab, Bitbucket, Linear), HTML (Azure DevOps's work items) or Atlassian's
+ * document format (Jira).
  */
 
 import { inlinePieces, largest } from '#core';
+import { esc } from '#presentation';
 
 /** Some words, as they are or as code, in bold, or with an address they lead to. */
 export interface Piece {
@@ -54,11 +56,37 @@ const lineInMarkdown = (line: Line): string => piecesOf(line).map(({ text, as, t
   return to ? `[${shown}](${to})` : shown;
 }).join('');
 
-export const asMarkdown = (words: Words): string => words.map((block) => (
+const inMarkdown = (words: Words): string => words.map((block) => (
   'points' in block ? block.points.map((point) => `- ${lineInMarkdown(point)}`).join('\n')
     : 'aside' in block ? `---\n_${lineInMarkdown(block.aside)}_`
       : lineInMarkdown(block)
 )).join('\n\n');
+
+/** In no more characters than a system takes: what comes last is left out first, whole points and paragraphs, and what is said of the text itself stays. */
+export function asMarkdown(words: Words, most = Infinity): string {
+  if (inMarkdown(words).length <= most) return inMarkdown(words);
+  const asides = words.filter((block) => 'aside' in block);
+  const kept = words.filter((block) => !('aside' in block));
+  const shorter = (): string => inMarkdown([...kept, ['…'], ...asides]);
+  while (kept.length > 0 && shorter().length > most) {
+    const last = kept.pop()!;
+    if ('points' in last && last.points.length > 1) kept.push({ points: last.points.slice(0, -1) });
+  }
+  return shorter().slice(0, most);
+}
+
+// ── HTML ─────────────────────────────────────────────────────────────────
+
+const lineInHtml = (line: Line): string => piecesOf(line).map(({ text, as, to }) => {
+  const shown = as ? `<${as}>${esc(text)}</${as}>` : esc(text);
+  return to ? `<a href="${esc(to)}">${shown}</a>` : shown;
+}).join('');
+
+export const asHtml = (words: Words): string => words.map((block) => (
+  'points' in block ? `<ul>${block.points.map((point) => `<li>${lineInHtml(point)}</li>`).join('')}</ul>`
+    : 'aside' in block ? `<hr><p><em>${lineInHtml(block.aside)}</em></p>`
+      : `<p>${lineInHtml(block)}</p>`
+)).join('');
 
 // ── Atlassian's document format ──────────────────────────────────────────
 

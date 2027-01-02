@@ -1385,15 +1385,17 @@ have.
 **Where a team works (`apps/server/src/connections/`).** Two contracts
 (`system.ts`): a `Tracker`, where work is tracked (look, open, say, settle), and
 `Reviews`, where code is reviewed (look, open). A system is a row that fulfills
-one or both (`github.ts`, `gitlab.ts`, `jira.ts`, `linear.ts`, listed in
-`systems.ts`), and what is done with them is written once (`issues.ts`,
+one or both (`github.ts`, `gitlab.ts`, `bitbucket.ts`, `azure.ts`, `jira.ts`,
+`linear.ts`, listed in `systems.ts`; the pages that name them read
+`packages/core/src/team-systems.ts`), and what is done with them is written once (`issues.ts`,
 `pull-requests.ts`). `accounts.ts` has one token for each host, the one way a
 system is asked, and a refusal that names what the token lacks for the use it
 is asked for. What is said there is written as paragraphs, points, code and
-links (`words.ts`) and given to each in its own notation: Markdown, or
-Atlassian's document format. What a team made its own is read and not assumed:
+links (`words.ts`) and given to each in its own notation: Markdown, HTML or
+Atlassian's document format, in no more characters than it takes. What a team made its own is read and not assumed:
 which fields a Jira project asks for and which way leads to a status of the
-kind "done", and which of a Linear team's states is one. The tests hold every
+kind "done", which of a Linear team's states is one, and which kinds of work
+item an Azure DevOps project has, with the states of each. The tests hold every
 request, and every answer of the stand-in, to what the system's maker publishes
 of its API (`__tests__/descriptions/`, written by `scripts/described.mjs`).
 

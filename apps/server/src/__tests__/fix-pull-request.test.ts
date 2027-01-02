@@ -76,7 +76,7 @@ beforeAll(async () => {
   model.says({ text: JSON.stringify({ look: [], says: SAYS, leaves: ['Run the tests of the orders page.'], edits: [{ file: 'src/index.ts', from: 6, to: 6, text: BOUND }] }) });
   await app.inject({ method: 'POST', url: `/api/v1/opportunities/${id}/fix?project=${project}`, headers: headers.analyst });
   await eventually(async () => { const [its] = (await page()).fixes.asked; return its?.state === 'written' ? its : undefined; }, 'the fix to be written', 60_000);
-  await app.inject({ method: 'PUT', url: `/api/v1/connections/accounts/github/${git.host}`, headers: headers.admin, payload: { token: 'ghp_pull-request-test-token', api_url: api.url } });
+  await app.inject({ method: 'PUT', url: '/api/v1/connections/accounts', headers: headers.admin, payload: { system: 'github', host: git.host, token: 'ghp_pull-request-test-token', api_url: api.url } });
 }, 90_000);
 
 afterAll(async () => {
@@ -180,7 +180,7 @@ describe('a proven fix opened as a pull request', () => {
     const gitlab = await startTeamSystem('gitlab', git.repository);
     try {
       // The same host, connected as what it is: the token of the other kind goes
-      await app.inject({ method: 'PUT', url: `/api/v1/connections/accounts/gitlab/${git.host}`, headers: headers.admin, payload: { token: 'glpat-test-token', api_url: gitlab.url } });
+      await app.inject({ method: 'PUT', url: '/api/v1/connections/accounts', headers: headers.admin, payload: { system: 'gitlab', host: git.host, token: 'glpat-test-token', api_url: gitlab.url } });
       expect((await app.inject({ url: '/api/v1/connections', headers: headers.admin })).json().data.accounts).toMatchObject([{ system: 'gitlab', acts_as: 'tanuki' }]);
       expect((await page()).fixes.pull_requests).toEqual({ repository: 'org/shop', calls: 'merge request', refused: null, code: null });
       const { pull_request: opened } = (await press()).json().data;
@@ -197,7 +197,7 @@ describe('a proven fix opened as a pull request', () => {
     } finally {
       inRepository('config', 'http.receivepack', 'true');
       gitlab.close();
-      await app.inject({ method: 'PUT', url: `/api/v1/connections/accounts/github/${git.host}`, headers: headers.admin, payload: { token: 'ghp_pull-request-test-token', api_url: api.url } });
+      await app.inject({ method: 'PUT', url: '/api/v1/connections/accounts', headers: headers.admin, payload: { system: 'github', host: git.host, token: 'ghp_pull-request-test-token', api_url: api.url } });
     }
   });
 

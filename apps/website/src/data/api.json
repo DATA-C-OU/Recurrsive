@@ -6687,7 +6687,7 @@
      "method": "GET",
      "path": "/api/v1/connections",
      "role": "admin",
-     "says": "The systems that can be connected (GitHub, GitLab, Jira, Linear), the accounts there are, never a token, and every project: its repository, where its opportunities are worked as issues, and whether a proven fix may be opened for review.",
+     "says": "The systems that can be connected (GitHub, GitLab, Bitbucket, Azure DevOps, Jira and Linear), the accounts there are, never a token, and every project: its repository, where its opportunities are worked as issues, and whether a proven fix may be opened for review.",
      "query": [],
      "body": [],
      "answers": [
@@ -6724,11 +6724,22 @@
     },
     {
      "method": "PUT",
-     "path": "/api/v1/connections/accounts/:system/:host",
+     "path": "/api/v1/connections/accounts",
      "role": "admin",
      "says": "Save the token Recurrsive works with in a system. The system is asked whose it is first: one it does not take is not saved.",
      "query": [],
      "body": [
+      {
+       "name": "system",
+       "takes": "github, gitlab, bitbucket, azure, jira or linear",
+       "required": true
+      },
+      {
+       "name": "host",
+       "takes": "text, at most 300 characters",
+       "required": true,
+       "says": "Its host: `github.com`, `your-team.atlassian.net`; for Azure DevOps with the organization, `dev.azure.com/your-organization`"
+      },
       {
        "name": "token",
        "takes": "text, 8 to 4096 characters",
@@ -6785,10 +6796,21 @@
     },
     {
      "method": "DELETE",
-     "path": "/api/v1/connections/accounts/:system/:host",
+     "path": "/api/v1/connections/accounts",
      "role": "admin",
-     "says": "Remove that token. What was opened with it stays.",
-     "query": [],
+     "says": "Remove the token of a host. What was opened with it stays.",
+     "query": [
+      {
+       "name": "system",
+       "takes": "text, at most 40 characters",
+       "required": true
+      },
+      {
+       "name": "host",
+       "takes": "text, at most 300 characters",
+       "required": true
+      }
+     ],
      "body": [],
      "answers": [
       {
@@ -6815,10 +6837,21 @@
     },
     {
      "method": "GET",
-     "path": "/api/v1/connections/accounts/:system/:host/places",
+     "path": "/api/v1/connections/places",
      "role": "admin",
-     "says": "Where the issues of a project can go in a tracker beside the repository: the projects of a Jira, the teams of a Linear. None for a system that keeps them in the repository.",
-     "query": [],
+     "says": "Where the issues of a project can go in a tracker beside the repository: the projects of a Jira or an Azure DevOps organization, the teams of a Linear. None for a system that keeps them in the repository.",
+     "query": [
+      {
+       "name": "system",
+       "takes": "text, at most 40 characters",
+       "required": true
+      },
+      {
+       "name": "host",
+       "takes": "text, at most 300 characters",
+       "required": true
+      }
+     ],
      "body": [],
      "answers": [
       {
@@ -6889,12 +6922,12 @@
       },
       {
        "name": "issues_in.system",
-       "takes": "github, gitlab, jira or linear",
+       "takes": "github, gitlab, azure, jira or linear",
        "required": true
       },
       {
        "name": "issues_in.host",
-       "takes": "text, at most 253 characters",
+       "takes": "text, at most 300 characters",
        "required": true
       },
       {
@@ -9337,7 +9370,7 @@
    "fields": [
     {
      "name": "system",
-     "takes": "github, gitlab, jira or linear",
+     "takes": "github, gitlab, bitbucket, azure, jira or linear",
      "required": true
     },
     {
@@ -9779,7 +9812,7 @@
      "name": "resourceId",
      "takes": "text",
      "required": false,
-     "says": "Extracted resource ID from the URL, if applicable."
+     "says": "What it was done to: from the address, or what the route said it changed."
     }
    ]
   },
@@ -11933,6 +11966,12 @@
      "says": "Where they go; null while nothing was chosen and its repository has no tracker that is connected."
     },
     {
+     "name": "own",
+     "takes": "Place or null",
+     "required": true,
+     "says": "Where its repository's own system tracks its work; null for one in none, and for a system that tracks none."
+    },
+    {
      "name": "last_error",
      "takes": "object or null",
      "required": true,
@@ -13155,7 +13194,7 @@
    "fields": [
     {
      "name": "system",
-     "takes": "github, gitlab, jira or linear",
+     "takes": "github, gitlab, bitbucket, azure, jira or linear",
      "required": true
     },
     {
@@ -15584,7 +15623,7 @@
    "fields": [
     {
      "name": "id",
-     "takes": "github, gitlab, jira or linear",
+     "takes": "github, gitlab, bitbucket, azure, jira or linear",
      "required": true
     },
     {
@@ -15603,6 +15642,12 @@
      "takes": "text or null",
      "required": true,
      "says": "What a customer's own host is called, for one to be told how to write it."
+    },
+    {
+     "name": "is_one_host",
+     "takes": "true or false",
+     "required": true,
+     "says": "Nobody has a host of their own of it: there is none to ask for."
     },
     {
      "name": "asks_email",

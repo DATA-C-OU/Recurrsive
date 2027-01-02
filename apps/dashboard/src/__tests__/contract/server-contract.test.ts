@@ -28,6 +28,7 @@ import { generateApiKey } from '#server/dist/middleware/api-keys.js';
 import { createUser as createAccount } from '#server/dist/middleware/users.js';
 import { store } from '#server/dist/store.js';
 import * as api from '@/lib/api';
+import { auditLine, auditSentence } from '@/lib/audit';
 import { setProjectScope } from '@/lib/project-selection';
 import { scriptedModel } from '../../../../server/src/__tests__/helpers/scripted-model';
 import { startTeamSystem } from '../../../../server/src/__tests__/helpers/team-system';
@@ -386,6 +387,15 @@ describe('the dashboard\'s API client against the real server', () => {
     await call('getBackups');
     await call('getAuditLog', { limit: 50 });
   }, 300_000);
+
+  it('every change the server takes has its words in the audit trail, with what it was done to', async () => {
+    const { paths } = (await app.inject({ url: '/api/v1/openapi.json', headers: { authorization: `Bearer ${token}` } })).json() as { paths: Record<string, Record<string, unknown>> };
+    const unsaid = Object.entries(paths).flatMap(([path, its]) => Object.keys(its).filter((method) => method !== 'get' && method !== 'parameters').map((method) => ({ method: method.toUpperCase(), url: path.replace(/\{[^}]+\}/g, 'x') })))
+      .filter((request) => auditSentence(request).endsWith(request.url)).map(({ method, url }) => `${method} ${url}`);
+    expect(unsaid).toEqual([]);
+    const { data } = await api.getAuditLog({ limit: 200, kind: 'changes' });
+    expect(data.map((e) => auditLine(e).what)).toEqual(expect.arrayContaining(['saved the token for team.example.test', 'removed the token for team.example.test']));
+  });
 
   it('every answer is what the function says it returns', () => {
     const checker = program().getTypeChecker();

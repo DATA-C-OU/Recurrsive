@@ -74,7 +74,7 @@ export const placeCount = (places: readonly PlaceWithCode[]): number => places.r
 /** The site an address opens, as a person names it. */
 function hostName(url: string): string {
   const host = new URL(url).host;
-  return { 'github.com': 'GitHub', 'gitlab.com': 'GitLab', 'bitbucket.org': 'Bitbucket', 'codeberg.org': 'Codeberg' }[host] ?? host;
+  return { 'github.com': 'GitHub', 'gitlab.com': 'GitLab', 'bitbucket.org': 'Bitbucket', 'dev.azure.com': 'Azure DevOps', 'codeberg.org': 'Codeberg' }[host] ?? host;
 }
 
 /** The lines before and after what is left out: each is read on its own, so a string cut in one does not color the other. */

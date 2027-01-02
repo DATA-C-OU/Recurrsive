@@ -30,7 +30,7 @@ export interface TeamSystem {
   refuse: { status: number | null; answer?: unknown; of?: RegExp };
   /** What anyone can read, by what the system calls it. */
   publicPlaces: Set<string>;
-  /** What is asked for besides a summary and a description, where somebody made it so (Jira). */
+  /** What is asked for besides a summary and a description, where somebody made it so (Jira, Azure DevOps). */
   asksAlso: string | null;
   wrong: string[];
   close: () => void;
@@ -39,7 +39,10 @@ export interface TeamSystem {
 // ── Held to what its maker says of it ────────────────────────────────────
 
 interface Shape { type?: string | string[]; enum?: unknown[]; required?: string[]; properties?: Record<string, Shape>; items?: Shape }
-interface Call { query: string[]; body?: Shape; answers: number[]; answer: Shape }
+interface Call { query: string[]; given?: Record<string, string>; takes?: string[]; body?: Shape; answers: number[]; answer: Shape }
+
+/** What is asked though its maker describes it nowhere, and why that is no risk. */
+const UNDESCRIBED = ['GET /_apis/connectionData']; // Azure DevOps: only whose the token is, named "its owner" without it
 
 const described = (file: string): string => readFileSync(new URL(`../descriptions/${file}`, import.meta.url), 'utf8');
 
@@ -60,8 +63,18 @@ function unlike(value: unknown, shape: Shape, at: string): string[] {
 /** The call of a description that an address is; the one with the most words of its own where two fit. */
 function callOf(calls: Record<string, Call>, method: string, path: string): [string, Call] | undefined {
   return Object.entries(calls)
-    .filter(([name]) => { const [its, template = ''] = name.split(' '); return its === method && new RegExp(`^${template.replace(/\{[^}]+\}/g, '[^/]+')}$`).test(path); })
+    .filter(([name]) => { const [its, template = ''] = name.split(' '); return its === method && new RegExp(`^${template.replace(/\$/g, '\\$').replace(/(\\\$)?\{[^}]+\}/g, '$1[^/]+')}$`).test(path); })
     .sort(([a], [b]) => a.split('{').length - b.split('{').length)[0];
+}
+
+/** What of a request its maker's description does not say: what is asked for in its address, and what it is sent, and as what. */
+function notAsked(name: string, { query, given = {}, takes, body: shape }: Call, asked: URLSearchParams, body: Record<string, unknown> | null, sentAs: string): string[] {
+  const wrong = [...asked.keys()].filter((q) => !query.includes(q)).map((q) => `${name} takes no ?${q}`);
+  for (const [q, value] of Object.entries(given)) if (asked.get(q) !== value) wrong.push(`${name} is asked with ?${q}=${value}`);
+  if (!body) return wrong;
+  if (!shape) return [...wrong, `${name} takes no body`];
+  if (takes && !takes.includes(sentAs)) wrong.push(`${name} takes ${takes.join(' or ')}, and not ${sentAs}`);
+  return [...wrong, ...unlike(body, shape, name)];
 }
 
 // ── What each does ───────────────────────────────────────────────────────
@@ -159,7 +172,54 @@ const DOES: Record<Exclude<SystemId, 'linear'>, (its: Its, repository: string | 
     }
     return [200, { fields: { status: status(issue.state) } }];
   },
+  bitbucket: (its, repository) => ({ method, path, body }) => {
+    if (path === '/user') return [200, { display_name: 'Ana of the team' }];
+    const [, place = '', what = ''] = /^\/repositories\/([^/]+\/[^/]+)(.*)$/.exec(path) ?? [];
+    if (!what) return [200, { full_name: place, is_private: !its.publicPlaces.has(place), mainbranch: { name: 'main' } }];
+    if (method === 'GET') return [200, { values: [], size: 0 }];
+    const { source, destination } = body as { source: { branch: { name: string } }; destination: { branch: { name: string } } };
+    const opened = review(its, repository, '#', { from: source.branch.name, into: destination.branch.name, title: body['title'], text: body['description'] });
+    return opened ? [201, { id: opened.nth, links: { html: { href: `${SITE}/${place}/pull-requests/${opened.nth}` } } }] : [400, { type: 'error', error: { message: 'source: branch not found' } }];
+  },
+  azure: (its, repository) => ({ method, path, body }) => {
+    if (path === '/_apis/connectionData') return [200, { authenticatedUser: { providerDisplayName: 'Ana of the team', properties: { Account: { $type: 'System.String', $value: 'ana@example.test' } } } }];
+    const projects = ['Shop', 'Back office'].map((name) => ({ id: name, name, visibility: its.publicPlaces.has(name) ? 'public' : 'private' }));
+    const listed = (value: unknown[]): Answer => [200, { count: value.length, value }];
+    if (path === '/_apis/projects') return listed(projects);
+    const [, project = '', what = ''] = /^(?:\/_apis\/projects)?\/([^/]+)(.*)$/.exec(path) ?? [];
+    const its_ = projects.find((p) => p.name === decodeURIComponent(project));
+    if (!its_) return [404, { message: 'TF200016: The following project does not exist.' }];
+    if (!what) return [200, its_];
+    if (what === '/_apis/wit/workitemtypes') {
+      const fields = (own: string) => [
+        { referenceName: 'System.Title', name: 'Title', alwaysRequired: true }, { referenceName: 'System.AreaId', name: 'Area ID', alwaysRequired: true }, { referenceName: 'Microsoft.VSTS.Common.Priority', name: 'Priority', alwaysRequired: true, defaultValue: '2' },
+        { referenceName: own, name: 'What it is about', alwaysRequired: false }, { referenceName: 'System.Description', name: 'Description', alwaysRequired: false }, ...(its.asksAlso ? [{ referenceName: 'Custom.Also', name: its.asksAlso, alwaysRequired: true }] : []),
+      ];
+      return listed([{ name: 'Epic', isDisabled: false, fields: fields('System.Description') }, { name: 'Task', isDisabled: false, fields: fields('System.Description') }, { name: 'Bug', isDisabled: false, fields: fields('Microsoft.VSTS.TCM.ReproSteps') }]);
+    }
+    if (what.endsWith('/states')) return listed(AZURE_STATES);
+    if (method === 'POST' && what.includes('/workitems/$')) {
+      const given = new Map((body as unknown as Array<{ path: string; value: unknown }>).map((one) => [one.path, one.value]));
+      const { id } = keep(its, (n) => `#${n}`, { title: given.get('/fields/System.Title'), text: given.get('/fields/Microsoft.VSTS.TCM.ReproSteps'), state: 'New' });
+      return [200, { id: Number(id) }];
+    }
+    if (what.includes('/wit/')) {
+      const issue = its.issues.get(/\/workitems\/(\d+)/i.exec(what)?.[1] ?? '');
+      if (!issue) return [404, { message: 'TF401232: Work item does not exist, or you do not have permissions to read it.' }];
+      if (what.endsWith('/comments')) { issue.said.push(text(body['text'])); return [200, { id: 1 }]; }
+      if (method === 'PATCH') issue.state = String((body as unknown as Array<{ value: unknown }>)[0]!.value);
+      return [200, { id: Number(issue.id), fields: { 'System.State': issue.state, 'System.WorkItemType': 'Bug' } }];
+    }
+    if (!what.endsWith('/pullrequests')) return [200, { name: decodeURIComponent(what.split('/').pop() ?? ''), defaultBranch: 'refs/heads/main' }];
+    if (method === 'GET') return listed([]);
+    const branch = (ref: unknown): string => String(ref).replace(/^refs\/heads\//, '');
+    const opened = review(its, repository, '!', { from: branch(body['sourceRefName']), into: branch(body['targetRefName']), title: body['title'], text: body['description'] });
+    return opened ? [200, { pullRequestId: opened.nth }] : [400, { message: 'TF401398: The pull request cannot be activated because the source and/or the target branch no longer exists.' }];
+  },
 };
+
+/** Bitbucket and Azure DevOps, where code is reviewed beside what tracks the work. */
+const AZURE_STATES = [['New', 'Proposed'], ['Active', 'InProgress'], ['Resolved', 'Resolved'], ['Closed', 'Completed']].map(([name, category]) => ({ name, category }));
 
 /** Linear answers what is asked of it in GraphQL, by its own schema. */
 function linear(its: Its): (body: Record<string, unknown>) => Promise<Answer> {
@@ -197,13 +257,13 @@ export async function startTeamSystem(system: SystemId, repository?: string): Pr
       const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : null;
       const authorization = req.headers.authorization ?? (req.headers['private-token'] as string | undefined);
       its.received.push({ method, path: `${url.pathname}${url.search}`, body, authorization });
-      const give = ([status, answer]: Answer): void => { res.writeHead(status, { 'content-type': 'application/json' }).end(answer === undefined ? '' : JSON.stringify(answer)); };
+      const give = ([status, answer]: Answer): void => { res.writeHead(status, { 'content-type': 'application/json' }).end(answer === undefined ? '' : typeof answer === 'string' ? answer : JSON.stringify(answer)); };
       const { status, of, answer: said } = its.refuse;
       if (status && (of?.test(`${method} ${url.pathname}`) ?? true)) return give([status, said ?? { message: 'Resource not accessible by personal access token' }]);
       if (!does) return give(await asks(body ?? {}));
       const [name, call] = callOf(calls, method, url.pathname) ?? [];
-      if (!call) its.wrong.push(`${method} ${url.pathname} is not described`);
-      else its.wrong.push(...[...url.searchParams.keys()].filter((q) => !call.query.includes(q)).map((q) => `${name} takes no ?${q}`), ...(body && !call.body ? [`${name} takes no body`] : body ? unlike(body, call.body!, name!) : []));
+      if (call) its.wrong.push(...notAsked(name!, call, url.searchParams, body, req.headers['content-type'] ?? ''));
+      else if (!UNDESCRIBED.includes(`${method} ${url.pathname}`)) its.wrong.push(`${method} ${url.pathname} is not described`);
       const answered = does({ method, path: url.pathname, query: url.searchParams, body: body ?? {}, signed: authorization !== undefined });
       if (call && answered[0] < 300) its.wrong.push(...(call.answers.includes(answered[0]) ? [] : [`${name} never answers ${answered[0]}`]), ...(answered[1] === undefined ? [] : unlike(answered[1], call.answer, `the answer of ${name}`)));
       give(answered);

@@ -90,12 +90,15 @@ export async function trackingOf(projectId: string): Promise<IssueTracking | nul
   return (await store.get<IssueTracking>(TRACKING, projectId)) ?? null;
 }
 
+/** Where the work of a repository is tracked in its own system. */
+export const trackedWith = (repository: Place): Place => ({ ...repository, ...systemOf(repository.system).issues?.ofRepository?.(repository) });
+
 /** Where a project's issues would go: the place chosen, or, where none is, its repository's own tracker. */
 async function placeFor(project: ProjectRecord, chosen: Pick<Place, 'system' | 'host' | 'at'> | undefined): Promise<Place> {
   if (!chosen) {
     const place = repositoryAt(project.repository, await listAccounts());
     if (!place) throw new ConnectionError(400, `${project.name} is at ${project.repository}, which is no repository on a system connected here. Connect its host, or choose where its issues go, under ${WHERE}.`, 'NOT_CONNECTABLE');
-    return place;
+    return trackedWith(place);
   }
   const place = { ...chosen, name: chosen.at };
   const { places } = trackerOf(place);

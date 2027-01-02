@@ -6,6 +6,7 @@
  */
 
 import { PRODUCT } from '@/lib/product';
+import { teamSystems } from '@/lib/team-systems';
 
 /** One kind of request that leaves the machine. */
 export interface Sent {
@@ -90,14 +91,14 @@ export const SENT: readonly Sent[] = [
     code: ['packages/engine/src/runtime.ts', 'apps/server/src/production.ts'],
   },
   {
-    to: 'Where your team tracks its work: GitHub, GitLab, Jira or Linear',
+    to: `Where your team tracks its work: ${teamSystems('or', 'issues')}`,
     name: 'Your issue tracker',
     what: 'An opportunity’s problem, files and lines, recommended fix and severity, a comment as its fix progresses, and the reason written with a decision. One about security or privacy is never opened where anyone can read it.',
     when: 'An admin turns issues on for a project, and somebody accepts an opportunity',
     code: ['apps/server/src/connections/accounts.ts'],
   },
   {
-    to: 'The repository itself, on GitHub or GitLab',
+    to: `The repository itself, on ${teamSystems('or', 'reviews')}`,
     name: 'Your pull and merge requests',
     what: 'The commit of a proven fix, on a branch of its own, and what the request says: what was wrong and where, what was checked, what is left to you, and the model that wrote it. One about security or privacy is never opened on a public repository.',
     when: 'An admin turns this on for a project, and somebody presses to open a fix',

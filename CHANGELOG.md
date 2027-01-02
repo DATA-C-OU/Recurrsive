@@ -12,6 +12,17 @@ they remain in the git history.
 
 ### The product
 
+- Azure DevOps and Bitbucket are two more systems a team works in: opportunities
+  are worked as work items on Azure Boards, and proven fixes are opened as pull
+  requests in Azure Repos and on Bitbucket. Places in the code lead to Azure
+  DevOps at their lines, and an address copied from its page or from Bitbucket's
+  Clone button, with a user's or an organization's name in it, is taken.
+- `PUT` and `DELETE /api/v1/connections/accounts` take the system and the host in the
+  body and the query, where they were in the path: the host of an Azure DevOps
+  account has one of its own. `/api/v1/connections/places` lists where issues can go.
+- Every change is a sentence in the audit trail, with what it was done to. A request
+  whose route changes nothing (a question to the assistant, a tool an agent uses) is
+  kept with the reads, and no longer pushes changes out of the trail.
 - Opportunities are worked as issues in GitHub, GitLab, Jira or Linear, and proven
   fixes are opened as pull requests on GitHub and merge requests on GitLab
   (Integrations, "Issues and pull requests"). A project's issues go to its

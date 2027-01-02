@@ -18,6 +18,13 @@ export interface Change {
 
 export const CHANGES: ReadonlyArray<{ on: string; changes: readonly Change[] }> = [
   {
+    on: '2027-01-02',
+    changes: [
+      { what: 'Azure DevOps and Bitbucket too', says: 'On Azure DevOps, what you accept becomes a work item on your project’s board, in the kind and the states your process has. A proven fix is opened as a pull request there, and on Bitbucket. Places in the code open in Azure DevOps at their lines.', see: '/docs/getting-started' },
+      { what: 'The audit trail says it in words', says: 'Every change somebody makes is a sentence in the trail: who saved the token for which system, who had a fix written, who opened it for review. Some used to stand there as an address of the API. What an agent only reads no longer stands among the changes.' },
+    ],
+  },
+  {
     on: '2027-01-01',
     changes: [
       { what: 'Worked in GitLab, Jira and Linear too', says: 'What you accept becomes an issue where your team tracks its work, on GitHub, GitLab, Jira or Linear. It is told as the count falls, closed when an analysis verifies the fix, and reopened if it comes back. A proven fix is opened as a merge request on GitLab as it is as a pull request on GitHub. The token is checked as you give it, and what it needs is said beside it.', see: '/docs/getting-started' },

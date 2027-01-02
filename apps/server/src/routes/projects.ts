@@ -12,7 +12,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { findProject, hasEmbeddedCredentials, isGitUrl, isProjectOf, shown, isValidBranch, newProjectRecord, repositoryProblem, slugify, uniqueSlug, type ProjectRecord, type ShownProject } from '../project-records.js';
-import { nowISO } from '#core';
+import { cloneAddress, nowISO } from '#core';
 import { byNeed } from '#engine';
 import { authMiddleware } from '../middleware/auth.js';
 import { store } from '../store.js';
@@ -173,7 +173,7 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
   }, async (request, reply) => {
     try {
       const body = request.body as Pick<Project, 'name' | 'repository'> & Partial<Project>;
-      const { repository } = body;
+      const repository = cloneAddress(body.repository);
       const branch = body.branch?.trim() || null;
 
       if (hasEmbeddedCredentials(repository)) {
@@ -228,7 +228,8 @@ export async function registerProjectRoutes(app: FastifyInstance): Promise<void>
         return reply.status(404).send({ error: 'Not Found', message: 'Project not found' });
       }
 
-      const body = request.body as Partial<Project>;
+      const given = request.body as Partial<Project>;
+      const body: Partial<Project> = given.repository === undefined ? given : { ...given, repository: cloneAddress(given.repository) };
       const role = (request as typeof request & { user?: { role?: string } }).user?.role;
       const refusal = changeRefusal(project, body, role) ?? (await takenBy(project, body));
       if (refusal) return reply.status(refusal.status).send(refusal.body);

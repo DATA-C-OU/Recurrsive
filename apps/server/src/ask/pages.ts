@@ -5,6 +5,8 @@
  * looks like a source is one.
  */
 
+import { teamSystems } from '#core';
+
 /** A part of an address that names something (`:id`): what it names. */
 type Page = { path: string; holds: string; takes?: readonly string[] };
 
@@ -28,7 +30,7 @@ export const PAGES: readonly Page[] = [
   { path: '/rules', holds: 'every rule' },
   { path: '/scheduling', holds: 'scheduled reports' },
   { path: '/settings', holds: 'the workspace\'s settings' },
-  { path: '/connections', holds: 'the accounts in GitHub, GitLab, Jira and Linear, which projects are worked as issues there, and whose proven fixes may be opened as pull or merge requests (admins)' },
+  { path: '/connections', holds: `the accounts in ${teamSystems('and')}, which projects are worked as issues there, and whose proven fixes may be opened as pull or merge requests (admins)` },
   { path: '/webhooks', holds: 'where the server posts what happens (admins)' },
   { path: '/people', holds: 'accounts, roles and invitations (admins)' },
   { path: '/sso', holds: 'single sign-on (admins)' },

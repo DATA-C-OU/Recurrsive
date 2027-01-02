@@ -4,6 +4,7 @@ import { BUILD, INSTALL, INSTALL_ON_WINDOWS } from '@/lib/site';
 import { pageAt, pageMetadata } from '@/lib/pages';
 import { SELF_HOST } from '@/lib/self-hosting';
 import { PRODUCT } from '@/lib/product';
+import { teamSystems } from '@/lib/team-systems';
 
 export const metadata = pageMetadata('/docs/getting-started');
 
@@ -120,8 +121,8 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
           server commands take <code>--project &lt;id or slug&gt;</code> (or <code>{PRODUCT.setting('PROJECT')}</code>).
         </p>
         <p>
-          To work where your team already does, an admin connects GitHub, GitLab, Jira or Linear under <em>Integrations → Issues and pull requests</em>.
-          What you accept is then opened as an issue there, told of each change in its counts, closed when an analysis verifies the fix and reopened
+          To work where your team already does, an admin connects {teamSystems('or')} under <em>Integrations → Issues and pull requests</em>.
+          What you accept is then opened as an issue in its tracker, told of each change in its counts, closed when an analysis verifies the fix and reopened
           if it comes back. What is about security is never opened where anyone can read it.
         </p>
         <p>

@@ -11,7 +11,7 @@
  * @packageDocumentation
  */
 
-import { PRODUCT } from '#core';
+import { PRODUCT, teamSystems } from '#core';
 
 /** Operations that serve one purpose. */
 export interface Area {
@@ -202,10 +202,10 @@ export const AREAS: readonly Area[] = [
       'DELETE /api/v1/push-hook': 'Turn it off, and delete the record of its deliveries.',
       'GET /api/v1/push-hook/deliveries': 'The latest 50 deliveries from GitHub, newest first, and what was done with each.',
       'POST /api/v1/hooks/github': 'Where GitHub sends its pushes. A delivery is accepted by its signature.',
-      'GET /api/v1/connections': 'The systems that can be connected (GitHub, GitLab, Jira, Linear), the accounts there are, never a token, and every project: its repository, where its opportunities are worked as issues, and whether a proven fix may be opened for review.',
-      'PUT /api/v1/connections/accounts/:system/:host': `Save the token ${PRODUCT.name} works with in a system. The system is asked whose it is first: one it does not take is not saved.`,
-      'DELETE /api/v1/connections/accounts/:system/:host': 'Remove that token. What was opened with it stays.',
-      'GET /api/v1/connections/accounts/:system/:host/places': 'Where the issues of a project can go in a tracker beside the repository: the projects of a Jira, the teams of a Linear. None for a system that keeps them in the repository.',
+      'GET /api/v1/connections': `The systems that can be connected (${teamSystems('and')}), the accounts there are, never a token, and every project: its repository, where its opportunities are worked as issues, and whether a proven fix may be opened for review.`,
+      'PUT /api/v1/connections/accounts': `Save the token ${PRODUCT.name} works with in a system. The system is asked whose it is first: one it does not take is not saved.`,
+      'DELETE /api/v1/connections/accounts': 'Remove the token of a host. What was opened with it stays.',
+      'GET /api/v1/connections/places': 'Where the issues of a project can go in a tracker beside the repository: the projects of a Jira or an Azure DevOps organization, the teams of a Linear. None for a system that keeps them in the repository.',
       'PUT /api/v1/connections/projects/:project': `Turn on or off what ${PRODUCT.name} does for a project where its team works: \`issues\`, its opportunities worked as issues, in the place \`issues_in\` names or its repository’s own (one is opened at once for each already accepted, and a verified fix closes it), and \`pull_requests\`, proven fixes opened by whoever presses for it. Nothing about security or privacy is opened where anyone reads it.`,
     },
   },

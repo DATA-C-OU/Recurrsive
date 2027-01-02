@@ -43,6 +43,7 @@ export const LINEAR: System = {
   id: 'linear',
   name: 'Linear',
   home: 'linear.app',
+  isOneHost: true,
   tokenPage: () => 'https://linear.app/settings/account/security',
   needs: { issues: 'a key that may read, create issues and create comments, in that team' },
   api: () => 'https://api.linear.app/graphql',

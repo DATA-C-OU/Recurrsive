@@ -20,10 +20,12 @@ vi.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { userId: 'u1', u
 
 const AT = '2026-12-12T10:00:00Z';
 const SYSTEMS: TeamSystem[] = [
-  { id: 'github', name: 'GitHub', home: 'github.com', example: null, asks_email: false, token_page: 'https://{host}/new', needs: { issues: 'Issues: read and write', pull_requests: 'Contents and Pull requests: read and write' }, calls: 'pull request', has_places: false },
-  { id: 'gitlab', name: 'GitLab', home: 'gitlab.com', example: null, asks_email: false, token_page: 'https://{host}/-/tokens', needs: { issues: 'the scope api', pull_requests: 'the scopes api and write_repository' }, calls: 'merge request', has_places: false },
-  { id: 'jira', name: 'Jira', home: null, example: 'your-team.atlassian.net', asks_email: true, token_page: 'https://id.example.test/tokens', needs: { issues: 'an account that may create issues', pull_requests: null }, calls: null, has_places: true },
-  { id: 'linear', name: 'Linear', home: 'linear.app', example: null, asks_email: false, token_page: 'https://linear.app/keys', needs: { issues: 'a key that may create issues', pull_requests: null }, calls: null, has_places: true },
+  { id: 'github', name: 'GitHub', home: 'github.com', example: null, is_one_host: false, asks_email: false, token_page: 'https://{host}/new', needs: { issues: 'Issues: read and write', pull_requests: 'Contents and Pull requests: read and write' }, calls: 'pull request', has_places: false },
+  { id: 'gitlab', name: 'GitLab', home: 'gitlab.com', example: null, is_one_host: false, asks_email: false, token_page: 'https://{host}/-/tokens', needs: { issues: 'the scope api', pull_requests: 'the scopes api and write_repository' }, calls: 'merge request', has_places: false },
+  { id: 'bitbucket', name: 'Bitbucket', home: 'bitbucket.org', example: null, is_one_host: true, asks_email: true, token_page: 'https://id.example.test/tokens', needs: { issues: null, pull_requests: 'the scopes of Bitbucket' }, calls: 'pull request', has_places: false },
+  { id: 'azure', name: 'Azure DevOps', home: null, example: 'dev.azure.com/your-organization', is_one_host: false, asks_email: false, token_page: 'https://{host}/_usersSettings/tokens', needs: { issues: 'the scope Work Items', pull_requests: 'the scope Code' }, calls: 'pull request', has_places: true },
+  { id: 'jira', name: 'Jira', home: null, example: 'your-team.atlassian.net', is_one_host: false, asks_email: true, token_page: 'https://id.example.test/tokens', needs: { issues: 'an account that may create issues', pull_requests: null }, calls: null, has_places: true },
+  { id: 'linear', name: 'Linear', home: 'linear.app', example: null, is_one_host: true, asks_email: false, token_page: 'https://linear.app/keys', needs: { issues: 'a key that may create issues', pull_requests: null }, calls: null, has_places: true },
 ];
 const REPOSITORY: Place = { system: 'github', host: 'github.com', at: 'org/app', name: 'org/app' };
 const SHOP: Place = { system: 'jira', host: 'team.atlassian.net', at: 'SHOP', name: 'Shop (SHOP)' };
@@ -31,7 +33,7 @@ const OFF = { on: false, since: null, by: null };
 const account = (system: string, host: string): TeamAccount => ({ system, host, acts_as: 'octo', api_url: `https://api.${host}`, created_at: AT, created_by: 'ada' });
 const project = (over: Partial<Omit<ConnectedProject, 'issues'>> = {}, issues: Partial<ConnectedProject['issues']> = {}): ConnectedProject => ({
   project_id: 'p1', project: 'App', slug: 'app', repository: REPOSITORY, address: 'https://github.com/org/app', pull_requests: OFF, ...over,
-  issues: { ...OFF, place: over.repository === undefined ? REPOSITORY : over.repository, last_error: null, to_open: 0, to_close: 0, public: null, withheld: 0, open: 0, closed: 0, ...issues },
+  issues: { ...OFF, place: over.repository === undefined ? REPOSITORY : over.repository, own: over.repository === undefined ? REPOSITORY : over.repository, last_error: null, to_open: 0, to_close: 0, public: null, withheld: 0, open: 0, closed: 0, ...issues },
 });
 
 let state: Connections;
@@ -49,10 +51,9 @@ function serve(options: { refuse?: { status: number; message: string } } = {}) {
     if (method !== 'GET') sent.push({ method, url: u, body });
     if (method !== 'GET' && options.refuse) return Promise.resolve(jsonResponse({ error: 'Unprocessable Entity', message: options.refuse.message }, options.refuse.status));
     if (u === '/api/v1/connections') return Promise.resolve(jsonResponse({ data: state }));
-    const [, system, host, what] = /^\/api\/v1\/connections\/accounts\/([^/]+)\/([^/]+)(\/places)?$/.exec(u) ?? [];
-    if (what) return Promise.resolve(jsonResponse({ data: [SHOP, { ...SHOP, at: 'OPS', name: 'Operations (OPS)' }], total: 2 }));
-    if (system && host && method === 'PUT') {
-      const saved = account(system, decodeURIComponent(host));
+    if (u.startsWith('/api/v1/connections/places?')) return Promise.resolve(jsonResponse({ data: u.includes('system=jira') ? [SHOP, { ...SHOP, at: 'OPS', name: 'Operations (OPS)' }] : [], total: 2 }));
+    if (u === '/api/v1/connections/accounts' && method === 'PUT') {
+      const saved = account(body.system, body.host);
       state = { ...state, accounts: [...state.accounts, saved] };
       return Promise.resolve(jsonResponse({ data: saved }));
     }
@@ -100,7 +101,7 @@ describe('Issues and pull requests', () => {
     fireEvent.change(connect.getByLabelText('Token'), { target: { value: 'github_pat_secret-value' } });
     fireEvent.click(connect.getByRole('button', { name: 'Check and save' }));
     expect(await screen.findByText('GitHub takes the token, as octo. It is stored encrypted and cannot be shown again.')).toBeInTheDocument();
-    expect(sent[0]).toEqual({ method: 'PUT', url: '/api/v1/connections/accounts/github/github.com', body: { token: 'github_pat_secret-value' } });
+    expect(sent[0]).toEqual({ method: 'PUT', url: '/api/v1/connections/accounts', body: { system: 'github', host: 'github.com', token: 'github_pat_secret-value' } });
     expect(document.body.innerHTML).not.toContain('github_pat_secret-value');
     expect(screen.queryByRole('form', { name: 'Connect a system' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Connect another' })).toBeInTheDocument();
@@ -126,7 +127,7 @@ describe('Issues and pull requests', () => {
     fireEvent.change(connect.getByLabelText('Token'), { target: { value: 'a-jira-token' } });
     fireEvent.click(connect.getByRole('button', { name: 'Check and save' }));
     expect(await screen.findByText(/^Jira takes the token, as octo\./)).toBeInTheDocument();
-    expect(sent[0]).toEqual({ method: 'PUT', url: '/api/v1/connections/accounts/jira/team.atlassian.net', body: { token: 'a-jira-token', email: 'ana@example.test' } });
+    expect(sent[0]).toEqual({ method: 'PUT', url: '/api/v1/connections/accounts', body: { system: 'jira', host: 'team.atlassian.net', token: 'a-jira-token', email: 'ana@example.test' } });
 
     // Before issues are on, a place is chosen and nothing is sent
     const app = await row('app');
@@ -184,5 +185,29 @@ describe('Issues and pull requests', () => {
     fireEvent.click(its());
     expect(await app.findByText('No merge request is opened from now on. Those that were stay as they are.')).toBeInTheDocument();
     expect(sent.at(-1)).toMatchObject({ body: { pull_requests: false } });
+  });
+
+  it('knows an Azure DevOps organization from any address in it, and sends a Bitbucket project\'s issues elsewhere', async () => {
+    const bitbucket: Place = { system: 'bitbucket', host: 'bitbucket.org', at: 'org/app', name: 'org/app' };
+    state = { systems: SYSTEMS, accounts: [account('bitbucket', 'bitbucket.org')], projects: [project({ repository: bitbucket }, { place: null, own: null })] };
+    serve();
+    open();
+    const app = await row('app');
+    expect(app.getByText('Bitbucket keeps none: connect Azure DevOps, Jira, or Linear, and choose where they go.')).toBeInTheDocument();
+    expect(app.getByRole('switch', { name: /as issues$/ })).toBeDisabled();
+    expect(app.getByRole('switch', { name: /as pull requests$/ })).toBeEnabled();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect another' }));
+    const connect = await form();
+    fireEvent.click(connect.getByRole('radio', { name: 'Bitbucket' }));
+    expect(connect.queryByLabelText('Host')).toBeNull();
+    fireEvent.click(connect.getByRole('radio', { name: 'Azure DevOps' }));
+    expect(connect.queryByRole('link', { name: /Make a token/ })).toBeNull();
+    fireEvent.change(connect.getByLabelText('Host'), { target: { value: 'https://dev.azure.com/acme/Shop/_git/app' } });
+    expect(connect.getByRole('link', { name: 'Make a token on Azure DevOps' })).toHaveAttribute('href', 'https://dev.azure.com/acme/_usersSettings/tokens');
+    fireEvent.change(connect.getByLabelText('Token'), { target: { value: 'an-azure-token' } });
+    fireEvent.click(connect.getByRole('button', { name: 'Check and save' }));
+    expect(await screen.findByText(/^Azure DevOps takes the token/)).toBeInTheDocument();
+    expect(sent[0]).toMatchObject({ body: { system: 'azure', host: 'dev.azure.com/acme' } });
   });
 });

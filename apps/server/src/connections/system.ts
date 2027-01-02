@@ -5,12 +5,13 @@
  * them is written once, for all (issues.ts, pull-requests.ts).
  */
 
+import type { TeamSystemId, TeamUse } from '#core';
 import type { Words } from './words.js';
 
-export type SystemId = 'github' | 'gitlab' | 'jira' | 'linear';
+export type SystemId = TeamSystemId;
 
 /** What a token is used for. */
-export type Use = 'issues' | 'reviews';
+export type Use = TeamUse;
 
 /** Asks a system for something, signed with the account it is asked as: the answer, or a {@link ConnectionError} that says why not. */
 export interface Ask {
@@ -45,6 +46,8 @@ export type Settled = 'open' | 'completed' | 'not_planned';
 export interface Tracker {
   /** Whether it can open an issue only the team reads in a place anyone reads. */
   keepsPrivate?: true;
+  /** Where a repository's work is tracked, when that is not the repository itself: an Azure DevOps project has many. */
+  ofRepository?: (repository: Place) => Pick<Place, 'at' | 'name'>;
   /** The places an account reaches, for a tracker that is not a repository's own. */
   places?: (ask: Ask) => Promise<Array<Pick<Place, 'at' | 'name'>>>;
   /** Proves that issues can be worked there, without writing anything, and says whether anyone can read them. */
@@ -79,6 +82,12 @@ export interface System {
   /** Where it is, when it is its maker's own for everybody; else an example of what each customer's is called. */
   home?: string;
   example?: string;
+  /** Nobody has one of their own: its home is its only host. */
+  isOneHost?: true;
+  /** How a host of it is written, where it is not a host alone: null for what is none. */
+  hostOf?: (asked: string) => string | null;
+  /** The repository an address of it names, where that is not `host/owner/name`. */
+  reads?: (address: string) => Pick<Place, 'host' | 'at'> | null;
   /** The page where a person makes a token, on a host of it. */
   tokenPage: (host: string) => string;
   /** What a token has to be allowed, by what it is used for. */

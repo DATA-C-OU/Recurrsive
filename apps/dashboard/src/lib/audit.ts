@@ -13,6 +13,7 @@ export interface Names {
   project: (id: string) => string;
 }
 
+/** With what it was done to: the `:id` of the address, or what the server says it changed, and nothing where neither does. */
 type Says = string | ((id: string, names: Names) => string);
 
 /** Method and route pattern (`:id` is one path segment) → what it did. */
@@ -21,6 +22,7 @@ const SENTENCES: ReadonlyArray<readonly [string, string, Says]> = [
   ['POST', '/api/v1/auth/login', 'signed in'],
   ['POST', '/api/v1/hooks/github', 'sent a push'],
   ['POST', '/api/v1/auth/logout', 'signed out'],
+  ['POST', '/api/v1/auth/ws-ticket', 'opened the live updates'],
   ['POST', '/api/v1/auth/refresh', 'renewed their session'],
   ['PUT', '/api/v1/auth/change-password', 'changed their password'],
   ['DELETE', '/api/v1/auth/sessions/:id', 'ended a session'],
@@ -34,6 +36,17 @@ const SENTENCES: ReadonlyArray<readonly [string, string, Says]> = [
   ['PUT', '/api/v1/projects/:id', (id, n) => `changed the project ${n.project(id)}`],
   ['DELETE', '/api/v1/projects/:id', (id, n) => `deleted the project ${n.project(id)}`],
   ['PATCH', '/api/v1/opportunities/:id', 'recorded a decision on an opportunity'],
+  ['POST', '/api/v1/opportunities/decisions', 'recorded a decision on an opportunity, with others'],
+  ['POST', '/api/v1/opportunities/decisions/undo', 'took back a decision on an opportunity'],
+  ['POST', '/api/v1/opportunities/:id/fix', 'had a fix written'],
+  ['POST', '/api/v1/opportunities/:id/fix/pull-request', 'opened a fix for review'],
+  ['PUT', '/api/v1/connections/accounts', (host) => `saved the token for ${host || 'a system the team works in'}`],
+  ['DELETE', '/api/v1/connections/accounts', (host) => `removed the token for ${host || 'a system the team works in'}`],
+  ['PUT', '/api/v1/connections/projects/:id', (id, n) => `turned issues or pull requests on or off for ${n.project(id)}`],
+  ['POST', '/api/v1/ask', 'asked a question'],
+  ['DELETE', '/api/v1/ask/conversations/:id', 'deleted a conversation of theirs'],
+  ['POST', '/api/v1/ask/conversations/:id/stop', 'stopped an answer being made'],
+  ['POST', '/api/v1/ask/conversations/:id/cards/:id', 'answered a change the assistant proposed'],
   ['PUT', '/api/v1/rules/:id', (id) => `switched the rule ${id}`],
   ['PATCH', '/api/v1/config', 'changed the analysis settings'],
   ['PUT', '/api/v1/users/:id', 'changed an account'],
@@ -52,6 +65,15 @@ const SENTENCES: ReadonlyArray<readonly [string, string, Says]> = [
   ['POST', '/api/v1/schedules/:id/run', 'ran a schedule now'],
   ['PUT', '/api/v1/git-credentials/:id', (id) => `saved the repository access for ${id}`],
   ['DELETE', '/api/v1/git-credentials/:id', (id) => `removed the repository access for ${id}`],
+  ['POST', '/api/v1/agents/asking', 'looked at an agent that asks to act for them'],
+  ['POST', '/api/v1/agents', 'answered an agent that asked to act for them'],
+  ['DELETE', '/api/v1/agents/:id', 'ended what an agent may do'],
+  ['POST', '/oauth/register', 'registered as an agent'],
+  ['POST', '/oauth/token', 'got a pass as an agent'],
+  ['POST', '/oauth/revoke', 'gave its passes back as an agent'],
+  ['POST', '/mcp', 'used the tools for agents'],
+  ['DELETE', '/mcp', 'left the tools for agents'],
+  ['POST', '/api/v1/model/offers', 'looked up the models a key opens'],
   ['PUT', '/api/v1/model', 'chose the language model'],
   ['DELETE', '/api/v1/model', 'forgot the language model'],
   ['POST', '/api/v1/push-hook/secret', 'set the secret for re-analysis on push'],
@@ -81,14 +103,15 @@ function matches(route: string, path: string): string | null | undefined {
 }
 
 /** What the request did, as the rest of a sentence that starts with who did it. */
-export function auditSentence(e: Pick<AuditEvent, 'method' | 'url'>, names: Names = { project: (id) => id }): string {
+export function auditSentence(e: Pick<AuditEvent, 'method' | 'url' | 'resourceId'>, names: Names = { project: (id) => id }): string {
   const method = e.method.toUpperCase();
   const path = e.url.split('?')[0] ?? e.url;
   for (const [m, route, says] of SENTENCES) {
     if (m !== method) continue;
     const id = matches(route, path);
     if (id === undefined) continue;
-    return typeof says === 'string' ? says : says(id ?? '', names);
+    const changed = e.resourceId && !path.split('/').includes(e.resourceId) ? e.resourceId : '';
+    return typeof says === 'string' ? says : says(id ?? changed, names);
   }
   return `${VERB[method] ?? method.toLowerCase()} ${path}`;
 }
@@ -103,7 +126,7 @@ export function auditWho(e: Pick<AuditEvent, 'method' | 'url' | 'username'>): st
 }
 
 /** The whole line: who did what, and how it ended when it did not succeed. */
-export function auditLine(e: Pick<AuditEvent, 'method' | 'url' | 'username' | 'statusCode'>, names?: Names): { who: string; what: string; outcome: string | null } {
+export function auditLine(e: Pick<AuditEvent, 'method' | 'url' | 'username' | 'statusCode' | 'resourceId'>, names?: Names): { who: string; what: string; outcome: string | null } {
   const path = e.url.split('?')[0] ?? e.url;
   const failedSignIn = path === '/api/v1/auth/login' && e.statusCode >= 400;
   return { who: auditWho(e), what: failedSignIn ? 'tried to sign in' : auditSentence(e, names), outcome: auditOutcome(e.statusCode) };

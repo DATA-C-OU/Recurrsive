@@ -94,12 +94,12 @@ afterAll(async () => {
 describe('opportunities tracked as issues', () => {
   it('is an admin\'s to set up, refuses a project that is not on a GitHub host, and never returns the token', async () => {
     const projectId = await analyze();
-    expect((await app.inject({ method: 'PUT', url: `/api/v1/connections/accounts/github/${git.host}`, headers: analyst, payload: { token: TOKEN } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'PUT', url: '/api/v1/connections/accounts', headers: analyst, payload: { system: 'github', host: git.host, token: TOKEN } })).statusCode).toBe(403);
     // A host nobody connected, whose name says nothing of what it is: tracking cannot start, and says what to do
     const noToken = await app.inject({ method: 'PUT', url: `/api/v1/connections/projects/${projectId}`, headers: admin, payload: { issues: true } });
     expect(noToken.json()).toMatchObject({ statusCode: 400, code: 'NOT_CONNECTABLE', message: `app is at ${git.url}, which is no repository on a system connected here. Connect its host, or choose where its issues go, under Integrations, Issues and pull requests.` });
 
-    const saved = await app.inject({ method: 'PUT', url: `/api/v1/connections/accounts/github/${git.host}`, headers: admin, payload: { token: TOKEN, api_url: api.url } });
+    const saved = await app.inject({ method: 'PUT', url: '/api/v1/connections/accounts', headers: admin, payload: { system: 'github', host: git.host, token: TOKEN, api_url: api.url } });
     expect(saved.statusCode, saved.body).toBe(200);
     expect(saved.body).not.toContain(TOKEN);
     // A token the tracker refuses: tracking does not start, and the reason is the tracker's
@@ -112,10 +112,10 @@ describe('opportunities tracked as issues', () => {
     api.refuse.status = null;
     // A token its host does not take, and an address nothing answers at, are told of as they are given, and not kept
     api.refuse.status = 401;
-    const wrong = await app.inject({ method: 'PUT', url: `/api/v1/connections/accounts/github/${git.host}`, headers: admin, payload: { token: 'another-token', api_url: api.url } });
+    const wrong = await app.inject({ method: 'PUT', url: '/api/v1/connections/accounts', headers: admin, payload: { system: 'github', host: git.host, token: 'another-token', api_url: api.url } });
     expect([wrong.statusCode, wrong.json().code]).toEqual([422, 'CONNECTION_REFUSED']);
     expect(wrong.json().message).toContain('it does not take the token (wrong, expired or revoked?)');
-    const unreachable = await app.inject({ method: 'PUT', url: `/api/v1/connections/accounts/github/${git.host}`, headers: admin, payload: { token: TOKEN, api_url: 'http://127.0.0.1:9' } });
+    const unreachable = await app.inject({ method: 'PUT', url: '/api/v1/connections/accounts', headers: admin, payload: { system: 'github', host: git.host, token: TOKEN, api_url: 'http://127.0.0.1:9' } });
     expect([unreachable.statusCode, unreachable.json().code]).toEqual([422, 'CONNECTION_UNREACHABLE']);
     expect(unreachable.json().message).toContain('GitHub (http://127.0.0.1:9) could not be reached: ');
     api.refuse.status = null;
@@ -230,7 +230,7 @@ describe('opportunities tracked as issues', () => {
 
   it('turned on, brings the tracker to the record by the same rule: what was decided while it was off is said there, once', async () => {
     const projectId = await analyze(other.url);
-    expect((await app.inject({ method: 'PUT', url: `/api/v1/connections/accounts/github/${other.host}`, headers: admin, payload: { token: TOKEN, api_url: api.url } })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'PUT', url: '/api/v1/connections/accounts', headers: admin, payload: { system: 'github', host: other.host, token: TOKEN, api_url: api.url } })).statusCode).toBe(200);
     const opportunity = (await randomToken(projectId))!;
     const row = async () => {
       const rows = (await app.inject({ method: 'GET', url: '/api/v1/connections', headers: admin })).json().data.projects as Array<{ project_id: string; repository: { name: string }; issues: Record<string, unknown> }>;
@@ -317,10 +317,10 @@ describe('opportunities tracked as issues', () => {
       const first = (await detail(projectId, opportunity.id)).issue!;
       expect(first).toMatchObject({ system: 'GitHub', state: 'open' });
 
-      const account = (payload: object) => app.inject({ method: 'PUT', url: '/api/v1/connections/accounts/jira/team.example.test', headers: admin, payload: { api_url: jira.url, ...payload } });
+      const account = (payload: object) => app.inject({ method: 'PUT', url: '/api/v1/connections/accounts', headers: admin, payload: { system: 'jira', host: 'team.example.test', api_url: jira.url, ...payload } });
       expect((await account({ token: 'a-jira-token' })).json()).toMatchObject({ statusCode: 400, code: 'EMAIL_MISSING' });
       expect((await account({ token: 'a-jira-token', email: 'ana@example.test' })).json().data).toMatchObject({ system: 'jira', acts_as: 'Ana of the team' });
-      const places = (await app.inject({ url: '/api/v1/connections/accounts/jira/team.example.test/places', headers: admin })).json().data;
+      const places = (await app.inject({ url: '/api/v1/connections/places?system=jira&host=team.example.test', headers: admin })).json().data;
       expect(places).toEqual([{ system: 'jira', host: 'team.example.test', at: 'SHOP', name: 'Shop (SHOP)' }, { system: 'jira', host: 'team.example.test', at: 'OPS', name: 'Operations (OPS)' }]);
 
       const sendTo = (at: string) => app.inject({ method: 'PUT', url: `/api/v1/connections/projects/${projectId}`, headers: admin, payload: { issues_in: { system: 'jira', host: 'team.example.test', at } } });
