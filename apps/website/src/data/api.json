@@ -1216,7 +1216,7 @@
      "method": "GET",
      "path": "/api/v1/analysis/compare",
      "role": "viewer",
-     "says": "The latest analysis against an earlier one: how many findings and opportunities each had, and the difference.",
+     "says": "The latest analysis against an earlier one: how many findings and opportunities each had, the difference, and what became of each opportunity in between: fixed, come back, new, grown, or counted differently and why.",
      "query": [
       {
        "name": "baseline",
@@ -1235,7 +1235,7 @@
        "fields": [
         {
          "name": "data",
-         "takes": "object with comparison, is_first_run, current or object with comparison, is_first_run, current, baseline",
+         "takes": "object with comparison, is_first_run, current or object with comparison, is_first_run, current, baseline, same_version, changes",
          "required": true
         }
        ],
@@ -10123,6 +10123,74 @@
    ]
   },
   {
+   "name": "ChangeSince",
+   "says": "What became of one opportunity between two analyses, in the timeline's words; `new` is one that was first reported after the earlier of them.",
+   "of": [],
+   "fields": [
+    {
+     "name": "type",
+     "takes": "no_longer_detected, progress, recounted, new, fix_verified, regression, grew, analysis or analysis_failed",
+     "required": true
+    },
+    {
+     "name": "metadata",
+     "takes": "object",
+     "required": true,
+     "says": "`suppressed`: of what left the count, how many a suppression in the repository took out. `cause`: why a count moved that shows no change to the code."
+    },
+    {
+     "name": "metadata.opportunity_id",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "metadata.rule_id",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "metadata.before",
+     "takes": "number",
+     "required": true
+    },
+    {
+     "name": "metadata.after",
+     "takes": "number",
+     "required": true
+    },
+    {
+     "name": "metadata.suppressed",
+     "takes": "number",
+     "required": false
+    },
+    {
+     "name": "metadata.cause",
+     "takes": "suppressed, rule_changed, engine_changed, not_judged or code_unchanged",
+     "required": false
+    },
+    {
+     "name": "id",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "title",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "description",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "timestamp",
+     "takes": "text",
+     "required": true
+    }
+   ]
+  },
+  {
    "name": "Citation",
    "of": [],
    "fields": [
@@ -14981,6 +15049,11 @@
     {
      "name": "analyzed_at",
      "takes": "text",
+     "required": true
+    },
+    {
+     "name": "commit",
+     "takes": "text or null",
      "required": true
     }
    ]

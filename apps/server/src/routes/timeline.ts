@@ -15,9 +15,9 @@ import { sendNoAnalysis } from './errors.js';
 import { page } from './query.js';
 import { projectState } from '../project-states.js';
 import type { ServerState } from '../state.js';
-import { outcomesOf } from '../run-history.js';
+import { MAX_OUTCOMES, outcomesOf } from '../run-history.js';
 import { authMiddleware } from '../middleware/auth.js';
-import { buildTimeline, TIMELINE_EVENT_TYPES, type Timeline, type TimelineEventType } from '../timeline.js';
+import { buildTimeline, changesSince, TIMELINE_EVENT_TYPES, type Timeline, type TimelineEventType } from '../timeline.js';
 
 /** Two runs' counts compared: the differences, and one sentence saying them. */
 interface ComparisonResult {
@@ -29,7 +29,7 @@ interface ComparisonResult {
 }
 
 /** A run by what it found. */
-interface RunCounts { run_id: string; finding_count: number; opportunity_count: number; analyzed_at: string }
+interface RunCounts { run_id: string; finding_count: number; opportunity_count: number; analyzed_at: string; commit: string | null }
 
 /** The timeline of a project, or null before its first analysis. */
 export async function timelineOf(state: ServerState): Promise<Timeline | null> {
@@ -93,9 +93,11 @@ export async function registerTimelineRoutes(app: FastifyInstance): Promise<void
    * GET /api/v1/analysis/compare
    *
    * The latest successful run of the project against an earlier successful
-   * one: how many findings and opportunities each had, and the difference.
-   * Counts only: runs keep no list of what they found, so which opportunity
-   * was fixed or came back is told by the outcomes, not here.
+   * one: how many findings and opportunities each had, the difference, and
+   * what became of each opportunity in between (`changes`), in the words of
+   * the timeline and read from the same record. `same_version` says whether
+   * one version of the product made both: when not, part of what moved may
+   * be what the rules say, and not the code.
    *
    * Query params:
    * - baseline (optional): the ID of the run to compare against (default: the previous successful run)
@@ -115,7 +117,7 @@ export async function registerTimelineRoutes(app: FastifyInstance): Promise<void
       if (!current) {
         return sendNoAnalysis(reply);
       }
-      const counts = (r: typeof current): RunCounts => ({ run_id: r.id, finding_count: r.findingCount, opportunity_count: r.opportunityCount, analyzed_at: r.startedAt });
+      const counts = (r: typeof current): RunCounts => ({ run_id: r.id, finding_count: r.findingCount, opportunity_count: r.opportunityCount, analyzed_at: r.startedAt, commit: r.commit ?? null });
 
       const baseline = request.query.baseline ? runs.find((r) => r.id === request.query.baseline) : runs.at(-2);
       if (request.query.baseline && (!baseline || baseline.id === current.id)) {
@@ -144,8 +146,13 @@ export async function registerTimelineRoutes(app: FastifyInstance): Promise<void
         `Findings ${baseline.findingCount} → ${current.findingCount} (${signed(comparison.finding_delta)}), ` +
         `opportunities ${baseline.opportunityCount} → ${current.opportunityCount} (${signed(comparison.opportunity_delta)}).`;
 
+      const outcomes = await outcomesOf(state.getProjectPath());
       return reply.status(200).send({
-        data: { comparison, is_first_run: false, current: counts(current), baseline: counts(baseline) },
+        data: {
+          comparison, is_first_run: false, current: counts(current), baseline: counts(baseline),
+          same_version: baseline.engineVersion && current.engineVersion ? baseline.engineVersion === current.engineVersion : null,
+          changes: changesSince(baseline, { outcomes, full: outcomes.length >= MAX_OUTCOMES }, state.getAnalysisCache()?.opportunities ?? []),
+        },
       });
     },
   );

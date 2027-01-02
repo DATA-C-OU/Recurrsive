@@ -6,6 +6,7 @@
 
 import { apiFetch, apiFetchBody, apiFetchPage, query, seg, type Page } from './client';
 import type { OpportunityStatus } from './opportunities';
+import type { ChangeSince } from './reports';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -296,6 +297,21 @@ export function getAnalysisBrief(): Promise<ProjectBrief | null> {
 /** `GET /api/v1/analysis/history` — newest run first. */
 export async function getAnalysisHistory(): Promise<AnalysisRun[]> {
   return (await apiFetchPage<AnalysisRun>('/api/v1/analysis/history')).data;
+}
+
+/** The latest analysis beside an earlier one: what became of each opportunity in between. */
+export interface AnalysisComparison {
+  current: { run_id: string; commit: string | null };
+  baseline?: { run_id: string; commit: string | null };
+  /** One version of the product made both; null when one of them did not record it. */
+  same_version?: boolean | null;
+  /** Null when the record no longer goes back that far; absent when there is no earlier one. */
+  changes?: ChangeSince[] | null;
+}
+
+/** `GET /api/v1/analysis/compare`: the latest analysis against an earlier one. */
+export async function compareAnalyses(baseline: string): Promise<AnalysisComparison> {
+  return apiFetch<AnalysisComparison>(`/api/v1/analysis/compare${query({ baseline })}`);
 }
 
 

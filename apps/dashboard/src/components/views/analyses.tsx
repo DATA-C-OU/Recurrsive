@@ -13,10 +13,12 @@
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Page, Section, Stat } from "@/components/page";
-import { DataView, isEmptyList, NoAnalysisState } from "@/components/data-state";
+import { DataView, EmptyState, isEmptyList, NoAnalysisState } from "@/components/data-state";
+import { Events } from "@/components/events";
 import { Paged } from "@/components/pager";
 import { useLiveApi } from "@/hooks/useApi";
-import { getAnalysisHistory, getTimelineSnapshots, type AnalysisRun, type EvolutionSnapshot } from "@/lib/api";
+import { compareAnalyses, getAnalysisHistory, getTimelineSnapshots, type AnalysisComparison, type AnalysisRun, type EvolutionSnapshot } from "@/lib/api";
+import { PRODUCT } from "@/lib/product";
 import { engineTime, formatCount, formatDate, formatDateTime, formatDuration, humanize, plural } from "@/lib/format";
 
 /** An analysis on record: what every one has, and what one that completed recorded. */
@@ -26,6 +28,41 @@ const isCompleted = (a: Analysis): a is Completed => a.recorded !== undefined;
 
 const signed = (n: number): string => (n > 0 ? `+${formatCount(n)}` : formatCount(n));
 const moved = (from: number, to: number): string => (from === to ? `${formatCount(to)}, as before` : `${formatCount(from)} → ${formatCount(to)} (${signed(to - from)})`);
+
+const CHANGES_SHOWN = 10;
+
+/** What can have moved between two analyses: the code, and what reads it. Empty when one of them did not record it. */
+function whatMoved({ current, baseline, same_version: sameVersion }: AnalysisComparison): string {
+  if (!current.commit || !baseline?.commit || sameVersion === null || sameVersion === undefined) return "";
+  const [then, now] = [baseline.commit, current.commit].map((commit) => commit.slice(0, 7));
+  if (then === now) return sameVersion ? `Both are of commit ${now}, by the same version of ${PRODUCT.name}.` : `Both are of commit ${now}, by different versions of ${PRODUCT.name}: what moved is what its rules say, not the code.`;
+  return `From commit ${then} to ${now}${sameVersion ? "." : `, and by different versions of ${PRODUCT.name}: part of what moved may be its rules, not the code.`}`;
+}
+
+/** What became of each opportunity since an earlier analysis, in the timeline's words. */
+function Since({ run }: { run: string }) {
+  const comparison = useLiveApi(() => compareAnalyses(run), [run]);
+  return (
+    <div className="mt-5 border-t border-line pt-4">
+      <DataView state={comparison} loadingLabel="Loading what changed…">
+        {(c) => (
+          <>
+            {whatMoved(c) && <p className="mb-4 text-sm text-muted">{whatMoved(c)}</p>}
+            {!c.changes ? (
+              <EmptyState title="What changed since then is no longer on record" description="Choose a later analysis: what became of each opportunity is kept for the newest ones." />
+            ) : c.changes.length === 0 ? (
+              <p className="text-sm text-ink">No opportunity is new, gone, or counted otherwise than it was then.</p>
+            ) : (
+              <Paged items={c.changes} size={CHANGES_SHOWN} label="Changes" back="Before" on="More">
+                {(shown) => <Events events={shown} label="What changed since" />}
+              </Paged>
+            )}
+          </>
+        )}
+      </DataView>
+    </div>
+  );
+}
 
 /** The latest analysis beside an earlier one: the one before it, until another is chosen. */
 function Against({ completed }: { completed: readonly Completed[] }) {
@@ -59,6 +96,7 @@ function Against({ completed }: { completed: readonly Completed[] }) {
         <Stat label="Open opportunities" value={moved(then.opportunity_count, now.opportunity_count)} />
       </div>
       {comparable && dimensions.length > 0 && <p className="mt-3 text-sm text-muted">{dimensions.join(" · ")}</p>}
+      <Since run={other.run.id} />
     </Section>
   );
 }

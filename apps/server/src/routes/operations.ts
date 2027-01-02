@@ -60,7 +60,7 @@ export const AREAS: readonly Area[] = [
       'GET /api/v1/analysis/status': 'Where the project’s analysis is: its phase, its progress, how many run before it, or why it failed.',
       'GET /api/v1/analysis/queue': 'What the server is analyzing now, and what waits, first in line first.',
       'GET /api/v1/analysis/history': 'The project’s analyses, newest first: the latest 100, and before those the last completed one of each week.',
-      'GET /api/v1/analysis/compare': 'The latest analysis against an earlier one: how many findings and opportunities each had, and the difference.',
+      'GET /api/v1/analysis/compare': 'The latest analysis against an earlier one: how many findings and opportunities each had, the difference, and what became of each opportunity in between: fixed, come back, new, grown, or counted differently and why.',
       'GET /api/v1/analysis/brief': 'The model’s brief of the latest analysis: where to start, what is likely noise, what drives the health index. An earlier brief is kept while it still holds. Null when there is none.',
       'GET /api/v1/metrics/performance': 'How the project’s latest analysis went: its time, the lines of code it read, how dense the findings are and how connected the graph is.',
     },

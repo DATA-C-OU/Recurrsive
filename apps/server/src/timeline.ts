@@ -8,9 +8,9 @@
  */
 
 import { coverageReport, dimensionScore, HEALTH_DIMENSIONS, sameHealthScale, storedCoverage, type CoverageReport } from '#engine';
-import { outcomeCounts, type Outcome } from '#opportunities';
+import { CLOSED_STATUSES, outcomeCounts, outcomesTogether, ruleOf, type Outcome, type RecountCause } from '#opportunities';
 import type { AnalysisHistoryEntry, SuccessfulRun } from './state.js';
-import { formatRunTime, inTextOrder, plural } from '#core';
+import { formatRunTime, inTextOrder, plural, type Opportunity } from '#core';
 
 export interface RunChanges {
   /** Tracked opportunities whose findings are gone: fixes verified by this run. */
@@ -87,6 +87,13 @@ export interface TimelineMonth {
   engine_changed: boolean;
 }
 
+/** What became of one opportunity between two analyses, in the timeline's words; `new` is one that was first reported after the earlier of them. */
+export interface ChangeSince extends Omit<TimelineEvent, 'type' | 'metadata'> {
+  type: TimelineEventType | 'new';
+  /** `suppressed`: of what left the count, how many a suppression in the repository took out. `cause`: why a count moved that shows no change to the code. */
+  metadata: { opportunity_id: string; rule_id: string; before: number; after: number; suppressed?: number; cause?: RecountCause };
+}
+
 export interface Timeline {
   /** Successful runs, oldest first. */
   snapshots: TimelineSnapshot[];
@@ -159,6 +166,17 @@ function monthsOf(runs: ReadonlyArray<{ run: SuccessfulRun; snapshot: TimelineSn
   }).reverse();
 }
 
+/** An outcome as it is said, wherever it is: what happened, to what, and its counts. */
+function eventOf(o: Verified, by: string, title: string | undefined): ChangeSince & { type: TimelineEventType } {
+  const e = OUTCOME_EVENT[o.kind];
+  return {
+    id: `${by}:${o.opportunityId}:${o.kind}`, type: e.type, timestamp: o.at, title: `${e.title}: ${title ?? o.ruleId}`,
+    // The counts as every surface says them: what was fixed is told apart from what a suppression took out
+    description: `${outcomeCounts(o)}.`,
+    metadata: { opportunity_id: o.opportunityId, rule_id: o.ruleId, before: o.before, after: o.after, ...(o.suppressed ? { suppressed: o.suppressed } : {}), ...(o.cause ? { cause: o.cause } : {}) },
+  };
+}
+
 /**
  * Build the timeline of one project.
  *
@@ -223,15 +241,7 @@ export function buildTimeline(
       metadata: { finding_count: run.findingCount, opportunity_count: run.opportunityCount, health_score: run.healthScore, duration_ms: run.durationMs, ...changes },
     });
   }
-  for (const o of recorded) {
-    const e = OUTCOME_EVENT[o.kind];
-    events.push({
-      id: `${observedBy.get(o) ?? o.at}:${o.opportunityId}:${o.kind}`, type: e.type, timestamp: o.at, title: `${e.title}: ${titleOf(o.opportunityId) ?? o.ruleId}`,
-      // The counts as every surface says them: what was fixed is told apart from what a suppression took out
-      description: `${outcomeCounts(o)}.`,
-      metadata: { opportunity_id: o.opportunityId, rule_id: o.ruleId, before: o.before, after: o.after, ...(o.suppressed ? { suppressed: o.suppressed } : {}), ...(o.cause ? { cause: o.cause } : {}) },
-    });
-  }
+  for (const o of recorded) events.push(eventOf(o, observedBy.get(o) ?? o.at, titleOf(o.opportunityId)));
 
   const trends: TrendSeries[] = [];
   const point = (s: TimelineSnapshot, value: number) => ({ timestamp: s.timestamp, value, complete: s.coverage.complete, same_scale: s.same_scale });
@@ -252,6 +262,33 @@ export function buildTimeline(
 
   events.sort((a, b) => inTextOrder(b.timestamp, a.timestamp) || inTextOrder(a.id, b.id));
   return { snapshots, trends, months: monthsOf(kept, recorded), events: sameSaidOnce(events) };
+}
+
+/** What a person looks for first, of what changed. */
+const CHANGES_IN_ORDER: ReadonlyArray<ChangeSince['type']> = ['fix_verified', 'regression', 'new', 'grew', 'progress', 'no_longer_detected', 'recounted'];
+
+/**
+ * What changed since an earlier analysis, whichever it is: what each one
+ * after it saw of the one before, added up for each opportunity, and the open
+ * ones first reported since. It is read from what the timeline shows, so the
+ * two never say different things; null when the ledger no longer goes back
+ * that far.
+ */
+export function changesSince(
+  baseline: Pick<SuccessfulRun, 'completedAt'>,
+  ledger: { outcomes: readonly Outcome[]; full: boolean },
+  opportunities: ReadonlyArray<Pick<Opportunity, 'id' | 'title' | 'status' | 'created_at' | 'locations' | 'tags' | 'reasoning'>>,
+): ChangeSince[] | null {
+  if (ledger.full && (ledger.outcomes[0]?.at ?? '') > baseline.completedAt) return null;
+  const known = new Map(opportunities.map((o) => [o.id, o]));
+  const reportedSince = (id: string): boolean => (known.get(id)?.created_at ?? '') > baseline.completedAt;
+  const moved = outcomesTogether(ledger.outcomes.filter((o) => o.at > baseline.completedAt && !reportedSince(o.opportunityId)))
+    .filter((o): o is Verified => o.kind !== 'new').map((o): ChangeSince => eventOf(o, o.opportunityId, known.get(o.opportunityId)?.title));
+  const added = opportunities.filter((o) => reportedSince(o.id) && !CLOSED_STATUSES.has(o.status)).map((o): ChangeSince => ({
+    id: `${o.id}:new`, type: 'new', timestamp: o.created_at, title: `New: ${o.title}`, description: `${plural(o.locations.length, 'occurrence')}.`,
+    metadata: { opportunity_id: o.id, rule_id: ruleOf(o), before: 0, after: o.locations.length },
+  }));
+  return [...moved, ...added].sort((a, b) => CHANGES_IN_ORDER.indexOf(a.type) - CHANGES_IN_ORDER.indexOf(b.type) || inTextOrder(a.title, b.title));
 }
 
 /** What an analysis event says it found: the numbers two analyses share when the later one found the same. */

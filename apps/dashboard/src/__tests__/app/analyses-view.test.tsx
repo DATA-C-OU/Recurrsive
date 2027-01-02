@@ -28,11 +28,25 @@ const RECORDED = [
   recorded('r1', 11, 20, 90, 60, { same_scale: false }),
 ];
 
-function serve(runs: readonly object[], snapshots: readonly object[]): void {
+/** What the server says of the latest beside an earlier one, by the earlier one's id. */
+const SINCE: Record<string, object> = {
+  r2: {
+    current: { run_id: 'r4', commit: 'bbbbbbb1' }, baseline: { run_id: 'r2', commit: 'aaaaaaa1' }, same_version: true,
+    changes: [
+      { id: 'o1:validated', type: 'fix_verified', timestamp: '2026-12-14T12:00:30.000Z', title: 'Fix verified: Shell commands built from dynamic input', description: '4 → 0 occurrences.', metadata: { opportunity_id: 'o1', rule_id: 'security.shell-command-from-input', before: 4, after: 0 } },
+      { id: 'o2:new', type: 'new', timestamp: '2026-12-14T12:00:30.000Z', title: 'New: HTTP requests without a timeout', description: '2 occurrences.', metadata: { opportunity_id: 'o2', rule_id: 'reliability.http-call-without-timeout', before: 0, after: 2 } },
+    ],
+  },
+  r1: { current: { run_id: 'r4', commit: 'bbbbbbb1' }, baseline: { run_id: 'r1', commit: 'bbbbbbb1' }, same_version: false, changes: null },
+};
+
+function serve(runs: readonly object[], snapshots: readonly object[], since: Record<string, object> = SINCE): void {
   localStorage.clear();
   fetchMock.mockReset();
   fetchMock.mockImplementation((url: string) => {
     const u = String(url);
+    const earlier = /^\/api\/v1\/analysis\/compare\?baseline=(\w+)/.exec(u)?.[1];
+    if (earlier !== undefined) return Promise.resolve(jsonResponse({ data: since[earlier] }));
     const data = u.startsWith('/api/v1/analysis/history') ? runs : u.startsWith('/api/v1/timeline/snapshots') ? snapshots : [];
     return Promise.resolve(answerProjects(u) ?? jsonResponse({ data, total: data.length }));
   });
@@ -76,5 +90,27 @@ describe('the analyses of a project', () => {
     expect(await rows()).toHaveLength(2);
     expect(screen.queryByLabelText('Earlier one')).toBeNull();
     expect(screen.queryByRole('img')).toBeNull();
+  });
+
+  it('say what became of each opportunity since the earlier one, and whether the code or the rules moved', async () => {
+    renderProjectPage(<AnalysesView />, '/history?tab=analyses');
+    const changed = within(await screen.findByRole('list', { name: 'What changed since' }));
+    expect(changed.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      expect.stringMatching(/^Fix verified: Shell commands built from dynamic input4 → 0 occurrences\.Fix verified · /),
+      expect.stringMatching(/^New: HTTP requests without a timeout2 occurrences\.First reported since · /),
+    ]);
+    expect(changed.getByRole('link', { name: 'New: HTTP requests without a timeout' })).toHaveAttribute('href', expect.stringMatching(/\/opportunities\/o2$/));
+    expect(screen.getByText('From commit aaaaaaa to bbbbbbb.')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Earlier one'), { target: { value: 'r1' } });
+    expect(await screen.findByText('What changed since then is no longer on record')).toBeInTheDocument();
+    expect(screen.getByText(/^Both are of commit bbbbbbb, by different versions of .+: what moved is what its rules say, not the code\.$/)).toBeInTheDocument();
+  });
+
+  it('say that nothing changed where nothing did', async () => {
+    serve(RUNS, RECORDED, { r2: { current: { run_id: 'r4', commit: null }, baseline: { run_id: 'r2', commit: null }, same_version: null, changes: [] } });
+    renderProjectPage(<AnalysesView />, '/history?tab=analyses');
+    expect(await screen.findByText('No opportunity is new, gone, or counted otherwise than it was then.')).toBeInTheDocument();
+    expect(screen.queryByText(/commit/)).toBeNull();
   });
 });
