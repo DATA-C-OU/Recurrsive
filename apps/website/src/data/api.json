@@ -6426,7 +6426,7 @@
      "method": "GET",
      "path": "/api/v1/push-hook",
      "role": "admin",
-     "says": "Whether a push analyzes its project again, and the address GitHub sends pushes to.",
+     "says": "Whether a push analyzes its project again, with the address a git host tells this server at, and what to enter in each.",
      "query": [],
      "body": [],
      "answers": [
@@ -6438,32 +6438,7 @@
        "fields": [
         {
          "name": "data",
-         "takes": "object",
-         "required": true
-        },
-        {
-         "name": "data.path",
-         "takes": "text",
-         "required": true
-        },
-        {
-         "name": "data.url",
-         "takes": "text or null",
-         "required": true
-        },
-        {
-         "name": "data.configured",
-         "takes": "true or false",
-         "required": true
-        },
-        {
-         "name": "data.createdAt",
-         "takes": "text or null",
-         "required": true
-        },
-        {
-         "name": "data.createdBy",
-         "takes": "text or null",
+         "takes": "PushHookView",
          "required": true
         }
        ],
@@ -6498,6 +6473,12 @@
         {
          "name": "data.url",
          "takes": "text or null",
+         "required": true,
+         "says": "Where deliveries go; null while this server's public address is not set."
+        },
+        {
+         "name": "data.hosts",
+         "takes": "list of PushHostToTell",
          "required": true
         },
         {
@@ -6578,9 +6559,116 @@
     },
     {
      "method": "POST",
+     "path": "/api/v1/hooks/push",
+     "role": "public",
+     "says": "Where a git host tells of a push: GitHub, GitLab, Bitbucket, Azure DevOps, Gitea or Forgejo. Each proves in its own way that it has the secret: by a signature, by the token it sends, or as a password.",
+     "query": [],
+     "body": [],
+     "answers": [
+      {
+       "status": 200,
+       "media": [
+        "application/json"
+       ],
+       "holds": "object with result, message or object with result, message, projects",
+       "fields": [],
+       "codes": []
+      },
+      {
+       "status": 202,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "result",
+         "takes": "rejected, queued, analyzed, already_queued, ignored or failed",
+         "required": true
+        },
+        {
+         "name": "message",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "projects",
+         "takes": "list of objects",
+         "required": true
+        },
+        {
+         "name": "projects[].id",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "projects[].name",
+         "takes": "text",
+         "required": true
+        }
+       ],
+       "codes": []
+      },
+      {
+       "status": 400,
+       "media": [],
+       "fields": [],
+       "codes": []
+      },
+      {
+       "status": 401,
+       "media": [],
+       "fields": [],
+       "codes": []
+      },
+      {
+       "status": 404,
+       "media": [],
+       "fields": [],
+       "codes": []
+      },
+      {
+       "status": 429,
+       "media": [
+        "application/json"
+       ],
+       "fields": [
+        {
+         "name": "result",
+         "takes": "rejected, queued, analyzed, already_queued, ignored or failed",
+         "required": true
+        },
+        {
+         "name": "message",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "projects",
+         "takes": "list of objects",
+         "required": true
+        },
+        {
+         "name": "projects[].id",
+         "takes": "text",
+         "required": true
+        },
+        {
+         "name": "projects[].name",
+         "takes": "text",
+         "required": true
+        }
+       ],
+       "codes": [
+        "QUEUE_FULL"
+       ]
+      }
+     ]
+    },
+    {
+     "method": "POST",
      "path": "/api/v1/hooks/github",
      "role": "public",
-     "says": "Where GitHub sends its pushes. A delivery is accepted by its signature.",
+     "says": "The same, at the address GitHub was given before there were others.",
      "query": [],
      "body": [],
      "answers": [
@@ -14089,10 +14177,99 @@
      "required": true
     },
     {
+     "name": "host",
+     "takes": "github, gitlab, bitbucket, azure or gitea",
+     "required": false,
+     "says": "The host that told of it, by its id; none on what was kept before there was more than GitHub."
+    },
+    {
      "name": "instance",
      "takes": "text",
      "required": false,
      "says": "The server process that runs it (instance.ts): a restart closes it only once that process has stopped."
+    }
+   ]
+  },
+  {
+   "name": "PushHookView",
+   "says": "Re-analysis on push as every route gives it.",
+   "of": [],
+   "fields": [
+    {
+     "name": "path",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "url",
+     "takes": "text or null",
+     "required": true,
+     "says": "Where deliveries go; null while this server's public address is not set."
+    },
+    {
+     "name": "hosts",
+     "takes": "list of PushHostToTell",
+     "required": true
+    },
+    {
+     "name": "configured",
+     "takes": "true or false",
+     "required": true
+    },
+    {
+     "name": "createdAt",
+     "takes": "text or null",
+     "required": true
+    },
+    {
+     "name": "createdBy",
+     "takes": "text or null",
+     "required": true
+    }
+   ]
+  },
+  {
+   "name": "PushHostToTell",
+   "says": "What to enter in a git host for it to tell this server of a push.",
+   "of": [],
+   "fields": [
+    {
+     "name": "id",
+     "takes": "github, gitlab, bitbucket, azure or gitea",
+     "required": true
+    },
+    {
+     "name": "name",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "where",
+     "takes": "text",
+     "required": true,
+     "says": "Where in it, as its own pages call it."
+    },
+    {
+     "name": "enters",
+     "takes": "list of objects",
+     "required": true,
+     "says": "Each field with what goes in it: `{url}` is this server's address, `{secret}` the secret."
+    },
+    {
+     "name": "enters[].field",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "enters[].value",
+     "takes": "text",
+     "required": true
+    },
+    {
+     "name": "projects",
+     "takes": "number",
+     "required": true,
+     "says": "How many projects here are on it, by their addresses."
     }
    ]
   },

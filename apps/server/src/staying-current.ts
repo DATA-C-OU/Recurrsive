@@ -18,7 +18,7 @@
  * for a day unless its code moves.
  *
  * An admin turns it off for the server or for one project. A push that
- * GitHub announces (push-hook.ts) is analyzed at once, as before.
+ * a git host tells of (push-hook.ts) is analyzed at once.
  */
 
 import { PRODUCT, createLogger, nowISO, plural } from '#core';

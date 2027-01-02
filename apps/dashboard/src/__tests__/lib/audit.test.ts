@@ -44,7 +44,8 @@ describe('audit sentences', () => {
   it('names who did it: the account, or what sends the request when nobody was signed in', () => {
     expect(auditLine({ method: 'POST', url: '/api/v1/auth/login', username: 'ada', statusCode: 200 })).toEqual({ who: 'ada', what: 'signed in', outcome: null });
     expect(auditLine({ method: 'POST', url: '/api/v1/auth/login', statusCode: 401 })).toEqual({ who: 'Someone', what: 'tried to sign in', outcome: 'refused (401)' });
-    expect(auditLine({ method: 'POST', url: '/api/v1/hooks/github', statusCode: 202 })).toEqual({ who: 'GitHub', what: 'sent a push', outcome: null });
+    expect(auditLine({ method: 'POST', url: '/api/v1/hooks/push', resourceId: 'Azure DevOps', statusCode: 202 })).toEqual({ who: 'Azure DevOps', what: 'told of a push', outcome: null });
+    expect(auditLine({ method: 'POST', url: '/api/v1/hooks/push', resourceId: 'hooks', statusCode: 401 })).toEqual({ who: 'Someone', what: 'told of a push', outcome: 'refused (401)' });
     expect(auditLine({ method: 'GET', url: '/api/v1/projects', statusCode: 401 }).who).toBe('Someone not signed in');
   });
 });

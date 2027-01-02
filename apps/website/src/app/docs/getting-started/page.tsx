@@ -4,7 +4,7 @@ import { BUILD, INSTALL, INSTALL_ON_WINDOWS } from '@/lib/site';
 import { pageAt, pageMetadata } from '@/lib/pages';
 import { SELF_HOST } from '@/lib/self-hosting';
 import { PRODUCT } from '@/lib/product';
-import { teamSystems } from '@/lib/team-systems';
+import { pushHosts, teamSystems } from '@/lib/team-systems';
 
 export const metadata = pageMetadata('/docs/getting-started');
 
@@ -114,8 +114,8 @@ docs.undocumented-env-vars scripts/** -- local tooling, not deployed`}</Code>
           deploy, to analyze that branch; each branch is its own project). The dashboard's home lists the projects; each opens on
           its own pages (<code>/projects/&lt;name&gt;/…</code>), and the breadcrumb switches to the same page of another project. A project then stays current by itself: every quarter of an hour the server
           looks whether its code has moved, and analyzes it again, so a fix is verified with nobody clicking <em>Analyze</em> and nothing set
-          up at the repository&apos;s host. For a push to be analyzed at once, turn on <em>Settings → Re-analyze on push</em> and add the GitHub
-          webhook it describes; for a report on a schedule, <em>Project settings → New schedule for this project</em>. A script or a deploy step asks by the project&apos;s name and waits for
+          up at the repository&apos;s host. For a push to be analyzed at once, turn on <em>Settings → Re-analyze on push</em> and add the
+          webhook it describes where the repository is, on {pushHosts('or')}; for a report on a schedule, <em>Project settings → New schedule for this project</em>. A script or a deploy step asks by the project&apos;s name and waits for
           the end: <code>{PRODUCT.command} projects analyze &lt;id or slug&gt; --wait</code> (exit code 1 when the analysis fails); a coding
           agent asks with the <code>start_analysis</code> tool. CLI
           server commands take <code>--project &lt;id or slug&gt;</code> (or <code>{PRODUCT.setting('PROJECT')}</code>).

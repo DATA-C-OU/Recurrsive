@@ -8,12 +8,14 @@
  * change is saved to the server or reported as failed with its message.
  */
 
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { DatabaseBackup, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { buttonClass } from '@/components/button-class';
 import { OnThisPage, Page, Section, Stat, inputClass } from '@/components/page';
+import { Choices } from '@/components/choices';
 import { ConfirmButton } from '@/components/confirm-button';
+import { CopyButton } from '@/components/copy-button';
 import { DataView, isEmptyList } from '@/components/data-state';
 import { readAssistant } from '@/hooks/useAssistant';
 import { useApi } from '@/hooks/useApi';
@@ -139,17 +141,31 @@ function RepositoryAccessPanel() {
   );
 }
 
-/** Where GitHub is told about this server, for one repository. */
-function AddTheWebhook({ info }: { info: PushHookInfo }) {
+/** What to enter where a repository is, for its host to tell this server of a push. */
+function AddTheWebhook({ info, hasSecret }: { info: PushHookInfo; hasSecret: boolean }) {
+  // The one most projects are on
+  const [id, setId] = useState(info.hosts.toSorted((a, b) => b.projects - a.projects)[0]?.id ?? '');
+  const host = info.hosts.find((h) => h.id === id);
+  if (!host) return null;
+  const entered = (value: string): ReactNode => {
+    if (value === '{secret}') return hasSecret ? 'The secret below' : info.configured ? 'The secret that was shown when it was generated' : 'The secret you generate here';
+    if (value !== '{url}') return value;
+    return info.url ? <><code className="wrap-anywhere">{info.url}</code> <CopyButton text={info.url} name="the address" className="ml-1 inline-flex h-7 items-center rounded px-1.5 align-middle text-muted hover:bg-fill hover:text-ink" /></> : <>This server&apos;s public address, followed by <code className="wrap-anywhere">{info.path}</code>. Set PUBLIC_URL on the server to have it shown here</>;
+  };
   return (
-    <ol className="list-decimal space-y-1 pl-5 text-muted">
-      <li>
-        In the repository on GitHub: Settings → Webhooks → Add webhook. Payload URL{' '}
-        {info.url ? <code className="wrap-anywhere text-ink">{info.url}</code> : <>this server&apos;s public address followed by <code className="text-ink">{info.path}</code> (set PUBLIC_URL on the server to show it here)</>}
-        , content type <code className="text-ink">application/json</code>, the secret below, events: just the push event.
-      </li>
-      <li>The repository must be a project here (Projects), with the same URL.</li>
-    </ol>
+    <div className="space-y-3">
+      <Choices legend="Where the repository is" name="push-host" value={id} options={info.hosts} onChange={setId} />
+      <p className="text-muted">{host.where}</p>
+      <dl className="grid gap-x-6 gap-y-1 @xl/page:grid-cols-[max-content_minmax(0,1fr)]" data-testid="webhook-fields">
+        {host.enters.map(({ field, value }) => (
+          <Fragment key={field}>
+            <dt className="text-muted">{field}</dt>
+            <dd className="mb-2 text-ink @xl/page:mb-0">{entered(value)}</dd>
+          </Fragment>
+        ))}
+      </dl>
+      <p className="text-muted">The repository has to be a project here, at the same address.</p>
+    </div>
   );
 }
 
@@ -175,7 +191,7 @@ function PushHookPanel() {
     try {
       await disablePushHook();
       setSecret(null);
-      setResult({ ok: true, message: 'Re-analysis on push is off and its delivery log cleared. Remove the webhook from GitHub too.' });
+      setResult({ ok: true, message: 'Re-analysis on push is off and its delivery log cleared. Remove the webhook where the repository is, too.' });
       hook.reload();
       deliveries.reload();
     } catch (err) {
@@ -186,7 +202,7 @@ function PushHookPanel() {
   return (
     <Section
       title="Re-analyze on push"
-      description="GitHub tells the server about pushes; a push to the default branch of a repository that is a project here re-analyzes it at once, so fixes are verified as soon as they land. Without it, a project that stays current is looked at every quarter of an hour."
+      description="Where the repository is, a webhook tells this server of a push, and the project is analyzed again at once: fixes are verified as soon as they land. Without it, a project that stays current is looked at every quarter of an hour."
     >
       <DataView state={hook} loadingLabel="Loading…">
         {(info) => (
@@ -197,16 +213,16 @@ function PushHookPanel() {
                 : 'Off. Generate a secret to turn it on.'}
             </p>
             {/* Once it is on, how to add it is for whoever adds the next repository */}
-            {info.configured && !secret ? <More summary="How to add it to a repository"><AddTheWebhook info={info} /></More> : <AddTheWebhook info={info} />}
+            {info.configured && !secret ? <More summary="How to add it to a repository"><AddTheWebhook info={info} hasSecret={false} /></More> : <AddTheWebhook info={info} hasSecret={secret !== null} />}
             {secret && (
-              <ShownOnce title="Secret generated. Copy it into GitHub now: it will not be shown again, and the previous one no longer works." text={secret} name="the secret" />
+              <ShownOnce title="Secret generated. Copy it into the webhook now: it will not be shown again, and the previous one no longer works." text={secret} name="the secret" />
             )}
             <div className="flex flex-wrap gap-2">
               {info.configured ? (
                 <>
                   <ConfirmButton
                     variant="secondary"
-                    consequence="The current secret stops working: pushes are refused until GitHub has the new one."
+                    consequence="The current secret stops working: pushes are refused until every webhook has the new one."
                     confirm="Generate a new secret"
                     keep="Keep the current one"
                     onConfirm={generate}
@@ -236,7 +252,7 @@ function PushHookPanel() {
         )}
       </DataView>
       <h3 className="mb-1 mt-5 text-sm font-medium text-ink">Recent pushes</h3>
-      <DataView state={deliveries} loadingLabel="Loading deliveries…" isEmpty={isEmptyList} empty={<p className="mt-2 text-sm text-muted">None yet. GitHub sends a ping when the webhook is added.</p>}>
+      <DataView state={deliveries} loadingLabel="Loading deliveries…" isEmpty={isEmptyList} empty={<p className="mt-2 text-sm text-muted">None yet. Most hosts can send a test from the webhook’s own page.</p>}>
         {(list) => (
           <PushDeliveries list={list} />
         )}

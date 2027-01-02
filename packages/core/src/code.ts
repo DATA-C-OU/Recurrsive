@@ -11,7 +11,7 @@
 import { z } from 'zod';
 import type { PlaceBeside, SourceLocation, WayStep } from './types/opportunities.js';
 import { largest } from './utils/lists.js';
-import { cloneAddress } from './utils/repository.js';
+import { azureWeb, cloneAddress } from './utils/repository.js';
 import { counted, plural } from './words.js';
 import { redactSecrets } from './utils/secrets.js';
 
@@ -498,7 +498,7 @@ const KINDS = ['github', 'gitlab', 'bitbucket', 'azure', 'gitea'] as const satis
  */
 export function hostedRepository(address: string): HostedRepository | null {
   if (address.length > 2_000) return null;
-  const m = /^(?:(https?):\/\/|ssh:\/\/git@|git@)([a-z0-9.-]+(?::\d+)?)[/:]((?:[\w.~/-]|%[0-9a-f]{2})+)$/i.exec(cloneAddress(address));
+  const m = /^(?:(https?):\/\/|ssh:\/\/git@|git@)([a-z0-9.-]+(?::\d+)?)[/:]((?:[\w.~/-]|%[0-9a-f]{2})+)$/i.exec(azureWeb(address) ?? cloneAddress(address));
   if (!m) return null;
   const [, scheme, host = '', path = ''] = m;
   const kind = KINDS.find((k) => HOSTS[k].named.test(host.toLowerCase()));

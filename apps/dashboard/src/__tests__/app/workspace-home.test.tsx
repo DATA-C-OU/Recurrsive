@@ -13,7 +13,7 @@ import SettingsPage from '../../app/settings/page';
 import HealthPage from '../../app/projects/[project]/health/page';
 import { ProjectsProvider } from '@/lib/projects-context';
 import type { Project } from '@/lib/api';
-import { answerNoModel, fetchMock, jsonResponse } from '../fixtures';
+import { answerUnset, fetchMock, jsonResponse } from '../fixtures';
 import { goTo } from '../navigation';
 import { PROJECT, answerProjects } from '../project-page';
 
@@ -27,7 +27,7 @@ function serve(answers: Record<string, unknown>) {
   fetchMock.mockImplementation((url: string) => {
     const u = String(url);
     urls.push(u);
-    const always = answerProjects(u, [PROJECT, OTHER]) ?? answerNoModel(u);
+    const always = answerProjects(u, [PROJECT, OTHER]) ?? answerUnset(u);
     if (always) return Promise.resolve(always);
     const key = Object.keys(answers).find((k) => u.startsWith(k));
     if (key && answers[key] === null) return Promise.resolve(jsonResponse({ error: 'Internal Server Error', message: 'not under test' }, 500));

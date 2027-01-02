@@ -1,5 +1,36 @@
 /** Repositories, by their addresses. */
 
+/** What Azure DevOps calls a repository, whichever of its addresses names it. */
+export interface AzureRepository { organization: string; project: string; repository: string }
+
+/** An address of Azure DevOps to clone over https, its older host and a name that is no credential before it included; and one over ssh. */
+const OF_AZURE = [
+  /^https:\/\/(?:([^/:@\s]+)@)?dev\.azure\.com\/([^/]+)\/(?:DefaultCollection\/)?(?:([^/]+)\/)?_git\/([^/?#]+)\/?$/i,
+  /^https:\/\/(?:([^/:@\s]+)@)?([a-z0-9-]+)\.visualstudio\.com\/(?:DefaultCollection\/)?(?:([^/]+)\/)?_git\/([^/?#]+)\/?$/i,
+  /^(?:ssh:\/\/)?()[\w.-]+@(?:ssh\.dev\.azure\.com|vs-ssh\.visualstudio\.com)(?::\d+\/|[:/])v3\/([^/]+)\/([^/]+)\/([^/?#]+)\/?$/i,
+];
+
+const readable = (part: string): string => { try { return decodeURIComponent(part); } catch { return part; } };
+
+/**
+ * The repository of Azure DevOps an address names; null for an address of
+ * another host, and for one with anything but the organization's name before
+ * the host: that may be a token. Where a project and its repository share a
+ * name, an address may name them once.
+ */
+export function azureRepository(address: string): AzureRepository | null {
+  for (const form of OF_AZURE) {
+    const [, before, organization, project, repository] = form.exec(address.trim()) ?? [];
+    if (!organization || !repository || (before && before.toLowerCase() !== organization.toLowerCase())) continue;
+    return { organization: organization.toLowerCase(), project: readable(project ?? repository), repository: readable(repository) };
+  }
+  return null;
+}
+
+/** Where it is, written the one way the product keeps it. */
+const inPath = (name: string): string => encodeURIComponent(name).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+const webOfAzure = ({ organization, project, repository }: AzureRepository): string => `https://dev.azure.com/${organization}/${inPath(project)}/_git/${inPath(repository)}`;
+
 /**
  * A repository's address in one comparable form: host and path, lower case,
  * no scheme, credentials, ".git" or trailing slash, so that
@@ -11,7 +42,8 @@
  * apart by it.
  */
 export function canonicalRepository(url: string): string | null {
-  const trimmed = url.trim();
+  const azure = azureRepository(url);
+  const trimmed = azure ? webOfAzure(azure) : url.trim();
   const scp = /^[\w.-]+@([^:/]+):(.+)$/.exec(trimmed);
   let host: string;
   let path: string;
@@ -31,8 +63,8 @@ export function canonicalRepository(url: string): string | null {
   return clean ? `${host.toLowerCase()}/${clean.toLowerCase()}` : null;
 }
 
-/** `https://acme@dev.azure.com/acme/…`, with its organization before the host, and `https://ana@bitbucket.org/…`, with whoever is signed in. */
-const WITH_A_NAME = [/^(https:\/\/)([^/:@\s]+)@(dev\.azure\.com\/\2\/)/i, /^(https:\/\/)([\w.-]{1,30})@(bitbucket\.org\/)/i];
+/** `https://ana@bitbucket.org/…`, with whoever is signed in before the host. */
+const WITH_A_NAME = /^(https:\/\/)([\w.-]{1,30})@(bitbucket\.org\/)/i;
 
 /**
  * An address as it is kept: Azure DevOps and Bitbucket give one to clone with
@@ -40,4 +72,13 @@ const WITH_A_NAME = [/^(https:\/\/)([^/:@\s]+)@(dev\.azure\.com\/\2\/)/i, /^(htt
  * Anything else before a host stays, for whoever takes the address to refuse:
  * it may be a token.
  */
-export const cloneAddress = (address: string): string => WITH_A_NAME.reduce((text, named) => text.replace(named, '$1$3'), address.trim());
+export function cloneAddress(address: string): string {
+  const azure = /^https:/i.test(address.trim()) ? azureRepository(address) : null;
+  return azure ? webOfAzure(azure) : address.trim().replace(WITH_A_NAME, '$1$3');
+}
+
+/** The page of a repository of Azure DevOps, also where its address is one for ssh. */
+export function azureWeb(address: string): string | null {
+  const azure = azureRepository(address);
+  return azure && webOfAzure(azure);
+}

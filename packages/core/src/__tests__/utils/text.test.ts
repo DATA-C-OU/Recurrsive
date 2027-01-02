@@ -211,7 +211,6 @@ describe('every count a person reads', () => {
   const WRITTEN = /^\s*(?:counted|formatCount|plural)\(/;
   const isFigure = (expression: string): boolean => !WRITTEN.test(expression) && !expression.includes('plural(') && !/['"`]/.test(expression);
   const NAMES_NOT_COUNTS: Array<{ file: string; text: string; why: string }> = [
-    { file: 'apps/server/src/routes/push-hook.ts', text: '${pushed} of ${', why: 'a branch of a repository' },
     { file: 'packages/analyzers/src/rules/server-client.ts', text: '${c.callee} of ${c.client}', why: 'a method of a client' },
   ];
   const HELPERS_OWN = ['packages/core/src/words.ts', 'apps/dashboard/src/lib/format.ts', 'apps/website/src/lib/results.ts'];

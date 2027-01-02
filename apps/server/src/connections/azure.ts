@@ -6,7 +6,7 @@
  * goes through, so both are read and not assumed.
  */
 
-import { cloneAddress } from '#core';
+import { azureRepository } from '#core';
 import { listIn, textIn, within } from './answers.js';
 import { ConnectionError } from './refusals.js';
 import type { Ask, Place, Settled, System } from './system.js';
@@ -16,9 +16,6 @@ import { asHtml, asMarkdown } from './words.js';
 const VERSION = 'api-version=7.1';
 /** The comments of a work item are in a version of their own. */
 const COMMENTS = 'api-version=7.1-preview.4';
-
-const ADDRESS = /^https:\/\/(?:dev\.azure\.com\/([^/]+)|([a-z0-9-]+)\.visualstudio\.com(?:\/DefaultCollection)?)\/([^/]+)\/_git\/([^/?#]+?)\/?$/i;
-const readable = (part: string): string => { try { return decodeURIComponent(part); } catch { return part; } };
 
 /** A place is a project, or a repository in one: `Shop/app`. */
 const partsOf = ({ at }: Place): [project: string, repository: string] => { const [project = '', repository = ''] = at.split('/'); return [encodeURIComponent(project), encodeURIComponent(repository)]; };
@@ -91,9 +88,8 @@ export const AZURE: System = {
     return organization ? `dev.azure.com/${organization.toLowerCase()}` : null;
   },
   reads: (address) => {
-    const [, named, older, project, repository] = ADDRESS.exec(cloneAddress(address)) ?? [];
-    const organization = named ?? older;
-    return organization && project && repository ? { host: `dev.azure.com/${organization.toLowerCase()}`, at: `${readable(project)}/${readable(repository)}` } : null;
+    const its = azureRepository(address);
+    return its && { host: `dev.azure.com/${its.organization}`, at: `${its.project}/${its.repository}` };
   },
   tokenPage: (host) => `https://${host}/_usersSettings/tokens`,
   needs: { issues: 'the scope Work Items (read and write)', reviews: 'the scope Code (read and write)' },

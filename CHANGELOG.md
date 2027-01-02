@@ -12,6 +12,10 @@ they remain in the git history.
 
 ### The product
 
+- A push starts an analysis at once from GitLab, Bitbucket, Azure DevOps, Gitea and
+  Forgejo too (`POST /api/v1/hooks/push`; Settings, "Re-analyze on push", says what
+  to enter in each). The address GitHub was given goes on working. A push of a
+  commit that was analyzed already starts nothing.
 - Azure DevOps and Bitbucket are two more systems a team works in: opportunities
   are worked as work items on Azure Boards, and proven fixes are opened as pull
   requests in Azure Repos and on Bitbucket. Places in the code lead to Azure

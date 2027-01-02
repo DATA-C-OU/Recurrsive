@@ -6,7 +6,9 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import type { FastifyInstance } from 'fastify';
 
 vi.hoisted(() => {
@@ -15,7 +17,8 @@ vi.hoisted(() => {
 });
 
 import { createServer } from '../index.js';
-import { canonicalRepository } from '#core';
+import { PUSH_HOSTS, canonicalRepository, type PushHostId } from '#core';
+import { hostOf, pushHost } from '../push-hosts.js';
 import { projects } from '../project-states.js';
 import { startGitServer, type GitServer } from './helpers/git-server.js';
 import { signIn } from './helpers/sign-in.js';
@@ -76,7 +79,7 @@ describe('re-analysis on push', () => {
   it('is off until an admin generates a secret, which is shown once', async () => {
     expect((await deliver(payload(), { key: 'anything' })).statusCode).toBe(404);
     expect((await app.inject({ method: 'GET', url: '/api/v1/push-hook', headers: admin })).json().data)
-      .toMatchObject({ configured: false, url: `https://code.example.com/api/v1/hooks/github` });
+      .toMatchObject({ configured: false, url: 'https://code.example.com/api/v1/hooks/push' });
 
     const viewer = { authorization: `Bearer ${(await signIn('viewer', 'hook-viewer')).token}` };
     expect((await app.inject({ method: 'GET', url: '/api/v1/push-hook', headers: viewer })).statusCode).toBe(403);
@@ -175,7 +178,85 @@ describe('re-analysis on push', () => {
   });
 });
 
+/** What the makers publish of a push, its parts that are read here, and how each proves that it has the secret. */
+const SAMPLES = JSON.parse(readFileSync(new URL('./descriptions/pushes.json', import.meta.url), 'utf8')) as Record<PushHostId, { headers: Record<string, string>; sent: Record<string, unknown> }>;
+const hmac = (key: string, raw: string): string => createHmac('sha256', key).update(raw).digest('hex');
+const PROOF: Record<PushHostId, (key: string, raw: string) => Record<string, string>> = {
+  github: (key, raw) => ({ 'x-hub-signature-256': `sha256=${hmac(key, raw)}` }),
+  gitlab: (key) => ({ 'x-gitlab-token': key }),
+  bitbucket: (key, raw) => ({ 'x-hub-signature': `sha256=${hmac(key, raw)}` }),
+  azure: (key) => ({ authorization: `Basic ${Buffer.from(`push:${key}`).toString('base64')}` }),
+  gitea: (key, raw) => ({ 'x-gitea-signature': hmac(key, raw), 'x-hub-signature-256': `sha256=${hmac(key, raw)}` }),
+};
+/** What each calls the project's repository, and the branch that was pushed. */
+const OURS: Record<PushHostId, (url: string, branch: string, commit: string) => Record<string, unknown>> = {
+  github: (url, branch, commit) => ({ ref: `refs/heads/${branch}`, after: commit, repository: { full_name: 'org/app', clone_url: url, default_branch: 'main' } }),
+  gitlab: (url, branch, commit) => ({ ref: `refs/heads/${branch}`, after: commit, project: { path_with_namespace: 'org/app', git_http_url: url, default_branch: 'main' } }),
+  bitbucket: (url, branch, commit) => ({ repository: { full_name: 'org/app', links: { html: { href: url.replace(/\.git$/, '') } } }, push: { changes: [{ old: null, new: { type: 'branch', name: branch, target: { hash: commit } } }] } }),
+  azure: (url, branch, commit) => ({ id: `azure-${commit}-${branch}`, eventType: 'git.push', resource: { refUpdates: [{ name: `refs/heads/${branch}`, newObjectId: commit }], repository: { name: 'app', defaultBranch: 'refs/heads/main', remoteUrl: url } } }),
+  gitea: (url, branch, commit) => ({ ref: `refs/heads/${branch}`, after: commit, repository: { full_name: 'org/app', clone_url: url, default_branch: 'main' } }),
+};
+
+describe.each(PUSH_HOSTS.map(({ id, names }) => [names.join(' or '), id] as const))('a push told of by %s', (_name, id) => {
+  const host = pushHost(id);
+  const tell = (sent: unknown, { key = secret, delivery, without }: { key?: string; delivery?: string; without?: string } = {}) => {
+    const raw = JSON.stringify(sent);
+    const headers = Object.fromEntries(Object.entries({ 'content-type': 'application/json', ...SAMPLES[id].headers, ...PROOF[id](key, raw) })
+      .filter(([name]) => name !== without).map(([name, value]) => [name, delivery && /delivery$|uuid$|^webhook-id$/.test(name) ? delivery : value]));
+    return app.inject({ method: 'POST', url: '/api/v1/hooks/push', payload: raw, headers });
+  };
+
+  it("is read as its maker's own sample says it", () => {
+    const { headers, sent } = SAMPLES[id];
+    expect(hostOf({ ...headers, ...PROOF[id]('a-secret', '') })).toBe(host);
+    const told = host.reads(headers, sent);
+    expect(told.what).toBe('push');
+    expect(told.delivery).toMatch(/^[\w-]{36}$/);
+    expect(told.refs).toEqual([{ ref: expect.stringMatching(/^refs\//), commit: expect.stringMatching(/^[0-9a-f-]{36,40}$/), isDeleted: id === 'github' }]); // GitHub's sample is of a tag that was deleted
+    expect(told.repository.name).toMatch(/\w/);
+    expect(told.repository.addresses.map(canonicalRepository)).not.toContain(null);
+    expect(told.repository.defaultBranch).toBe(id === 'bitbucket' ? null : id === 'azure' ? 'main' : 'master');
+    expect(host.reads(headers, 'nothing it knows')).toMatchObject({ refs: [], repository: { name: null, addresses: [] } });
+  });
+
+  it('says what to enter in it: the address and the secret, once each', () => {
+    const values = host.enters.map((e) => e.value);
+    expect(values.filter((v) => v === '{url}')).toHaveLength(1);
+    expect(values.filter((v) => v === '{secret}')).toHaveLength(1);
+  });
+
+  it('is taken only from who has the secret, and analyzes the project that tracks the branch', async () => {
+    secret = (await app.inject({ method: 'POST', url: '/api/v1/push-hook/secret', headers: admin })).json().data.secret;
+    const started = await app.inject({ method: 'POST', url: '/api/v1/analyze', headers: admin, payload: { gitUrl: git.url } });
+    const project = started.json().project.id as string;
+    await idle();
+    const head = async (): Promise<string> => execFileSync('git', ['-C', git.repository, 'rev-parse', 'main'], { encoding: 'utf8' }).trim();
+    const proof = Object.keys(PROOF[id]('x', ''))[0]!;
+    for (const refused of [await tell(OURS[id](git.url, 'main', await head()), { key: 'another-secret' }), await tell(OURS[id](git.url, 'main', await head()), { without: proof })]) expect(refused.statusCode).toBe(401);
+
+    // At the commit it was analyzed at there is nothing to do; once the branch moved there is
+    expect((await tell(OURS[id](git.url, 'main', await head()), { delivery: `${id}-same` })).json()).toMatchObject({ result: 'analyzed', message: 'app: analyzed at this commit already.' });
+    await git.commit({ 'README.md': `# Pushed by ${id}\n` }, `a push to ${id}`);
+    expect((await tell(OURS[id](git.url, 'another', await head()), { delivery: `${id}-other` })).json().message).toBe(`No project here tracks the branch another in ${id === 'azure' ? 'app' : 'org/app'}.`);
+    const moved = OURS[id](git.url, 'main', await head());
+    expect((await tell(moved, { delivery: `${id}-moved` })).json()).toMatchObject({ result: 'queued', projects: [{ id: project }] });
+    expect((await tell(moved, { delivery: `${id}-moved` })).json().result).toBe('duplicate');
+    await idle();
+    expect((await app.inject({ url: '/api/v1/push-hook/deliveries', headers: admin })).json().data.filter((d: { host?: string }) => d.host === id)).toHaveLength(3);
+    const trail = (await app.inject({ url: '/api/v1/audit?kind=changes&limit=20', headers: admin })).json().data as Array<{ url: string; statusCode: number; resourceId: string }>;
+    expect(trail.find((e) => e.url === '/api/v1/hooks/push' && e.statusCode === 202)?.resourceId).toBe(PUSH_HOSTS.find((h) => h.id === id)!.names.join(' or '));
+    expect(JSON.stringify(trail)).not.toContain(secret);
+  });
+});
+
 describe('canonicalRepository', () => {
+  it('reads every way Azure DevOps writes one address', () => {
+    const forms = ['https://acme@dev.azure.com/Acme/Back%20office/_git/Shop', 'https://dev.azure.com/acme/Back office/_git/shop/', 'https://acme.visualstudio.com/DefaultCollection/Back%20office/_git/shop', 'git@ssh.dev.azure.com:v3/acme/Back%20office/shop', 'acme@vs-ssh.visualstudio.com:v3/acme/Back%20office/shop'];
+    expect(new Set(forms.map(canonicalRepository))).toEqual(new Set(['dev.azure.com/acme/back%20office/_git/shop']));
+    // Where both have one name it is written once
+    expect(canonicalRepository('https://dev.azure.com/fabrikam-fiber-inc/DefaultCollection/_git/Fabrikam')).toBe(canonicalRepository('https://fabrikam-fiber-inc@dev.azure.com/fabrikam-fiber-inc/Fabrikam/_git/Fabrikam'));
+  });
+
   it('treats the forms GitHub sends for one repository as the same', () => {
     const forms = ['https://github.com/Org/App.git', 'https://github.com/org/app', 'git@github.com:org/app.git', 'https://github.com/org/app/', 'ssh://git@github.com/org/app.git'];
     expect(new Set(forms.map(canonicalRepository))).toEqual(new Set(['github.com/org/app']));
